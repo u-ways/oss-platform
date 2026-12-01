@@ -48,3 +48,12 @@ Copyright The ThunderID Authors. Licensed under the Apache License, Version 2.0.
 
   platform/openchoreo/identity/values-thunder.yaml sets values of the ThunderID 1.0.1 Helm
   chart (install/helm/ at tag v1.0.1), whose defaults and bootstrap resources it builds on.
+
+Argo Rollouts v1.10.2, https://github.com/argoproj/argo-rollouts
+Copyright The Argo Authors. Licensed under the Apache License, Version 2.0.
+
+  Copied unchanged from examples/dashboard.json at tag v1.10.2
+  (https://github.com/argoproj/argo-rollouts/blob/v1.10.2/examples/dashboard.json; SHA-256 in
+  versions.env as ARGO_ROLLOUTS_GRAFANA_DASHBOARD_SHA256, re-vendored with
+  `just update-rollouts-dashboard`):
+    platform/observability/dashboards/argo-rollouts.json
