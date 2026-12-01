@@ -35,6 +35,8 @@
 #                                control-plane fixture, guardrails-test-unpoliced otherwise
 #   denial_tags                  read kubectl's output on stdin and print every [constraint] tag
 #                                of a Gatekeeper denial, sorted and unique, without brackets
+#   denial_lines                 read kubectl's output on stdin and print every denial as
+#                                "[<constraint>] <message>", one per line, in order
 #   named_check_for <policy>/<file>
 #                                the stable check id (design D8) that replays that example,
 #                                or nothing
@@ -166,6 +168,9 @@ denial_tags() {
   grep -oE '\[[a-z0-9]([-a-z0-9]*[a-z0-9])?\]' | tr -d '[]' | LC_ALL=C sort -u || true
 }
 
+denial_lines() {
+  grep -oE '\[[a-z0-9]([-a-z0-9]*[a-z0-9])?\] .*' || true
+}
 
 named_check_for() {
   case "$1" in

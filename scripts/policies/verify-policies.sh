@@ -16,18 +16,23 @@
 #   example:<policy>/<file>       every top-level example replayed with a server dry run in a
 #                                 test namespace labelled like its fixture: allowed admitted,
 #                                 denied rejected by its own constraint only
-#   deny-…, allow-…               the capstone's named checks (design D8), from the same replays
+#   deny-…, allow-…               the capstone's named checks (design D8), from the same replays;
+#                                 a passing deny-… row is followed by Gatekeeper's denial lines,
+#                                 indented, each tagged [<constraint>]
 #   deny-scale-parked-deployment  kubectl scale of a parked production Deployment denied
 #   denial-event, denial-logged   the root denial as a FailedAdmission Event and a log line
 #   scope-system-namespace        a privileged, unscanned, plain Deployment admitted in
 #                                 openchoreo-data-plane
 #   scope-config-safety-net       the same admitted in oss-platform-guardrails-test, which is
 #                                 labelled production but excluded by the Gatekeeper Config
-#   audit-clean                   an audit run after the start reports no violation
+#   audit-clean                   an audit run after the start covers every constraint, and every
+#                                 totalViolations is 0 (no constraint, or none readable, fails)
 #
 # Examples of kind Rollout are SKIP while the Rollout CRD is absent, or FAIL with
 # --require-rollouts. The test namespaces carry oss-platform.dev/verify=policy-guardrails; a
-# trap deletes them on exit, Ctrl+C or TERM, and the next run sweeps any that survived.
+# trap deletes them on exit, Ctrl+C or TERM, and the next run sweeps any that survived. Both
+# delete by name, and only the five names below: any other namespace that carries the label is
+# logged and kept.
 #
 # Usage: scripts/policies/verify-policies.sh [--require-rollouts]
 # Environment: VERIFY_ROWS (scripts/lib/report.sh); GK_AUDIT_SECONDS (180), GK_EVENT_SECONDS
@@ -67,9 +72,35 @@ declare -A RESULT=()
 
 # --- helpers -----------------------------------------------------------------------------------
 
-# delete_test_namespaces: delete this layer's throwaway namespaces and wait until they are gone
+# verify_namespaces: the names of the namespaces that carry this layer's verify label
+verify_namespaces() {
+  kubectl get namespaces -l "$VERIFY_LABEL" -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}'
+}
+
+# is_test_namespace <name>: true for the namespaces this script creates
+is_test_namespace() {
+  local ns
+  for ns in "${TEST_NAMESPACES[@]}"; do
+    [[ "$1" != "$ns" ]] || return 0
+  done
+  return 1
+}
+
+# delete_test_namespaces: delete, by name, those of this script's namespaces that carry the verify
+# label, and wait until they are gone. The label finds them and the name list decides, so a
+# namespace that merely carries the label (a real cell, say) is never deleted.
 delete_test_namespaces() {
-  kubectl delete namespace -l "$VERIFY_LABEL" --ignore-not-found --wait=true \
+  local names=() name out="" attempt
+  for attempt in 1 2 3; do
+    if out="$(verify_namespaces 2>/dev/null)"; then break; fi
+    out=""
+    ((attempt == 3)) || sleep "$KUBE_POLL_INTERVAL"
+  done
+  while IFS= read -r name; do
+    if [[ -n "$name" ]] && is_test_namespace "$name"; then names+=("$name"); fi
+  done <<<"$out"
+  ((${#names[@]} > 0)) || return 0
+  kubectl delete namespace "${names[@]}" --ignore-not-found --wait=true \
     --timeout="${NAMESPACE_SECONDS}s" >/dev/null 2>&1 || true
 }
 
@@ -114,12 +145,18 @@ create_test_namespaces() {
   done
 }
 
+# sweep_leftovers: delete the test namespaces an earlier run left behind and log each one; log,
+# and keep, any other namespace that carries the verify label
 sweep_leftovers() {
   local name
   while IFS= read -r name; do
     [[ -n "$name" ]] || continue
-    log "sweeping namespace $name left by an earlier run"
-  done < <(kubectl get namespaces -l "$VERIFY_LABEL" -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}')
+    if is_test_namespace "$name"; then
+      log "sweeping namespace $name left by an earlier run"
+    else
+      log "not deleting namespace $name: it carries $VERIFY_LABEL but is not one of this layer's test namespaces"
+    fi
+  done < <(verify_namespaces || true)
   delete_test_namespaces
 }
 
@@ -130,7 +167,9 @@ own_constraint() {
 
 # replay <example file> <own constraint>: submit the example as a new object (a server dry run
 # of create, so a matching object that already exists can never turn the request into a no-op)
-# in the namespace its fixture maps to; print "pass", "skip <reason>" or "fail <reason>"
+# in the namespace its fixture maps to; print "pass", "skip <reason>" or "fail <reason>" on the
+# first line. A denied example that passed is followed by Gatekeeper's denial lines, each
+# "[<constraint>] <message>".
 replay() {
   local file=$1 own=$2 kind ns target out status=0 tags
   kind="$(yq '.kind' "$file")"
@@ -162,6 +201,7 @@ replay() {
         echo "fail a denied example was admitted"
       elif [[ "$tags" == "$own" ]]; then
         echo pass
+        denial_lines <<<"$out"
       elif [[ -z "$tags" ]]; then
         echo "fail rejected without a Gatekeeper denial: ${out%%$'\n'*}"
       else
@@ -244,6 +284,7 @@ check_scope_cells_labelled() {
   bindings="$(kubectl get projectreleasebindings.openchoreo.dev -A -o json)" ||
     { echo "cannot list ProjectReleaseBindings"; return 1; }
   namespaces="$(kubectl get namespaces -o json)" || { echo "cannot list namespaces"; return 1; }
+  # a jq error must fail the check: an empty problem list would otherwise read as a pass
   problems="$(jq -rn --argjson b "$bindings" --argjson n "$namespaces" --arg label "$ENV_NAMESPACE_LABEL" \
     --arg pattern "$ENV_NAMESPACE_PATTERN" '
     ([$n.items[] | {key: .metadata.name, value: (.metadata.labels // {})}] | from_entries) as $ns
@@ -258,7 +299,7 @@ check_scope_cells_labelled() {
           else empty end]
       + [$ns | to_entries[] | select((.key | test($pattern)) and (.value[$label] == null))
         | "namespace \(.key) carries no \($label)"])
-    | join("; ")')"
+    | join("; ")' 2>&1)" || { echo "cannot evaluate the bindings and namespaces: ${problems%%$'\n'*}"; return 1; }
   [[ -z "$problems" ]] || { echo "$problems"; return 1; }
 }
 
@@ -368,24 +409,38 @@ check_scope_config_safety_net() {
   scope_admits oss-platform-guardrails-test
 }
 
+# check_audit_clean: wait for an audit of every constraint that started after START, then pass
+# only if every totalViolations is 0. A constraint list that cannot be read, or is empty, fails:
+# no audit seen is no proof.
 check_audit_clean() {
-  local deadline=$((SECONDS + AUDIT_SECONDS)) json stale violations
+  local deadline=$((SECONDS + AUDIT_SECONDS)) json count stale reason failing
   while :; do
-    json="$(kubectl get constraints -o json 2>/dev/null)" || json='{"items":[]}'
-    stale="$(jq -r --arg start "$START" '[.items[] | select((.status.auditTimestamp // "") <= $start) | .metadata.name] | join(", ")' <<<"$json")"
-    [[ -n "$stale" ]] || break
-    ((SECONDS < deadline)) || { echo "no audit run after $START within ${AUDIT_SECONDS}s for: $stale"; return 1; }
+    if json="$(kubectl get constraints -o json 2>/dev/null)" &&
+      count="$(jq -e '.items | length' <<<"$json" 2>/dev/null)"; then
+      ((count > 0)) || { echo "no constraints exist; run \`just apply-policies\`"; return 1; }
+      stale="$(jq -r --arg start "$START" '[.items[] | select((.status.auditTimestamp // "") <= $start) | .metadata.name] | join(", ")' <<<"$json")"
+      [[ -n "$stale" ]] || break
+      reason="no audit run after $START within ${AUDIT_SECONDS}s for: $stale"
+    else
+      reason="cannot read the constraints within ${AUDIT_SECONDS}s"
+    fi
+    ((SECONDS < deadline)) || { echo "$reason"; return 1; }
     sleep "$KUBE_POLL_INTERVAL"
   done
-  violations="$(jq -r '.items[] | select((.status.totalViolations // 0) > 0) | .metadata.name as $c
-    | (.status.violations // [])[] | "\($c): \(.kind) \(.namespace // "")/\(.name): \(.message)"' <<<"$json")"
-  [[ -z "$violations" ]] || { printf '%s\n' "$violations"; return 1; }
+  failing="$(jq -r '[.items[] | select((.status.totalViolations // 0) > 0)
+    | "\(.metadata.name) (\(.status.totalViolations))"] | join(", ")' <<<"$json")"
+  [[ -n "$failing" ]] || return 0
+  # the summary is the row's reason; the listing (capped by constraintViolationsLimit) is detail
+  echo "audit violations: $failing"
+  jq -r '.items[] | select((.status.totalViolations // 0) > 0) | .metadata.name as $c
+    | (.status.violations // [])[] | "\($c): \(.kind) \(.namespace // "")/\(.name): \(.message)"' <<<"$json"
+  return 1
 }
 
 # --- main --------------------------------------------------------------------------------------
 
 main() {
-  local dir file key own id policy
+  local dir file key own id policy out
   require_cmd kubectl jq yq
   mapfile -t DIRS < <(policy_dirs)
   ((${#DIRS[@]} > 0)) || die "no policy folders under $POLICIES_DIR"
@@ -416,7 +471,9 @@ main() {
     policy="${dir##*/}"
     while IFS= read -r file; do
       key="$policy/$(basename "$file" .yaml)"
-      RESULT[$key]="$(replay "$file" "$own")"
+      out="$(replay "$file" "$own")"
+      RESULT[$key]="${out%%$'\n'*}"
+      if [[ "$out" == *$'\n'* ]]; then DENIALS[$key]="${out#*$'\n'}"; fi
       report_result "example:$key.yaml" "$key"
     done < <(policy_examples "$dir")
   done
@@ -429,7 +486,12 @@ main() {
     deny-root-container-rollout deny-root-pod deny-plain-deployment-in-production deny-rollout-without-strategy \
     deny-replicaset-in-production deny-bare-pod-in-production deny-cell-label-override \
     allow-replicas-zero-in-production allow-deployment-outside-production; do
-    report_result "$id" "${NAMED[$id]:-missing-example-for-$id}"
+    key="${NAMED[$id]:-missing-example-for-$id}"
+    report_result "$id" "$key"
+    # the evidence of a named denial: Gatekeeper's lines, each tagged [<constraint>], under its row
+    if [[ "${RESULT[$key]:-}" == pass && -n "${DENIALS[$key]:-}" ]]; then
+      printf '%s\n' "${DENIALS[$key]}" | sed 's/^/    /'
+    fi
   done
 
   check deny-scale-parked-deployment check_scale_parked
@@ -453,5 +515,5 @@ main() {
   report_exit
 }
 
-declare -A NAMED=()
+declare -A NAMED=() DENIALS=()
 main

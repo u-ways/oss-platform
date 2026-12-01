@@ -128,6 +128,17 @@ GATEKEEPER_PROBE_IMAGE_VERSION=8.20.0 GATEKEEPER_PROBE_IMAGE_DIGEST=sha256:ccc
   [ "$output" = end ]
 }
 
+@test "denial lines keep each tagged message, in order, without kubectl's prefix" {
+  denial='Error from server (Forbidden): error when creating "STDIN": admission webhook "validation.gatekeeper.sh" denied the request: [enforce-vulnerability-scanning] Image httpd:2.4 has 2 critical CVEs, exceeding maximum allowed (0)
+[enforce-vulnerability-scanning] Image httpd:2.4 has 4 high severity CVEs, exceeding maximum allowed (3)'
+  run lib 'denial_lines <<<"$1"' "$denial"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' '[enforce-vulnerability-scanning] Image httpd:2.4 has 2 critical CVEs, exceeding maximum allowed (0)' \
+    '[enforce-vulnerability-scanning] Image httpd:2.4 has 4 high severity CVEs, exceeding maximum allowed (3)')" ]
+  run lib 'denial_lines <<<"deployment.apps/api created (server dry run)"; echo end'
+  [ "$output" = end ]
+}
+
 @test "the capstone check ids map to the examples the design names" {
   run lib 'for e in vulnerability-scan/denied-deployment-vulnerable code-coverage/denied-deployment-unknown-sha \
     root-prevention/denied-pod-root require-rollout/allowed-deployment-staging cell-labels/denied-environment-label-override \
