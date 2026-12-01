@@ -60,7 +60,8 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── justfile           the only command surface; imports just/<capability>.just
 ├── just/              capability recipes: foundation.just (cluster, ports, tunnels),
 │                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP),
-│                      policy-guardrails.just (Gatekeeper install, policies, verify)
+│                      policy-guardrails.just (Gatekeeper install, policies, verify),
+│                      observability.just (metrics, Grafana, PromQL checks, verify)
 ├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
@@ -70,13 +71,16 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── platform/          what the server runs, per layer
 │   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
 │   ├── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
-│   └── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
+│   ├── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
+│   └── observability/ metrics module overlay, Grafana values, network policies, dashboards,
+│                      PromQL checks
 ├── policies/          one folder per admission policy: template, constraint, gator suite, examples
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
+│   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/, with fixtures in tests/fixtures/
 ├── tools/             Python tools the checks use (a uv project)
-├── NOTICE             attribution of the Apache-2.0 material in platform/openchoreo/
+├── NOTICE             attribution of the Apache-2.0 material (OpenChoreo, Argo Rollouts)
 └── LICENSES/          licence texts of that material
 ```
 
@@ -92,7 +96,7 @@ Done once its change is archived.
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Done |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
-| `add-observability` | Prometheus and Grafana with dashboards as code and Rollouts monitoring | Planned |
+| `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Planned |
 | `add-progressive-delivery` | Argo Rollouts canary delivery with Prometheus analysis and auto-rollback | Planned |
 | `add-team-tenancy` | Teams as code, reconciled into OpenChoreo tenancy | Planned |
 | `add-osp-cli` | The `osp` developer CLI: create, own and register apps | Planned |
