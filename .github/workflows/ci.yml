@@ -1,0 +1,54 @@
+name: "CI"
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+env:
+  OSS_PLATFORM_SERVER: local # server recipes run on the runner; CI never opens ssh
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+
+  check:
+    name: "Check"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # read the repository; nothing else
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout ${{ github.ref }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install just from versions.env
+        run: scripts/install-tools.sh just
+      - name: Install the pinned tools
+        run: just install-tools
+      - name: Run every offline check
+        run: just check
+
+  result:
+    name: "Result"
+    needs: [check]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {} # reads only the needs context
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for r in $RESULTS; do
+            [[ "$r" == success ]] || { echo "::error::a CI job finished as '$r'"; exit 1; }
+          done

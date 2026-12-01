@@ -143,7 +143,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 6. CI, security and contribution files
 
-- [ ] 6.1 Add `.github/workflows/ci.yml` exactly as in D8. Verify that
+- [x] 6.1 Add `.github/workflows/ci.yml` exactly as in D8. Verify that
   `just check-lint actionlint workflows yamllint` passes and `just check` is green.
 - [ ] 6.2 Add `.github/dependabot.yml` (D14, as settled by spike 1.3) and the
   `dependabot` step with the one-entry-per-uv-project rule, and extend
