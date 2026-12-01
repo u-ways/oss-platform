@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint gitignore openspec)
+STEPS=(shellcheck yamllint versions gitignore openspec)
 
 cd "$ROOT"
 
@@ -69,6 +69,10 @@ step_yamllint() {
   mapfile -t files < <(list_files '*.yml' '*.yaml')
   ((${#files[@]} > 0)) || return 0
   tools/.venv/bin/yamllint --strict -c .yamllint.yaml "${files[@]}"
+}
+
+step_versions() {
+  scripts/check-versions.sh
 }
 
 # rsync reads a leading "!" as "clear the rules", not as a negation, so the sync could

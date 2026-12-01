@@ -89,7 +89,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `uv lock --project tools`, add the `uv sync` line to `install-tools`, and add
   `.yamllint.yaml` with the `yamllint` step. Verify that
   `tools/.venv/bin/yamllint --version` prints `yamllint 1.38.0` and `just check` is green.
-- [ ] 2.5 Add `scripts/check-versions.sh` (D9), `tests/check-versions.bats` and the
+- [x] 2.5 Add `scripts/check-versions.sh` (D9), `tests/check-versions.bats` and the
   `versions` step, plus `install-tools.sh --list`. Verify that the bats tests pass, that a
   scratch duplicate `UV_VERSION` line makes `just check-lint versions` name both line
   numbers, and that `just check` is green after reverting it.
