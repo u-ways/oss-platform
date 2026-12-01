@@ -316,7 +316,7 @@ Rules for every task:
 
 ## 7. Teardown
 
-- [ ] 7.1 Add `scripts/foundation/destroy-foundation.sh` (D13, with `--tools`) and the `destroy-foundation`
+- [x] 7.1 Add `scripts/foundation/destroy-foundation.sh` (D13, with `--tools`) and the `destroy-foundation`
   recipe. Add `tests/foundation/destroy-foundation.bats`:
   - an image still used by a stopped container is reported as kept with the container's name;
   - "No such image" counts as PASS;

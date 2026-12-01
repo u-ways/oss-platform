@@ -104,6 +104,26 @@ and no dedicated kubeconfig. It touches nothing else: other k3d or kind clusters
 attached, which it reports as FAIL with their names. With no cluster it says there was nothing
 to delete and exits 0. `~/.kube/config` is never edited.
 
+## Teardown and rebuild
+
+`just destroy-foundation` removes everything this layer created on the server and proves it:
+
+1. it runs the cluster deletion above;
+2. it removes the pulled images of the pinned k3s, k3d-proxy and k3d-tools versions, by each
+   reference they carry (the k3s image, pulled by digest, has no tag); an image that some
+   container, running or stopped, still uses is kept and reported with that container's name;
+3. it removes the foundation's files from `~/.local/state/oss-platform`, but keeps
+   `server.lock`, the lock that serialises server recipes, because the running recipe holds it;
+4. it lists the six foundation tools as kept.
+
+`just destroy-foundation --tools` also removes k3d, kubectl, helm, kubectl-argo-rollouts, gator
+and occ from the tool store, with their links in the checkout's `.tools/bin` and in
+`~/.local/bin`. It removes a `~/.local/bin` entry only when it is a link into the tool store: a
+file of your own there is kept and reported. just stays, because every recipe needs it.
+
+To rebuild from nothing: `just setup-server` (when the tools were removed), then
+`just create-cluster` and `just verify-foundation`.
+
 ## Reboot
 
 The k3d containers use Docker's `unless-stopped` restart policy, so after a server reboot the

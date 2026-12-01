@@ -64,3 +64,9 @@ open-tunnels *args:
 [group('workstation')]
 verify-tunnels:
     @scripts/foundation/verify-tunnels.sh
+
+# Remove the cluster, its pulled images and state (and with --tools the six foundation tools)
+[group('server')]
+[positional-arguments]
+destroy-foundation *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"

@@ -586,17 +586,30 @@ while any container is attached to it.
 ### Requirement: Full teardown leaves nothing behind
 
 `just destroy-foundation` SHALL remove everything this layer created on the server: the
-cluster, the state directory and the images pulled for the pinned k3s and k3d versions. With
-`--tools` it SHALL also remove the six foundation tools from the tool store and their links,
-removing a `~/.local/bin` entry only when it is a symlink into the tool store. It SHALL then
-check and report that none of them remain.
+cluster, its files in the state directory and the images pulled for the pinned k3s and k3d
+versions, and SHALL then check and report that none of them remain. It MUST keep the server
+lock that `repository-workflow` keeps in the same directory, because the running recipe holds
+it.
 
 #### Scenario: Destroy and prove it
 
 - **WHEN** `just destroy-foundation` runs
 - **THEN** it reports PASS for: no `oss-platform` cluster objects, no listener on any registry
-  port, no state directory, and no pinned k3s or k3d images
+  port, no foundation file left in the state directory, and no pinned k3s or k3d images
+- **AND** the state directory holds at most the server lock
 - **AND** it lists the foundation tools as kept and says that `--tools` removes them
+
+#### Scenario: Rebuild after destroy
+
+- **WHEN** `just setup-server`, `just create-cluster` and `just verify-foundation` run after
+  `just destroy-foundation --tools`
+- **THEN** the layer is rebuilt from scratch and every check passes
+
+### Requirement: Teardown can remove the foundation tools
+
+With `--tools`, `just destroy-foundation` SHALL also remove the six foundation tools from the
+tool store and their links, removing a `~/.local/bin` entry only when it is a symlink into the
+tool store, and MUST NOT remove just.
 
 #### Scenario: Destroy including the tools
 
@@ -605,12 +618,6 @@ check and report that none of them remain.
 - **THEN** the store directories and links of k3d, kubectl, helm, kubectl-argo-rollouts, gator
   and occ are gone, just is still installed, and `~/.local/bin/kubectl` is unchanged and
   reported as kept
-
-#### Scenario: Rebuild after destroy
-
-- **WHEN** `just setup-server`, `just create-cluster` and `just verify-foundation` run after
-  `just destroy-foundation --tools`
-- **THEN** the layer is rebuilt from scratch and every check passes
 
 ### Requirement: Ports and access are documented from the registry
 
