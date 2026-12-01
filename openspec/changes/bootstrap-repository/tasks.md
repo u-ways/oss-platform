@@ -179,7 +179,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `gh`. Verify that the bats tests pass and `just check` is green.
 - [x] 7.3 Add `scripts/publish-release.sh`, the `publish-release` recipe and
   `tests/publish-release.bats`. Verify that the bats tests pass.
-- [ ] 7.4 Write `docs/RELEASING.md`: the version rule, what the draft workflow does, how
+- [x] 7.4 Write `docs/RELEASING.md`: the version rule, what the draft workflow does, how
   to publish with `just publish-release`, how to make a patch release by editing the
   draft's tag, how to cut a new major (an ADR plus an edit of `.project-version`), and that
   published releases are immutable. Verify that the `docs` step passes.
