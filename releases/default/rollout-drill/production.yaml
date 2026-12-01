@@ -10,6 +10,6 @@ spec:
     projectName: rollout-drill
     componentName: rollout-drill
   environment: production
-  releaseName: rollout-drill-6475cf4bb6
+  releaseName: rollout-drill-5fc65fb7c9
   componentTypeEnvironmentConfigs:
     replicas: 4
