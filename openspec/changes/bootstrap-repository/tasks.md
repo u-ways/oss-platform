@@ -149,7 +149,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `dependabot` step with the one-entry-per-uv-project rule, and extend
   `tests/check-lint.bats` with a fixture whose second `uv.lock` has no entry. Verify that
   the bats tests and `just check` pass.
-- [ ] 6.3 Add `.github/PULL_REQUEST_TEMPLATE.md` (D14), `.github/release.yml` (D13) and
+- [x] 6.3 Add `.github/PULL_REQUEST_TEMPLATE.md` (D14), `.github/release.yml` (D13) and
   `tests/repository-files.bats` (four headings, the three checklist items, category
   order with dependencies first and `*` last, `.project-version` an integer). Verify that
   the bats tests pass.
