@@ -26,7 +26,7 @@ tests:
           - ../_fixtures/namespaces.yaml
         assertions:
           - violations: 1
-          - message: '^ProjectReleaseBinding default/smoke-staging must not set the namespace label openchoreo\.dev/environment:
+          - message: '^ProjectReleaseBinding default/guardrails-example must not set the namespace label openchoreo\.dev/environment:
               labels under openchoreo\.dev/ are set by OpenChoreo and decide which guardrails apply\. Remove it from
               spec\.environmentConfigs\.namespaceLabels\.$'
             violations: 1
@@ -36,7 +36,13 @@ tests:
           - ../_fixtures/namespaces.yaml
         assertions:
           - violations: 1
-          - message: '^ProjectReleaseBinding default/smoke-staging must not set the namespace label openchoreo\.dev/project:
+          - message: '^ProjectReleaseBinding default/guardrails-example must not set the namespace label openchoreo\.dev/project:
               labels under openchoreo\.dev/ are set by OpenChoreo and decide which guardrails apply\. Remove it from
               spec\.environmentConfigs\.namespaceLabels\.$'
             violations: 1
+      - name: allowed-update-while-deleting
+        object: examples/reviews/allowed-update-while-deleting.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"

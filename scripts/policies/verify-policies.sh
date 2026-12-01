@@ -128,8 +128,9 @@ own_constraint() {
   yq '.metadata.name' "$1/constraint.yaml"
 }
 
-# replay <example file> <own constraint>: dry-run the example where its fixture points; print
-# "pass", "skip <reason>" or "fail <reason>"
+# replay <example file> <own constraint>: submit the example as a new object (a server dry run
+# of create, so a matching object that already exists can never turn the request into a no-op)
+# in the namespace its fixture maps to; print "pass", "skip <reason>" or "fail <reason>"
 replay() {
   local file=$1 own=$2 kind ns target out status=0 tags
   kind="$(yq '.kind' "$file")"
@@ -142,14 +143,14 @@ replay() {
     return 0
   fi
   if [[ "$kind" == Namespace ]]; then
-    out="$(kubectl apply --dry-run=server -f "$file" 2>&1)" || status=$?
+    out="$(kubectl create --dry-run=server -f "$file" 2>&1)" || status=$?
   else
     ns="$(yq '.metadata.namespace' "$file")"
     target="$(test_namespace_for "$ns")" || {
       echo "fail $ns is not a fixture namespace"
       return 0
     }
-    out="$(NS="$target" yq '.metadata.namespace = strenv(NS)' "$file" | kubectl apply --dry-run=server -f - 2>&1)" || status=$?
+    out="$(NS="$target" yq '.metadata.namespace = strenv(NS)' "$file" | kubectl create --dry-run=server -f - 2>&1)" || status=$?
   fi
   tags="$(denial_tags <<<"$out" | paste -sd ' ' -)"
   case "${file##*/}" in
