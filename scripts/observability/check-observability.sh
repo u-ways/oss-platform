@@ -9,9 +9,10 @@
 #                       in TOOLS_CHECK, and promtool is pinned exactly once
 #   charts              both chart archives are cached and match their SHA-256 pins
 #   module-render       the module rendered as the install applies it: empty monitor selectors, the
-#                       consumer Service contract, ClusterIP only, one operator and no Grafana,
-#                       the kube-state-metrics superset and namespace labels, memory requests and
-#                       limits everywhere, every pod template in a layer selector
+#                       Prometheus version promtool is pinned at, the consumer Service contract,
+#                       ClusterIP only, one operator and no Grafana, the kube-state-metrics
+#                       superset and namespace labels, memory requests and limits everywhere,
+#                       every pod template in a layer selector
 #   grafana-render      Grafana rendered as the install applies it: NodePort and root URL from the
 #                       registry, no state, images pinned by digest, limits, non-root, no other
 #                       exposure, one data source, the loader's namespaces, no Secret access
@@ -155,6 +156,12 @@ check_module_render() {
   [[ "$got" != *null* ]] || problems+=("Prometheus spec.resources needs a memory request and limit")
   got="$(docs "$file" 'select(.kind == "Alertmanager")' | jq -c '[.[].spec.resources | .requests.memory, .limits.memory]')"
   [[ "$got" != *null* && "$got" != "[]" ]] || problems+=("Alertmanager spec.resources needs a memory request and limit")
+  # promtool checks the rules offline, so it must be the version of the Prometheus that runs them
+  got="$(jq -r '.[0].spec.version // ""' <<<"$prom")"
+  got="${got#v}"
+  got="${got%%-*}"
+  [[ "$got" == "$PROMTOOL_VERSION" ]] ||
+    problems+=("PROMTOOL_VERSION is $PROMTOOL_VERSION but the module runs Prometheus ${got:-(no spec.version)}; pin promtool at that version")
 
   svc="$(docs "$file" "select(.kind == \"Service\" and .metadata.name == \"$OBS_PROMETHEUS_SERVICE\")")"
   got="$(jq -c '[.[0].spec.ports[]? | select(.port == '"$OBS_PROMETHEUS_PORT"') | .targetPort]' <<<"$svc")"

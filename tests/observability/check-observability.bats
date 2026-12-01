@@ -97,6 +97,14 @@ grafana_render() {
   [[ "$output" == *"no memory request or limit: Deployment/kube-state-metrics container kube-state-metrics"* ]]
 }
 
+@test "module-render: a promtool pin that differs from the rendered Prometheus is named" {
+  needs_charts
+  sed -i 's/^PROMTOOL_VERSION=.*/PROMTOOL_VERSION=3.14.0/' "$tree/versions.env"
+  check_obs module-render
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"PROMTOOL_VERSION is 3.14.0 but the module runs Prometheus 3.15.1; pin promtool at that version"* ]]
+}
+
 @test "module-render: a NodePort Service is named" {
   needs_charts
   yq -i '."kube-prometheus-stack".prometheus.service.type = "NodePort"' "$tree/platform/observability/metrics-values.yaml"
