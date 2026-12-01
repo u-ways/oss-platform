@@ -81,9 +81,8 @@ image.
 
 Every foundation recipe in the `server` group SHALL have `[positional-arguments]`, exactly the
 delegation body `@scripts/on-server.sh {{ recipe_name() }} "$@"`, and an executable
-`scripts/foundation/<recipe>.sh`. Recipes in the `workstation` group SHALL run only on the workstation, and
-recipes in the `info` group SHALL be read-only and run anywhere. `just check` SHALL include the
-offline recipe `check-foundation`.
+`scripts/foundation/<recipe>.sh`. `just check` SHALL include the offline recipe
+`check-foundation`.
 
 #### Scenario: Server recipe shape
 
@@ -95,6 +94,23 @@ offline recipe `check-foundation`.
 
 - **WHEN** `just check` runs
 - **THEN** it runs `check-foundation` and fails when any foundation check fails
+
+### Requirement: Workstation and info recipe groups
+
+Recipes in the `workstation` group SHALL run only on the workstation. Recipes in the `info` group
+SHALL run anywhere and SHALL be read-only, apart from `show-ports --update-docs`, which
+regenerates the generated block in `docs/access.md`.
+
+#### Scenario: show-ports only reads by default
+
+- **WHEN** `just show-ports` runs with no option or with `--markdown`
+- **THEN** it prints the registry and changes no file
+
+#### Scenario: Regenerating the access docs
+
+- **WHEN** `just show-ports --update-docs` runs
+- **THEN** only the block between the markers in `docs/access.md` changes, and the file keeps its
+  mode
 
 ### Requirement: Host preflight
 

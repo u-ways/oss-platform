@@ -506,7 +506,9 @@ This change adds two groups and declares them in `AGENTS.md` and the README next
 
 - `workstation`: runs on the workstation only; its scripts refuse to run where the platform
   lives (D9).
-- `info`: read-only recipes that print repository facts; they run anywhere.
+- `info`: recipes that print repository facts; they run anywhere. They are read-only, apart from
+  `show-ports --update-docs`, which regenerates the generated block in `docs/access.md` (the fix
+  that the `access-docs` check names), so the table and its regeneration stay in one recipe.
 
 | Recipe | Group | Body | Script |
 |---|---|---|---|
@@ -884,6 +886,14 @@ New checksum keys follow bootstrap's platform suffix, so on this server and in C
     a layer that reports from Python writes the same rows.
   - Server recipes follow bootstrap's delegation shape, with their script at
     `scripts/<recipe>.sh` or `scripts/<capability>/<recipe>.sh`.
+  - The foundation's entry scripts live in `scripts/foundation/`, and later layers call them by
+    those paths: `scripts/foundation/create-cluster.sh` (a bring-up recipe runs it first),
+    `scripts/foundation/open-tunnels.sh` (the only script that opens an ssh forward; an
+    `open-<ui>` recipe calls `just open-tunnels <name>`), `scripts/foundation/deploy-probe.sh`
+    and `scripts/foundation/delete-probe.sh` (smoke tests that need a workload), and
+    `scripts/foundation/verify-foundation.sh` (the first layer of the aggregate verify).
+  - A script that runs another script reporting through `report.sh` clears `VERIFY_ROWS` for
+    that call, and a `server` recipe writes rows only when it runs on the server (D11).
   - The registry is binding. A reserved row is never renumbered or re-mapped by another change,
     and no change other than this one runs `ssh -L`. Every `nodePort` under `platform/` equals
     its registry row.

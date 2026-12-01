@@ -334,8 +334,10 @@ Rules for every task:
 
 ## 8. Integration and hand-over
 
-- [x] 8.1 Update the README Quick start, the annotated Layout (`platform/foundation/`,
-  `scripts/lib/`, the new docs) and this change's Roadmap row. In `docs/capstone.md`, set the Proof
+- [x] 8.1 Update the README Quick start and the annotated Layout (`platform/foundation/`,
+  `scripts/lib/`, the new docs). This change's Roadmap row flips to Done in the commit that
+  archives the change, because `just check-lint` (`scripts/check-docs.sh`) requires Done exactly
+  when the change is archived (see the follow-up below). In `docs/capstone.md`, set the Proof
   cell of row `AREA-1` to `just verify-foundation` for the cluster half (Grafana's half follows in
   `add-observability`; the document has no status column). Verify that
   `just check-lint` (links, recipe names, ADR index) passes.
@@ -363,10 +365,20 @@ Rules for every task:
 
 - Archive the change with `openspec archive add-platform-foundation -y` in the implementing
   pull request, after CI and review are green, as `bootstrap-repository`'s spec-driven rule
-  requires.
+  requires, and set this change's README Roadmap row to Done in the same commit.
 - After merge, leave the cluster running for `add-openchoreo-core`. Its first spike reads C0 and
   C1 in `design.md`.
 - Before their own implementation, the owners of `add-openchoreo-core`, `add-observability`,
   `add-progressive-delivery`, `add-team-tenancy` and `add-osp-cli` align with contracts C0-C7:
   checksum keys ending `_LINUX_AMD64`, bare shared versions, NodePorts 30030 and 30031, no own
   `ssh -L` or k3d port edits, and 8180 in every OpenChoreo URL.
+- Later changes call the foundation's scripts at their paths under `scripts/foundation/`, not at
+  the top of `scripts/`: `create-cluster.sh` (first step of `add-openchoreo-core`'s
+  `create-platform`), `open-tunnels.sh` (its `verify-portal-access` and every `open-<ui>`
+  recipe, through `just open-tunnels`), `deploy-probe.sh` and `delete-probe.sh`, and
+  `verify-foundation.sh`. The two references in `add-openchoreo-core`'s design were corrected in
+  this change's pull request.
+- `add-capstone-demo` must not rely on `VERIFY_ROWS` reaching a delegated `server` recipe:
+  `scripts/on-server.sh` does not send it (and warns when it is set). Its server-side hop (its D3)
+  runs the server layers on the server, where each layer gets a row file on the server; a
+  workstation layer such as `verify-tunnels` writes its rows on the workstation.
