@@ -159,6 +159,10 @@ check_render() {
 
 selected=("$@")
 ((${#selected[@]} > 0)) || selected=("${CHECKS[@]}")
+# Name the gator that runs the suites, so a CI log shows the version it used
+if command -v gator >/dev/null 2>&1; then
+  log "$(gator --version 2>&1 </dev/null | head -n 1 || true)"
+fi
 for c in "${selected[@]}"; do
   [[ " ${CHECKS[*]} " == *" $c "* ]] || die "unknown check '$c' (checks: ${CHECKS[*]})"
 done
