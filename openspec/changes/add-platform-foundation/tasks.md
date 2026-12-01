@@ -163,7 +163,7 @@ Rules for every task:
   SKIP lines; with `VERIFY_ROWS` set, two checks append exactly two valid JSON lines with `"v":1`,
   their names and statuses; without it, no file is written and the output is byte-identical.
   Verify with `just check-tests`.
-- [ ] 3.2 Add `scripts/lib/kube.sh` with the cluster constants, the forced `KUBECONFIG` and
+- [x] 3.2 Add `scripts/lib/kube.sh` with the cluster constants, the forced `KUBECONFIG` and
   `HELM_KUBECONTEXT` exports, `require_cluster` and `wait_for_deployments`. Add fake `docker`,
   `k3d`, `kubectl`, `helm`, `ss` and `sysctl` commands to `tests/helpers.bash`, in the same style
   as bootstrap's fakes (argv to `calls.log`, behaviour from `FAKE_*`), with kubectl and helm also
