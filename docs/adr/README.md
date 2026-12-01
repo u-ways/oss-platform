@@ -35,3 +35,4 @@ The index is the only place where supersession is recorded.
 | [002](002-adopt-spec-driven-development-with-openspec.md) | Adopt spec-driven development with OpenSpec | Accepted |
 | [003](003-use-just-as-the-only-command-surface.md) | Use just as the only command surface | Accepted |
 | [004](004-bind-platform-ports-to-loopback.md) | Bind every platform port to loopback and reach UIs through same-port tunnels | Accepted |
+| [005](005-pull-images-from-public-registries.md) | Pull images from public registries and run no local registry | Accepted |

@@ -197,7 +197,7 @@ Rules for every task:
 - [x] 4.2 Add `platform/foundation/coredns-custom.yaml` (D15, with the target chosen in 1.2).
   Extend `check-foundation` with the `coredns` check and prove it against a fixture whose target
   is `host.k3d.internal`.
-- [ ] 4.3 Write `docs/adr/NNN-pull-images-from-public-registries.md` (D6): no local or in-cluster
+- [x] 4.3 Write `docs/adr/NNN-pull-images-from-public-registries.md` (D6): no local or in-cluster
   registry, applications from GHCR, the measured Docker Hub limit, and the pull-through cache as
   a fallback that needs a new change. Add it to the index and verify with `just check-lint`.
 - [ ] 4.4 Add `scripts/foundation/verify-host.sh` (the D14 table) and the `verify-host` recipe in the
