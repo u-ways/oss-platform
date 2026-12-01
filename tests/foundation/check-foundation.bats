@@ -316,13 +316,38 @@ set_key() {
   cp -R "$REPO_ROOT/tests/fixtures/foundation/tunnels-only/." "$FIX/"
   run check_foundation --root "$FIX" tunnels-only
   [ "$status" -eq 1 ]
-  [[ "$output" == *"FAIL tunnels-only: scripts/tools/forward.sh:4: opens an ssh forward; only scripts/foundation/open-tunnels.sh may"* ]]
+  [[ "$output" == *"FAIL tunnels-only: scripts/tools/"* ]]
+  [[ "$output" == *"scripts/tools/forward.sh:4: opens an ssh forward; only scripts/foundation/open-tunnels.sh may"* ]]
 }
 
-@test "tunnels-only: open-tunnels.sh itself, comments and other folders pass" {
+@test "tunnels-only: forwards built in an array, on a continued line or as options fail" {
+  cp -R "$REPO_ROOT/tests/fixtures/foundation/tunnels-only/." "$FIX/"
+  run check_foundation --root "$FIX" tunnels-only
+  [ "$status" -eq 1 ]
+  for hit in forward-array.sh:4 forward-continued.sh:5 forward-option.sh:4 forward-option.sh:5; do
+    [[ "$output" == *"scripts/tools/$hit: opens an ssh forward"* ]]
+  done
+}
+
+@test "tunnels-only: a verbatim copy of open-tunnels.sh under another name fails" {
+  mkdir -p "$FIX/scripts/tools"
+  cp "$REPO_ROOT/scripts/foundation/open-tunnels.sh" "$FIX/scripts/tools/tunnel.sh"
+  run check_foundation --root "$FIX" tunnels-only
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL tunnels-only: scripts/tools/tunnel.sh:"*": opens an ssh forward"* ]]
+}
+
+@test "tunnels-only: open-tunnels.sh itself, comments, other -L flags and other folders pass" {
   mkdir -p "$FIX/scripts/foundation" "$FIX/docs"
   printf '#!/usr/bin/env bash\nexec ssh -N -L 1:127.0.0.1:1 host\n' >"$FIX/scripts/foundation/open-tunnels.sh"
-  printf '#!/usr/bin/env bash\n# never run ssh -L here\nssh -n host true\n' >"$FIX/scripts/foundation/other.sh"
+  printf '#!/usr/bin/env bash\n# never run ssh -L 1:2:3 here\nssh -n host true\n' >"$FIX/scripts/foundation/other.sh"
+  cat >"$FIX/scripts/foundation/links.sh" <<'SCRIPT'
+#!/usr/bin/env bash
+[[ -L "$link" && "$(readlink "$link")" == "$HOME"/* ]] && echo link
+curl -fsSL https://example.com/a:b -o out
+curl -L "https://example.com:8443/x"
+kubectl get pods -L app.kubernetes.io/name
+SCRIPT
   printf 'ssh -L 1:127.0.0.1:1 host\n' >"$FIX/docs/notes.md"
   run check_foundation --root "$FIX" tunnels-only
   [ "$status" -eq 0 ]

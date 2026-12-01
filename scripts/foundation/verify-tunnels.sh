@@ -45,7 +45,7 @@ tunnel_closed() {
     printf 'something still listens on workstation port %s\n' "$PORT"
     return 1
   fi
-  if pgrep -a -x ssh 2>/dev/null | grep -qF -- "-L 127.0.0.1:$PORT:127.0.0.1:"; then
+  if pgrep -a -x ssh 2>/dev/null | grep -qF -- " 127.0.0.1:$PORT:127.0.0.1:"; then
     printf 'an ssh process still forwards port %s\n' "$PORT"
     return 1
   fi

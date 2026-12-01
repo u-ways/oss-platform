@@ -371,9 +371,24 @@ check_no_8080_urls() {
   return "$status"
 }
 
+# tunnels_only_hits <file>: the "<line>:<text>" lines of the file that look like an ssh forward,
+# wherever ssh's arguments are built (one line, an array, a continued line):
+#   - ssh and a -L flag on the same line;
+#   - a -L flag (alone, in a flag cluster such as -NL, or with its value attached) whose value
+#     is a forward spec: a ":" followed by something other than "/", so curl -L <url> and
+#     [[ -L <path> ]] do not count;
+#   - ssh's forward options by name (LocalForward, RemoteForward, DynamicForward, any case).
+tunnels_only_hits() {
+  local same_line='(^|[^[:alnum:]_./-])ssh([[:space:]]+[^#]*)?[[:space:]]-[[:alnum:]]*L'
+  local forward_spec="(^|[[:space:]\"'(=])-[[:alnum:]]*L[[:space:]]*[\"']?[^[:space:]\"'/]*:[^/[:space:]\"']"
+  {
+    grep -nIE -- "$same_line|$forward_spec" "$1" || true
+    grep -nIiE -- '(local|remote|dynamic)forward' "$1" || true
+  } | sort -t: -k1,1n -u
+}
+
 check_tunnels_only() {
   local file line text status=0
-  local pattern='(^|[^[:alnum:]_./-])ssh([[:space:]]+[^#]*)?[[:space:]]-[[:alnum:]]*L'
   while IFS= read -r file; do
     [[ "$file" == justfile || "$file" == just/* || "$file" == scripts/* ]] || continue
     [[ "$file" != scripts/foundation/open-tunnels.sh ]] || continue
@@ -381,7 +396,7 @@ check_tunnels_only() {
       [[ "$text" =~ ^[[:space:]]*# ]] && continue
       printf '%s:%s: opens an ssh forward; only scripts/foundation/open-tunnels.sh may (just open-tunnels)\n' "$file" "$line"
       status=1
-    done < <(grep -nIE -- "$pattern" "$root/$file" || true)
+    done < <(tunnels_only_hits "$root/$file")
   done < <(repo_files)
   return "$status"
 }

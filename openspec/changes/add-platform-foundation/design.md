@@ -641,7 +641,7 @@ any FAIL). It reads only files in the repository and the output of
 | coredns | the rewrite target is `k3d-oss-platform-server-0` and both domains are covered |
 | probe | the image token is present, no image literal appears, and the NodePort equals the `probe` row |
 | node-ports | every `nodePort` value in tracked YAML under `platform/` is the node port of a `nodeport` registry row |
-| tunnels-only | no tracked file in `justfile`, `just/` or `scripts/` other than `scripts/foundation/open-tunnels.sh` runs `ssh` with `-L` |
+| tunnels-only | no tracked file in `justfile`, `just/` or `scripts/` other than `scripts/foundation/open-tunnels.sh` has, on a non-comment line, `ssh` with `-L`, a `-L` flag whose value is a forward spec (wherever the arguments are built: an array, a continued line), or a `LocalForward`, `RemoteForward` or `DynamicForward` option |
 | no-8080-urls | no tracked file outside `openspec/` and `docs/adr/` contains `localhost:8080` |
 | access-docs | the block between `<!-- ports:start -->` and `<!-- ports:end -->` in `docs/access.md` equals `scripts/foundation/show-ports.sh --markdown`; on drift it prints `just show-ports --update-docs` |
 

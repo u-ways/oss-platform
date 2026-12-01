@@ -501,7 +501,9 @@ on the server, and no other recipe or script SHALL open an ssh forward.
 
 #### Scenario: A second ssh forward appears
 
-- **WHEN** a recipe or script other than `scripts/foundation/open-tunnels.sh` runs `ssh` with `-L`
+- **WHEN** a recipe or script other than `scripts/foundation/open-tunnels.sh` runs `ssh` with `-L`,
+  whether the flag sits on the same line, in an array, on a continued line or in a copy of
+  `open-tunnels.sh`, or sets a `LocalForward` option
 - **THEN** `just check` fails and names the file
 
 ### Requirement: Tunnels fail fast on port conflicts
