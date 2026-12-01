@@ -177,7 +177,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 - [x] 7.2 Add `scripts/draft-release.sh`, the `draft-release` recipe,
   `.github/workflows/draft-release.yml` (D8) and `tests/draft-release.bats` with a fake
   `gh`. Verify that the bats tests pass and `just check` is green.
-- [ ] 7.3 Add `scripts/publish-release.sh`, the `publish-release` recipe and
+- [x] 7.3 Add `scripts/publish-release.sh`, the `publish-release` recipe and
   `tests/publish-release.bats`. Verify that the bats tests pass.
 - [ ] 7.4 Write `docs/RELEASING.md`: the version rule, what the draft workflow does, how
   to publish with `just publish-release`, how to make a patch release by editing the

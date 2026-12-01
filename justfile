@@ -54,6 +54,11 @@ sync-server:
 draft-release:
     scripts/draft-release.sh
 
+# Publish the current draft release, which creates its immutable vX.Y.Z tag
+[group('release')]
+publish-release:
+    scripts/publish-release.sh
+
 # Rewrite the justfile and every imported *.just file in just's canonical format
 [group('check')]
 format-justfile:
