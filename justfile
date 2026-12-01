@@ -80,6 +80,11 @@ draft-release:
 publish-release:
     scripts/publish-release.sh
 
+# Re-export every page of docs/*.drawio to PNG (needs draw.io Desktop)
+[group('docs')]
+export-diagrams:
+    scripts/export-diagrams.sh
+
 # Rewrite the justfile and every imported *.just file in just's canonical format
 [group('check')]
 format-justfile:

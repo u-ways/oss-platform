@@ -226,7 +226,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   the `docs` step as in 9.3.
 - [x] 9.6 Write `docs/capstone.md` with the D16 seed rows. Verify that the `docs` step
   passes (unique IDs, every delivering change exists).
-- [ ] 9.7 Add `scripts/export-diagrams.sh`, the `export-diagrams` recipe and
+- [x] 9.7 Add `scripts/export-diagrams.sh`, the `export-diagrams` recipe and
   `tests/export-diagrams.bats`. For each `docs/*.drawio` the script reads the page names
   from the file's `<diagram name="…">` elements, because an index past the last page
   silently renders the last page. For page `i` (1-based, as `--page-index` expects) it
