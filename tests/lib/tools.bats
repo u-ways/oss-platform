@@ -51,7 +51,8 @@ pinned() {
 }
 
 @test "a missing tool is named" {
-  run pinned_tool_check helm
+  # Only the test's own bin: CI runners ship a system helm.
+  PATH="$BATS_TEST_TMPDIR/bin" run pinned_tool_check helm
   [ "$status" -eq 1 ]
   [[ "$output" == 'helm: not installed (pinned 4.3.2); run `just setup-server`' ]]
 }
