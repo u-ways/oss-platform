@@ -1,0 +1,56 @@
+# The platform's canary analysis (design D4 of add-progressive-delivery): one ClusterAnalysisTemplate
+# that every rollout-service Rollout runs in the background from step 1. Platform policy, so a
+# release cannot carry a weaker copy. Prometheus is add-observability's, on its Service port 9091;
+# its allow-prometheus-api policy admits namespace argo-rollouts.
+#
+# canary-scraped: an unmeasurable canary is aborted, never promoted. It counts the canary's
+#   targets whose up is 1 and fails at 0 (no target, or the target is down); two failures fail
+#   the run, which aborts the Rollout.
+# success-rate: 1 - errors/requests over the canary's own pods (its pod-template hash) in the
+#   Rollout's namespace. "> 0" turns an idle canary's 0/0 into an empty vector, which "or vector(1)"
+#   replaces, and "or vector(0)" covers "no error series yet": an idle canary scores 1, a canary
+#   that serves only errors scores 0, and stable pods never count.
+# Errors (Prometheus unreachable, a bad query) end the run in Error after Argo's default
+# consecutiveErrorLimit of 4, which aborts the Rollout too.
+apiVersion: argoproj.io/v1alpha1
+kind: ClusterAnalysisTemplate
+metadata:
+  name: success-rate
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  args:
+    - name: namespace
+    - name: canary-hash
+    - name: requests-metric
+      value: http_requests_total
+    - name: error-filter
+      value: 'status=~"5.."'
+  metrics:
+    - name: canary-scraped
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 1
+      successCondition: result[0] >= 1
+      provider:
+        prometheus:
+          address: http://openchoreo-observability-prometheus.openchoreo-observability-plane.svc.cluster.local:9091
+          query: |
+            count(up{namespace="{{args.namespace}}",rollouts_pod_template_hash="{{args.canary-hash}}"} == 1) or vector(0)
+    - name: success-rate
+      initialDelay: 60s # canary pod Ready plus 3-4 scrapes at 15 s for rate([1m])
+      interval: 30s
+      failureLimit: 1 # one bad measurement is tolerated; the second fails the run
+      successCondition: result[0] >= 0.95
+      provider:
+        prometheus:
+          address: http://openchoreo-observability-prometheus.openchoreo-observability-plane.svc.cluster.local:9091
+          query: |
+            1 - (
+              (sum(rate({{args.requests-metric}}{namespace="{{args.namespace}}",
+                rollouts_pod_template_hash="{{args.canary-hash}}",{{args.error-filter}}}[1m])) or vector(0))
+              /
+              ((sum(rate({{args.requests-metric}}{namespace="{{args.namespace}}",
+                rollouts_pod_template_hash="{{args.canary-hash}}"}[1m])) > 0) or vector(1))
+            )

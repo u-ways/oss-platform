@@ -45,7 +45,7 @@ esac'
   run "$INSTALL"
   [ "$status" -eq 1 ]
   [[ "$output" == *"cannot render Argo Rollouts; nothing was applied"* ]]
-  ! grep -q '^kubectl' "$CALLS"
+  run ! grep -q '^kubectl' "$CALLS"
 }
 
 @test "a failed apply is named" {
@@ -60,5 +60,5 @@ esac'
   run "$INSTALL"
   [ "$status" -eq 1 ]
   [[ "$output" == *"not k3d-oss-platform"* ]]
-  ! grep -q '^kubectl apply' "$CALLS"
+  run ! grep -q '^kubectl apply' "$CALLS"
 }

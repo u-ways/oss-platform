@@ -22,14 +22,14 @@
 #                                  openchoreo.dev/environment=production; return 1 and print
 #                                  what was found (none, or every match) when it is not exactly one
 
-PD_ROOT="${OSS_PD_ROOT:-$ROOT}"
-PD_DIR="$PD_ROOT/platform/progressive-delivery"
-PROBE_DIR="$PD_DIR/probe"
-PROBE_REPOSITORY=ghcr.io/u-ways/oss-platform/rollout-probe
-ROLLOUTS_NS=argo-rollouts
-FIELD_MANAGER=oss-platform
 # shellcheck disable=SC2034 # used by the scripts that source this file
 {
+  PD_ROOT="${OSS_PD_ROOT:-$ROOT}"
+  PD_DIR="$PD_ROOT/platform/progressive-delivery"
+  PROBE_DIR="$PD_DIR/probe"
+  PROBE_REPOSITORY=ghcr.io/u-ways/oss-platform/rollout-probe
+  ROLLOUTS_NS=argo-rollouts
+  FIELD_MANAGER=oss-platform
   PD_PRODUCTION_ENV=production
   PD_DEFAULT_NAMESPACE=default
 }
@@ -53,7 +53,7 @@ find_rollout() {
   out="$(kubectl get rollouts.argoproj.io -A \
     -l "openchoreo.dev/component=$component,openchoreo.dev/namespace=$ns,openchoreo.dev/environment=$PD_PRODUCTION_ENV" \
     -o 'jsonpath={range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}')" || {
-    printf 'cannot list Rollouts (is Argo Rollouts installed? run `just install-progressive-delivery`)\n'
+    printf 'cannot list Rollouts (is Argo Rollouts installed? run "just install-progressive-delivery")\n'
     return 1
   }
   mapfile -t lines < <(sed '/^$/d' <<<"$out")

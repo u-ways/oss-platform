@@ -1,0 +1,449 @@
+# The golden-path component type (design D1-D3, D5 and D10 of add-progressive-delivery), referenced
+# as deployment/rollout-service. Outside production it renders a hardened Deployment. In production
+# it renders the same Deployment at replicas: 0, as the pod-template holder, and an Argo Rollout
+# that takes its pods from it through spec.workloadRef: a canary that pauses at 25% until promoted
+# and is aborted automatically by the success-rate analysis.
+#
+# Modified from samples/getting-started/component-types/service.yaml of OpenChoreo v1.3.3
+# (Apache-2.0, see NOTICE): the Service, the HTTPRoutes and the file and secret resources keep the
+# upstream structure, apart from one rule in the external HTTPRoute that never forwards /metrics.
+# Changed: the Deployment (security context, probes, port from the HTTP endpoint, inline plain
+# env instead of the shared env ConfigMap, production replicas: 0, the commit-sha annotation),
+# the parameters and validations, no traits and no workflows. Added: the Rollout and the
+# prometheus-scrape NetworkPolicy. `just apply-rollout-service` applies it.
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterComponentType
+metadata:
+  name: rollout-service
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+  annotations:
+    openchoreo.dev/description: >-
+      A request-serving component with one HTTP endpoint: a Deployment before production, a canary
+      Argo Rollout with automatic rollback in production
+spec:
+  workloadType: deployment
+
+  # Images come from the app's own CI; no build workflow runs on the platform.
+  allowedWorkflows: []
+  # No trait may change the workload: an autoscaler would scale the parked production Deployment,
+  # and the probes are part of the type's contract.
+  allowedTraits: []
+
+  parameters:
+    openAPIV3Schema:
+      type: object
+      properties:
+        runAsUser:
+          type: integer
+          default: 65534
+          minimum: 1
+        readinessPath:
+          type: string
+          default: /health
+          pattern: '^/'
+        livenessPath:
+          type: string
+          default: /health/liveness
+          pattern: '^/'
+        commitSha:
+          type: string
+          default: ""
+          pattern: '^([0-9a-f]{40})?$'
+        analysis:
+          type: object
+          default: {}
+          properties:
+            requestsMetric:
+              type: string
+              default: http_requests_total
+              pattern: '^[a-zA-Z_:][a-zA-Z0-9_:]*$'
+            errorFilter:
+              type: string
+              default: 'status=~"5.."'
+              pattern: '^[a-zA-Z_][a-zA-Z0-9_]*(=|=~)"[^"{}\\]*"$'
+
+  environmentConfigs:
+    openAPIV3Schema:
+      type: object
+      $defs:
+        ResourceQuantity:
+          type: object
+          default: {}
+          properties:
+            cpu:
+              type: string
+              default: "100m"
+            memory:
+              type: string
+              default: "256Mi"
+        ResourceRequirements:
+          type: object
+          properties:
+            requests:
+              $ref: "#/$defs/ResourceQuantity"
+            limits:
+              $ref: "#/$defs/ResourceQuantity"
+          default: {}
+      properties:
+        replicas:
+          type: integer
+          default: 1
+          minimum: 0
+        resources:
+          $ref: "#/$defs/ResourceRequirements"
+        imagePullPolicy:
+          type: string
+          default: IfNotPresent
+          enum:
+            - Always
+            - IfNotPresent
+            - Never
+
+  preRenderValidations:
+    - rule: "${size(workload.endpoints) > 0}"
+      message: "a rollout-service needs an endpoint; use deployment/worker for components without one"
+    - rule: '${size(workload.endpoints.transformList(name, ep, ep.type == "HTTP", name)) == 1}'
+      message: "a rollout-service needs exactly one HTTP endpoint; it serves traffic, probes and metrics"
+    - rule: '${workload.endpoints.all(name, ep, ep.type != "HTTP" || ep.port == ep.targetPort)}'
+      message: "the HTTP endpoint's port and targetPort must be equal: OpenChoreo's network policy opens the port on the pod"
+    - rule: '${metadata.environmentName != "production" || environmentConfigs.replicas >= 4}'
+      message: "production canaries need at least 4 replicas so each 25% step moves a whole pod"
+    - rule: >-
+        ${workload.endpoints.exists(name, ep, "external" in ep.visibility)
+          ? has(gateway.ingress) && has(gateway.ingress.external)
+          : true}
+      message: "Endpoints with 'external' visibility require gateway.ingress.external to be configured on the Environment or DataPlane."
+    - rule: >-
+        ${workload.endpoints.exists(name, ep, "internal" in ep.visibility)
+          ? has(gateway.ingress) && has(gateway.ingress.internal)
+          : true}
+      message: "Endpoints with 'internal' visibility require gateway.ingress.internal to be configured on the Environment or DataPlane."
+
+  resources:
+    - id: deployment
+      template:
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: ${metadata.name}
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+          annotations:
+            # The full commit SHA for the coverage policy: the commitSha parameter, else an image
+            # tag of exactly 40 lower-case hex characters (any @digest ignored), else absent.
+            commit-sha: >-
+              ${parameters.commitSha != "" ? parameters.commitSha
+                : (workload.container.image.split("@")[0].matches(':[0-9a-f]{40}$')
+                  ? workload.container.image.split("@")[0].substring(size(workload.container.image.split("@")[0]) - 40)
+                  : oc_omit())}
+        spec:
+          # Production parks the Deployment at 0: the Rollout owns the pods (workloadRef).
+          replicas: '${metadata.environmentName == "production" ? 0 : environmentConfigs.replicas}'
+          selector:
+            matchLabels: ${metadata.podSelectors}
+          template:
+            metadata:
+              labels: '${oc_merge(metadata.podSelectors, {"oss-platform.dev/scrape": "true"})}'
+            spec:
+              automountServiceAccountToken: false
+              securityContext:
+                runAsNonRoot: true
+                runAsUser: ${parameters.runAsUser}
+                runAsGroup: ${parameters.runAsUser}
+                fsGroup: ${parameters.runAsUser}
+                seccompProfile:
+                  type: RuntimeDefault
+              containers:
+                - name: main
+                  image: ${workload.container.image}
+                  imagePullPolicy: ${environmentConfigs.imagePullPolicy}
+                  command: |
+                    ${has(workload.container.command) ? workload.container.command : oc_omit()}
+                  args: |
+                    ${has(workload.container.args) ? workload.container.args : oc_omit()}
+                  ports:
+                    - name: http
+                      containerPort: '${workload.endpoints.transformList(name, ep, ep.type == "HTTP", ep.port)[0]}'
+                      protocol: TCP
+                  securityContext:
+                    allowPrivilegeEscalation: false
+                    readOnlyRootFilesystem: true
+                    capabilities:
+                      drop: [ALL]
+                  readinessProbe:
+                    httpGet:
+                      path: ${parameters.readinessPath}
+                      port: http
+                    # An app's /health may wait about 2 s on a slow dependency and should then
+                    # report a warning rather than leave service (fastapi-app-template issue #7).
+                    timeoutSeconds: 3
+                  livenessProbe:
+                    httpGet:
+                      path: ${parameters.livenessPath}
+                      port: http
+                  resources:
+                    requests:
+                      cpu: ${environmentConfigs.resources.requests.cpu}
+                      memory: ${environmentConfigs.resources.requests.memory}
+                    limits:
+                      cpu: ${environmentConfigs.resources.limits.cpu}
+                      memory: ${environmentConfigs.resources.limits.memory}
+                  # Plain variables inline, so stable and canary pods never share a mutable
+                  # ConfigMap (design D3); secrets keep their content-hashed Secret.
+                  env: >-
+                    ${dyn(configurations.configs.envs.map(e, {"name": e.name, "value": e.value}))
+                    + dyn(dependencies.toContainerEnvs())}
+                  envFrom: '${configurations.toSecretEnvsByContainer().map(s, {"secretRef": {"name": s.resourceName}})}'
+                  volumeMounts: >-
+                    ${dyn(configurations.toContainerVolumeMounts()) + dyn(dependencies.toContainerVolumeMounts())
+                    + [{"name": "tmp", "mountPath": "/tmp"}]}
+              volumes: >-
+                ${dyn(configurations.toVolumes()) + dyn(dependencies.toVolumes())
+                + [{"name": "tmp", "emptyDir": {}}]}
+
+    - id: rollout
+      includeWhen: '${metadata.environmentName == "production"}'
+      template:
+        apiVersion: argoproj.io/v1alpha1
+        kind: Rollout
+        metadata:
+          name: ${metadata.name}
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+          annotations:
+            commit-sha: >-
+              ${parameters.commitSha != "" ? parameters.commitSha
+                : (workload.container.image.split("@")[0].matches(':[0-9a-f]{40}$')
+                  ? workload.container.image.split("@")[0].substring(size(workload.container.image.split("@")[0]) - 40)
+                  : oc_omit())}
+        spec:
+          # No spec.paused: promote owns it (it is never rendered, so OpenChoreo never resets it).
+          replicas: ${environmentConfigs.replicas}
+          revisionHistoryLimit: 3
+          selector:
+            matchLabels: ${metadata.podSelectors}
+          workloadRef:
+            apiVersion: apps/v1
+            kind: Deployment
+            name: ${metadata.name}
+            scaleDown: never
+          strategy:
+            canary:
+              steps:
+                - setWeight: 25
+                - pause: {}
+                - setWeight: 50
+                - pause:
+                    duration: 30s
+                - setWeight: 75
+                - pause:
+                    duration: 30s
+              analysis:
+                templates:
+                  - templateName: success-rate
+                    clusterScope: true
+                startingStep: 1
+                args:
+                  - name: namespace
+                    value: ${metadata.namespace}
+                  - name: canary-hash
+                    valueFrom:
+                      podTemplateHashValue: Latest
+                  - name: requests-metric
+                    value: ${parameters.analysis.requestsMetric}
+                  - name: error-filter
+                    value: ${parameters.analysis.errorFilter}
+
+    - id: service
+      includeWhen: ${size(workload.endpoints) > 0}
+      template:
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: ${metadata.componentName}
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+        spec:
+          type: ClusterIP
+          selector: ${metadata.podSelectors}
+          ports: ${workload.toServicePorts()}
+
+    # OpenChoreo's own per-component policy admits no Prometheus (design D5); NetworkPolicies are a
+    # union, so this only adds the platform Prometheus on port http. Its from block is
+    # platform/observability/scrape-access-networkpolicy.yaml's (a test keeps them equal).
+    - id: prometheus-scrape
+      template:
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata:
+          name: ${metadata.name}-prometheus-scrape
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+        spec:
+          podSelector:
+            matchLabels: ${metadata.podSelectors}
+          policyTypes: [Ingress]
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: openchoreo-observability-plane
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: prometheus
+                      operator.prometheus.io/name: openchoreo-observability
+              ports:
+                - protocol: TCP
+                  port: http
+
+    - id: httproute-external
+      forEach: >-
+        ${workload.endpoints.transformMap(name, ep,
+        "external" in ep.visibility && ep.type in ["HTTP", "GraphQL", "Websocket"], ep)}
+      var: endpoint
+      template:
+        apiVersion: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        metadata:
+          name: ${oc_generate_name(metadata.componentName, endpoint.key)}
+          namespace: ${metadata.namespace}
+          labels: >-
+            ${oc_merge(metadata.labels,
+            {"openchoreo.dev/endpoint-name": endpoint.key, "openchoreo.dev/endpoint-visibility": "external"})}
+        spec:
+          parentRefs:
+            - name: ${gateway.ingress.external.name}
+              namespace: ${gateway.ingress.external.namespace}
+          hostnames: |
+            ${[gateway.ingress.external.?http, gateway.ingress.external.?https]
+              .filter(g, g.hasValue()).map(g, g.value().host).distinct()
+              .map(h, metadata.environmentName + "-" + metadata.componentNamespace + "." + h)}
+          rules:
+            # The app's /metrics is never forwarded (design D1, issue #9): the longest prefix wins and
+            # a rule with no backend is answered by the gateway itself. Prometheus scrapes the pods.
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /${metadata.componentName}-${endpoint.key}/metrics
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /${metadata.componentName}-${endpoint.key}
+              filters:
+                - type: URLRewrite
+                  urlRewrite:
+                    path:
+                      type: ReplacePrefixMatch
+                      replacePrefixMatch: '${endpoint.value.?basePath.orValue("/")}'
+                # Allow browsers to call this endpoint cross-origin (e.g. the portal's
+                # OpenAPI "Try Out" console). The wildcard origin suits a dev IDP; tighten
+                # to the portal origin(s) for production. No credentials are used, so "*"
+                # is valid. The prefix match above serves all methods, so OPTIONS preflight
+                # requests reach this filter.
+                - type: CORS
+                  cors:
+                    allowOrigins: ["*"]
+                    allowMethods: [GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD]
+                    allowHeaders: ["*"]
+                    exposeHeaders: ["*"]
+                    allowCredentials: false
+              backendRefs:
+                - name: ${metadata.componentName}
+                  port: ${endpoint.value.port}
+    - id: httproute-internal
+      forEach: >-
+        ${workload.endpoints.transformMap(name, ep,
+        "internal" in ep.visibility && ep.type in ["HTTP", "GraphQL", "Websocket"], ep)}
+      var: endpoint
+      template:
+        apiVersion: gateway.networking.k8s.io/v1
+        kind: HTTPRoute
+        metadata:
+          name: '${oc_generate_name(metadata.componentName, endpoint.key, "internal")}'
+          namespace: ${metadata.namespace}
+          labels: >-
+            ${oc_merge(metadata.labels,
+            {"openchoreo.dev/endpoint-name": endpoint.key, "openchoreo.dev/endpoint-visibility": "internal"})}
+        spec:
+          parentRefs:
+            - name: ${gateway.ingress.internal.name}
+              namespace: ${gateway.ingress.internal.namespace}
+          hostnames: |
+            ${[gateway.ingress.internal.?http, gateway.ingress.internal.?https]
+              .filter(g, g.hasValue()).map(g, g.value().host).distinct()
+              .map(h, metadata.environmentName + "-" + metadata.componentNamespace + "." + h)}
+          rules:
+            - matches:
+                - path:
+                    type: PathPrefix
+                    value: /${metadata.componentName}-${endpoint.key}
+              filters:
+                - type: URLRewrite
+                  urlRewrite:
+                    path:
+                      type: ReplacePrefixMatch
+                      replacePrefixMatch: '${endpoint.value.?basePath.orValue("/")}'
+              backendRefs:
+                - name: ${metadata.componentName}
+                  port: ${endpoint.value.port}
+    - id: file-config
+      forEach: ${configurations.toConfigFileList()}
+      var: config
+      template:
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: ${config.resourceName}
+          namespace: ${metadata.namespace}
+        data:
+          ${config.name}: |
+            ${config.value}
+    - id: secret-env-external
+      forEach: ${configurations.toSecretEnvsByContainer()}
+      var: secretEnv
+      template:
+        apiVersion: external-secrets.io/v1
+        kind: ExternalSecret
+        metadata:
+          name: ${secretEnv.resourceName}
+          namespace: ${metadata.namespace}
+        spec:
+          refreshInterval: 15s
+          secretStoreRef:
+            name: ${dataplane.secretStore}
+            kind: ClusterSecretStore
+          target:
+            name: ${secretEnv.resourceName}
+            creationPolicy: Owner
+          data: |
+            ${secretEnv.envs.map(secret, {
+              "secretKey": secret.name,
+              "remoteRef": {
+                "key": secret.remoteRef.key,
+                ?"property": secret.remoteRef.?property
+              }
+            })}
+    - id: secret-file-external
+      forEach: ${configurations.toSecretFileList()}
+      var: file
+      template:
+        apiVersion: external-secrets.io/v1
+        kind: ExternalSecret
+        metadata:
+          name: ${file.resourceName}
+          namespace: ${metadata.namespace}
+        spec:
+          refreshInterval: 15s
+          secretStoreRef:
+            name: ${dataplane.secretStore}
+            kind: ClusterSecretStore
+          target:
+            name: ${file.resourceName}
+            creationPolicy: Owner
+          data:
+            - secretKey: ${file.name}
+              remoteRef:
+                key: ${file.remoteRef.key}
+                property: |
+                  ${has(file.remoteRef.property) ? file.remoteRef.property : oc_omit()}
