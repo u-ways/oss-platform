@@ -1,0 +1,24 @@
+# Only External Secrets reaches OpenBao's API (design D7 of add-openchoreo-core). Its controller
+# serves ClusterSecretStore "default" and pushes the secrets that OpenChoreo's secret management
+# creates; nothing else needs port 8200. A restarted dev server holds its root token again until
+# postStart revokes it, so no other pod may reach it in that window. postStart and the checks use
+# the in-pod address, which no NetworkPolicy affects.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: openbao-api-from-external-secrets
+  namespace: openbao
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: external-secrets
+      ports:
+        - protocol: TCP
+          port: 8200

@@ -146,6 +146,10 @@ phase_prerequisites() {
     printf 'server:\n  dev:\n    devRootToken: "%s"\n' "$token" >"$values"
   )
   token=""
+  # Before OpenBao starts: only External Secrets may reach its API (D7).
+  ensure_namespace openbao
+  oc_apply -f "$OC_DIR/prerequisites/network-policy-openbao.yaml" >/dev/null ||
+    fail "cannot apply NetworkPolicy openbao/openbao-api-from-external-secrets"
   release openbao 5m --values "$values"
   rm -f "$values"
   restart_openbao_if_changed

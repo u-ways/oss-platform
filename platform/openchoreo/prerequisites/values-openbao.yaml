@@ -1,7 +1,8 @@
 # OpenBao (chart ghcr.io/openbao/charts/openbao, OPENBAO_CHART_VERSION) in dev mode for
 # workload secrets only (design D7 of add-openchoreo-core). Modified from
 # install/k3d/common/values-openbao.yaml of OpenChoreo v1.3.3: no seeded secrets, the writer
-# role bound to one ServiceAccount, no reader role, and the root token revoked once set up.
+# role bound to one ServiceAccount, no reader role, the root token revoked once set up, and the
+# pod's log kept out of log collection.
 #
 # The dev root token is not here: the install passes it from Secret
 # oss-platform-system/openchoreo-credentials through a temporary 0600 values file.
@@ -11,6 +12,11 @@ injector:
 server:
   dev:
     enabled: true
+
+  # The dev server prints its root token and unseal key on every start. The logs module's
+  # Fluent Bit honours this annotation, so that banner never reaches OpenSearch (D7).
+  annotations:
+    fluentbit.io/exclude: "true"
 
   postStart:
     - /bin/sh

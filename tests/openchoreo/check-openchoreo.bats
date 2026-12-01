@@ -162,6 +162,13 @@ failed_only() {
   [[ "$output" == *"OpenBao's postStart seeds secrets"* ]]
 }
 
+@test "an OpenBao pod whose log is collected fails" {
+  yq -i 'del(select(.kind == "StatefulSet") | .spec.template.metadata.annotations)' "$DIR/openbao.yaml"
+  check_render
+  failed_only openbao
+  [[ "$output" == *"OpenBao's pod is not excluded from log collection (fluentbit.io/exclude)"* ]]
+}
+
 @test "the published OpenBao root token fails twice over" {
   token="$(awk '$1 == "setting" {split($2, a, "="); print a[2]; exit}' "$REPO_ROOT/platform/openchoreo/published-defaults.txt")"
   yq -i "(select(.kind == \"StatefulSet\") | .spec.template.spec.containers[0].env[1].value) = \"$token\"" "$DIR/openbao.yaml"

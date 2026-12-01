@@ -184,6 +184,9 @@ openbao() {
   token="$(jq -r '.[] | select(.kind == "StatefulSet") | .spec.template.spec.containers[] | (.env // [])[]
     | select(.name == "VAULT_DEV_ROOT_TOKEN_ID") | .value // empty' <<<"$rendered")"
   [[ -n "$token" && "$token" != root ]] || problems+="OpenBao's dev root token is '${token:-unset}'"$'\n'
+  # The dev server prints its root token on every start; the logs module must not ship it.
+  jq -e '.[] | select(.kind == "StatefulSet") | .spec.template.metadata.annotations["fluentbit.io/exclude"] == "true"' \
+    <<<"$rendered" >/dev/null || problems+="OpenBao's pod is not excluded from log collection (fluentbit.io/exclude)"$'\n'
   fail_with "$(sed '/^$/d' <<<"$problems")"
 }
 
