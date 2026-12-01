@@ -1,0 +1,6 @@
+# Runner labels this repository allows. check-workflows accepts only these labels.
+# actionlint 1.7.12 also needs the list, because it predates the GitHub-hosted
+# ubuntu-26.04 label and would otherwise report it as unknown.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

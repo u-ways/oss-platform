@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint versions justfile-format justfile-conventions gitignore script-tests openspec)
+STEPS=(shellcheck yamllint actionlint workflows versions justfile-format justfile-conventions gitignore script-tests openspec)
 
 cd "$ROOT"
 
@@ -70,6 +70,19 @@ step_yamllint() {
   mapfile -t files < <(list_files '*.yml' '*.yaml')
   ((${#files[@]} > 0)) || return 0
   tools/.venv/bin/yamllint --strict -c .yamllint.yaml "${files[@]}"
+}
+
+# actionlint reads .github/actionlint.yaml itself and runs the pinned ShellCheck on run: blocks.
+step_actionlint() {
+  need actionlint shellcheck || return 1
+  [[ -d .github/workflows ]] || return 0
+  actionlint
+}
+
+step_workflows() {
+  need yq || return 1
+  [[ -d .github/workflows ]] || return 0
+  scripts/check-workflows.sh
 }
 
 step_versions() {

@@ -133,7 +133,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 5. Workflow and documentation checks
 
-- [ ] 5.1 Add `.github/actionlint.yaml` (D8), `scripts/check-workflows.sh` (D8 rules,
+- [x] 5.1 Add `.github/actionlint.yaml` (D8), `scripts/check-workflows.sh` (D8 rules,
   using yq), `tests/check-workflows.bats` with its fixtures, and the `actionlint` and
   `workflows` steps. Verify that the bats tests pass, and that the pinned actionlint run
   on a fixture workflow with `runs-on: ubuntu-26.04` passes with the config and fails
