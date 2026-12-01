@@ -12,7 +12,8 @@ layer's own offline checks, health check and teardown.
 ### Requirement: Foundation pins live in versions.env
 
 Every version and SHA-256 that this layer downloads or runs SHALL live in `versions.env`. That
-covers the server tools, the k3s node image and the probe image. Versions SHALL be bare
+covers the server tools, the k3s node image, k3d's load balancer and tools images, and the probe
+image. Versions SHALL be bare
 (`5.9.0`, not `v5.9.0`), and checksum keys SHALL use the suffix that bootstrap's installer looks
 up on the platform (`_SHA256_LINUX_AMD64` on Linux x86-64). Foundation scripts, manifests and
 the k3d config MUST NOT carry their own version literals.
@@ -23,6 +24,13 @@ the k3d config MUST NOT carry their own version literals.
 - **THEN** it fails if any foundation pin is missing from `versions.env`, if a foundation
   version carries a leading `v`, if any image pin lacks an `@sha256:` digest, if any SHA-256
   value is not 64 lower-case hexadecimal characters, or if any key ends in `_LINUX_X86_64`
+
+#### Scenario: k3d's helper images come from versions.env
+
+- **WHEN** `just create-cluster` runs k3d
+- **THEN** k3d's load balancer and tools images are the `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE`
+  pins, each a `repo:tag@sha256:` reference whose tag equals `K3D_VERSION`, and `just check`
+  fails if either tag differs from `K3D_VERSION`
 
 #### Scenario: The node image comes from versions.env
 

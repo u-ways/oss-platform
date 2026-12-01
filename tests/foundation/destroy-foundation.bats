@@ -17,11 +17,17 @@ setup() {
   chmod +x "$CO/scripts/foundation/delete-cluster.sh"
   # shellcheck source=scripts/lib/common.sh
   source "$REPO_ROOT/scripts/lib/common.sh"
-  load_versions K3S_IMAGE K3D_VERSION
+  load_versions K3S_IMAGE K3D_VERSION K3D_PROXY_IMAGE K3D_TOOLS_IMAGE
   DIGEST="sha256:${K3S_IMAGE##*@sha256:}"
+  PROXY_DIGEST="sha256:${K3D_PROXY_IMAGE##*@sha256:}"
+  TOOLS_DIGEST="sha256:${K3D_TOOLS_IMAGE##*@sha256:}"
   export FAKE_IMAGES="$BATS_TEST_TMPDIR/images" FAKE_CONTAINERS="$BATS_TEST_TMPDIR/containers"
-  printf '%s rancher/k3s@%s\nsha256:bbbb ghcr.io/k3d-io/k3d-proxy:%s\nsha256:cccc ghcr.io/k3d-io/k3d-tools:%s\nsha256:dddd kindest/node@sha256:eeee\n' \
-    "$DIGEST" "$DIGEST" "$K3D_VERSION" "$K3D_VERSION" >"$FAKE_IMAGES"
+  {
+    printf '%s rancher/k3s@%s\n' "$DIGEST" "$DIGEST"
+    printf '%s ghcr.io/k3d-io/k3d-proxy:%s ghcr.io/k3d-io/k3d-proxy@%s\n' "$PROXY_DIGEST" "$K3D_VERSION" "$PROXY_DIGEST"
+    printf '%s ghcr.io/k3d-io/k3d-tools:%s ghcr.io/k3d-io/k3d-tools@%s\n' "$TOOLS_DIGEST" "$K3D_VERSION" "$TOOLS_DIGEST"
+    printf 'sha256:dddd kindest/node@sha256:eeee\n'
+  } >"$FAKE_IMAGES"
   : >"$FAKE_CONTAINERS"
   fake docker 'case "$1 $2" in
   "image inspect")
@@ -77,10 +83,10 @@ destroy() {
 }
 
 @test "an image still used by a stopped container is kept and names the container" {
-  printf 'oss-old-tools sha256:cccc\n' >"$FAKE_CONTAINERS"
+  printf 'oss-old-tools %s\n' "$TOOLS_DIGEST" >"$FAKE_CONTAINERS"
   run destroy
   [ "$status" -eq 0 ]
-  [[ "$output" == *"WARN image ghcr.io/k3d-io/k3d-tools: kept ghcr.io/k3d-io/k3d-tools:$K3D_VERSION: used by container(s) oss-old-tools"* ]]
+  [[ "$output" == *"WARN image ghcr.io/k3d-io/k3d-tools: kept $K3D_TOOLS_IMAGE: used by container(s) oss-old-tools"* ]]
   grep -q 'k3d-tools' "$FAKE_IMAGES"
 }
 
@@ -114,9 +120,13 @@ destroy() {
   [ "$status" -eq 0 ]
   run grep -E '^docker (rmi|rm|volume rm|network rm|system|image prune|container prune)' "$CALLS"
   for line in "${lines[@]}"; do
-    [[ "$line" == "docker rmi rancher/k3s@$DIGEST" || "$line" == "docker rmi ghcr.io/k3d-io/k3d-proxy:$K3D_VERSION" || "$line" == "docker rmi ghcr.io/k3d-io/k3d-tools:$K3D_VERSION" ]]
+    case "$line" in
+      "docker rmi rancher/k3s@$DIGEST" | "docker rmi ghcr.io/k3d-io/k3d-proxy:$K3D_VERSION" | "docker rmi ghcr.io/k3d-io/k3d-tools:$K3D_VERSION") ;;
+      "docker rmi ghcr.io/k3d-io/k3d-proxy@$PROXY_DIGEST" | "docker rmi ghcr.io/k3d-io/k3d-tools@$TOOLS_DIGEST") ;;
+      *) false ;;
+    esac
   done
-  [ "${#lines[@]}" -eq 3 ]
+  [ "${#lines[@]}" -eq 5 ]
 }
 
 @test "a failed cluster deletion fails the run" {

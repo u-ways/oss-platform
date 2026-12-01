@@ -4,7 +4,9 @@
 # only reads, and it never restarts CoreDNS unless the hairpin override changed.
 #
 # Steps: run verify-host; refuse a node whose image digest differs from K3S_IMAGE; start a
-#   stopped cluster, or sweep leftovers and create one from platform/foundation/k3d-config.yaml;
+#   stopped cluster, or sweep leftovers and create one from platform/foundation/k3d-config.yaml
+#   (k3d's load balancer and tools images pinned by digest through K3D_IMAGE_LOADBALANCER and
+#   K3D_IMAGE_TOOLS);
 #   write the dedicated kubeconfig (mode 0600); wait for the node; repair CoreDNS's NodeHosts
 #   when any entry k3d injects (host.k3d.internal, the load balancer, the server node) is
 #   missing after a restart outside k3d (k3d cluster stop and start); write /etc/machine-id in the
@@ -27,8 +29,9 @@ HAIRPIN="$ROOT/platform/foundation/coredns-custom.yaml"
 METRICS_TIMEOUT="${CREATE_CLUSTER_METRICS_TIMEOUT:-120}"
 HOSTS_TIMEOUT="${CREATE_CLUSTER_HOSTS_TIMEOUT:-60}"
 
-load_versions K3S_IMAGE K3D_VERSION
-export K3S_IMAGE
+load_versions K3S_IMAGE K3D_VERSION K3D_PROXY_IMAGE K3D_TOOLS_IMAGE
+# k3d reads its helper images from these variables; otherwise it pulls them by tag.
+export K3S_IMAGE K3D_IMAGE_LOADBALANCER="$K3D_PROXY_IMAGE" K3D_IMAGE_TOOLS="$K3D_TOOLS_IMAGE"
 
 log "== host checks"
 "$ROOT/scripts/foundation/verify-host.sh" >&2 ||

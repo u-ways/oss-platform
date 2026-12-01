@@ -42,9 +42,12 @@
 #   sweep_cluster_leftovers          remove the labelled containers and volumes and the network
 #                                    (only when nothing is attached); print what it removed;
 #                                    return 1, naming them, when containers are still attached
-#   node_image_matches               true when the server node runs the digest in K3S_IMAGE (by
-#                                    .Image, else by the image's RepoDigests); otherwise set
-#                                    NODE_IMAGE to "<image reference> (<image id>)"
+#   container_image_matches <container> <repo:tag@sha256:…>
+#                                    true when the container runs that digest (by .Image, else
+#                                    by the image's RepoDigests); either way set CONTAINER_IMAGE
+#                                    to "<image reference> (<image id>)"
+#   node_image_matches               container_image_matches for the server node and K3S_IMAGE,
+#                                    setting NODE_IMAGE
 
 # shellcheck disable=SC2034 # the constants are used by the scripts that source this file
 {
@@ -236,14 +239,22 @@ sweep_cluster_leftovers() {
   fi
 }
 
-node_image_matches() {
-  local want="sha256:${K3S_IMAGE##*@sha256:}" reference image repo digests
-  read -r reference image < <(docker inspect -f '{{.Config.Image}} {{.Image}}' "$SERVER_NODE")
-  NODE_IMAGE="$reference ($image)"
+container_image_matches() {
+  local container=$1 pinned=$2 want reference image repo digests
+  want="sha256:${pinned##*@sha256:}"
+  read -r reference image < <(docker inspect -f '{{.Config.Image}} {{.Image}}' "$container")
+  CONTAINER_IMAGE="$reference ($image)"
   [[ "$image" == "$want" ]] && return 0
-  repo="${K3S_IMAGE%@*}"
+  repo="${pinned%@*}"
   repo="${repo%:*}"
   repo="${repo#docker.io/}"
   digests=" $(docker image inspect -f '{{join .RepoDigests " "}}' "$image" 2>/dev/null || true) "
   [[ "$digests" == *" $repo@$want "* || "$digests" == *" docker.io/$repo@$want "* ]]
+}
+
+node_image_matches() {
+  local status=0
+  container_image_matches "$SERVER_NODE" "$K3S_IMAGE" || status=$?
+  NODE_IMAGE=$CONTAINER_IMAGE
+  return "$status"
 }

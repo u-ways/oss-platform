@@ -85,6 +85,21 @@ set_key() {
   [[ "$output" == *"PROBE_IMAGE=ghcr.io/stefanprodan/podinfo:6.17.0 must be <repository>:<tag>@sha256:<64 hex digits>"* ]]
 }
 
+@test "pins: a tag-only k3d helper image fails" {
+  set_key K3D_TOOLS_IMAGE ghcr.io/k3d-io/k3d-tools:5.9.0
+  run check_foundation --root "$FIX" pins
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"K3D_TOOLS_IMAGE=ghcr.io/k3d-io/k3d-tools:5.9.0 must be <repository>:<tag>@sha256:<64 hex digits>"* ]]
+}
+
+@test "pins: a k3d helper image tag other than K3D_VERSION fails" {
+  set_key K3D_VERSION 5.9.1
+  run check_foundation --root "$FIX" pins
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the tag of K3D_PROXY_IMAGE (5.9.0) is not K3D_VERSION (5.9.1); bump them together"* ]]
+  [[ "$output" == *"the tag of K3D_TOOLS_IMAGE (5.9.0) is not K3D_VERSION (5.9.1)"* ]]
+}
+
 @test "pins: a short checksum fails" {
   set_key K3D_SHA256_LINUX_AMD64 06d8f25bc3a9
   run check_foundation --root "$FIX" pins

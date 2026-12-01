@@ -26,7 +26,7 @@ PROBE_NS=oss-platform-probe
 PROBE_HOSTS=(probe.openchoreo.localhost probe.openchoreoapis.localhost)
 FIX="run \`just create-cluster\`"
 
-load_versions K3S_IMAGE PROBE_IMAGE K3D_VERSION KUBECTL_VERSION HELM_VERSION \
+load_versions K3S_IMAGE K3D_PROXY_IMAGE PROBE_IMAGE K3D_VERSION KUBECTL_VERSION HELM_VERSION \
   ARGO_ROLLOUTS_VERSION GATEKEEPER_VERSION OPENCHOREO_VERSION
 ports_load || die "the port registry is malformed (see above)"
 require_cluster
@@ -93,10 +93,16 @@ check_node_version() {
 }
 
 check_node_image() {
-  node_image_matches || {
-    printf 'the node runs %s, not %s; run %s, then %s\n' "$NODE_IMAGE" "$K3S_IMAGE" "\`just delete-cluster\`" "\`just create-cluster\`"
-    return 1
-  }
+  local status=0 fix="run \`just delete-cluster\`, then \`just create-cluster\`"
+  if ! node_image_matches; then
+    printf 'the node runs %s, not %s; %s\n' "$NODE_IMAGE" "$K3S_IMAGE" "$fix"
+    status=1
+  fi
+  if ! container_image_matches "$LB_NODE" "$K3D_PROXY_IMAGE"; then
+    printf 'the load balancer %s runs %s, not %s; %s\n' "$LB_NODE" "$CONTAINER_IMAGE" "$K3D_PROXY_IMAGE" "$fix"
+    status=1
+  fi
+  return "$status"
 }
 
 check_kubeconfig() {

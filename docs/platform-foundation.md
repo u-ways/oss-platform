@@ -26,8 +26,11 @@ on the server through delegation, like every `server` recipe.
 
 `just create-cluster` creates the single-node k3d cluster `oss-platform` from
 [`platform/foundation/k3d-config.yaml`](../platform/foundation/k3d-config.yaml), with the k3s
-image pinned by digest in `versions.env`. It runs the host checks first, and it is safe to run
-at any time:
+image pinned by digest in `versions.env`. k3d's own helper images, the load balancer
+(`k3d-proxy`, which receives every published port) and the tools node (`k3d-tools`), are pinned
+by digest there too (`K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE`) and handed to k3d through
+`K3D_IMAGE_LOADBALANCER` and `K3D_IMAGE_TOOLS`, so no image runs by a tag alone. It runs the
+host checks first, and it is safe to run at any time:
 
 - with no cluster, it removes any leftover `k3d-oss-platform` network (only when nothing is
   attached to it) so k3d never adopts it, then creates the cluster (about 80 seconds, image
@@ -56,7 +59,7 @@ also writes one JSON row per check for an aggregate report.
 | `tools` | k3d, kubectl, helm, kubectl-argo-rollouts, gator and occ resolve from the tool store at their pins | `just setup-server` |
 | `cluster-shape` | one server, no agents, one load balancer, and the network `k3d-oss-platform` | `just create-cluster` |
 | `node-version` | the node reports the Kubernetes version of `K3S_IMAGE` | `just delete-cluster`, then `just create-cluster` |
-| `node-image` | the node runs the k3s image digest pinned in `K3S_IMAGE` | `just delete-cluster`, then `just create-cluster` |
+| `node-image` | the node runs the k3s image digest pinned in `K3S_IMAGE`, and the load balancer the k3d-proxy digest pinned in `K3D_PROXY_IMAGE` | `just delete-cluster`, then `just create-cluster` |
 | `kubeconfig` | mode 0600, context `k3d-oss-platform`, server `https://127.0.0.1:6550`, and `~/.kube/config` does not mention the cluster | `just create-cluster` |
 | `loopback-ports` | every published port binds `127.0.0.1`, the published ports are exactly the registry's, and nothing else listens on them | `just delete-cluster`, then `just create-cluster` |
 | `traefik-absent` | no Traefik HelmChart, Deployment, Service or IngressClass | `just delete-cluster`, then `just create-cluster` |
@@ -109,8 +112,8 @@ to delete and exits 0. `~/.kube/config` is never edited.
 `just destroy-foundation` removes everything this layer created on the server and proves it:
 
 1. it runs the cluster deletion above;
-2. it removes the pulled images of the pinned k3s, k3d-proxy and k3d-tools versions, by each
-   reference they carry (the k3s image, pulled by digest, has no tag); an image that some
+2. it removes the k3s, k3d-proxy and k3d-tools images pinned in `versions.env`, by each
+   reference they carry (an image pulled by digest has no tag); an image that some
    container, running or stopped, still uses is kept and reported with that container's name;
 3. it removes the foundation's files from `~/.local/state/oss-platform`, but keeps
    `server.lock`, the lock that serialises server recipes, because the running recipe holds it;

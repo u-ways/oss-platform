@@ -2,7 +2,7 @@
 # Remove everything the foundation created on the server, then prove that none of it remains
 # (design D13). A [server] recipe: it runs on the server.
 #
-# It runs delete-cluster, removes the pulled k3s, k3d-proxy and k3d-tools images (unless a
+# It runs delete-cluster, removes the pinned k3s, k3d-proxy and k3d-tools images (unless a
 # container still uses one, which is reported as kept), and removes the foundation's files from
 # the state directory. bootstrap's server lock (server.lock) stays there, because the running
 # recipe holds it. With --tools it also removes the six foundation tools from the tool store
@@ -33,9 +33,9 @@ case "${1:-}" in
   *) die "usage: destroy-foundation.sh [--tools]" ;;
 esac
 
-load_versions K3S_IMAGE K3D_VERSION
+load_versions K3S_IMAGE K3D_PROXY_IMAGE K3D_TOOLS_IMAGE
 ports_load || die "the port registry is malformed (see above)"
-IMAGES=("$K3S_IMAGE" "ghcr.io/k3d-io/k3d-proxy:$K3D_VERSION" "ghcr.io/k3d-io/k3d-tools:$K3D_VERSION")
+IMAGES=("$K3S_IMAGE" "$K3D_PROXY_IMAGE" "$K3D_TOOLS_IMAGE")
 
 delete_cluster() {
   local out status=0

@@ -155,6 +155,16 @@ image. A string comparison of `.Config.Image` is not used. S1 showed `.Image` eq
 index digest, so the primary comparison applies; the `RepoDigests` fallback stays for other
 image stores.
 
+**k3d's helper images are pinned by digest too.** k3d builds the references of its load
+balancer (`ghcr.io/k3d-io/k3d-proxy`) and tools node (`ghcr.io/k3d-io/k3d-tools`) from its own
+version, so by default they run by tag. The load balancer is the nginx that receives every
+published port, the Kubernetes API included, and the tools node gets the Docker socket during
+`cluster create`. `versions.env` therefore pins both as `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE`
+(`repo:<K3D_VERSION>@sha256:<index digest>`), and `create-cluster` hands them to k3d through
+`K3D_IMAGE_LOADBALANCER` and `K3D_IMAGE_TOOLS`, which the k3d 5.9.0 binary reads.
+`verify-foundation` compares the load balancer's image with its pin in the same way as the
+node's, and `check-foundation` fails when either tag differs from `K3D_VERSION`.
+
 ### D2. Loopback-only host ports, with the k3d config checked against a port registry
 
 Every `ports:` entry in the k3d config is written `127.0.0.1:<server>:<node>`, and `kubeAPI`
@@ -556,8 +566,8 @@ and `on-server.sh` finds `scripts/foundation/<recipe>.sh`. The recipes with argu
 **`destroy-foundation [--tools]`:**
 
 1. Run `delete-cluster`.
-2. Images: `K3S_IMAGE`, `ghcr.io/k3d-io/k3d-proxy:${K3D_VERSION}` and
-   `ghcr.io/k3d-io/k3d-tools:${K3D_VERSION}`. Resolve each with `docker image inspect`. "No such
+2. Images: `K3S_IMAGE`, `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE` (D1). Resolve each with
+   `docker image inspect`. "No such
    image" counts as PASS. An image that any container, running or stopped, still uses is
    reported as kept with the container names. Otherwise remove every reference of the pinned
    repository that `docker image inspect` lists in `RepoTags` and `RepoDigests`
@@ -599,7 +609,7 @@ shown with "run `just verify-host`" but does not change `setup-server`'s exit st
 | tools | all six foundation tools resolve from the pinned tool directory and report the pinned versions |
 | cluster-shape | 1 server, 0 agents and 1 load balancer container carry `k3d.cluster=oss-platform`; the network `k3d-oss-platform` exists |
 | node-version | the kubelet version equals the `K3S_IMAGE` tag with `-k3s1` changed to `+k3s1` |
-| node-image | the server container's image matches the `K3S_IMAGE` digest (D1) |
+| node-image | the server container's image matches the `K3S_IMAGE` digest, and the load balancer's the `K3D_PROXY_IMAGE` digest (D1) |
 | kubeconfig | mode 0600, context `k3d-oss-platform`, server `https://127.0.0.1:6550`, `~/.kube/config` has no `oss-platform` entry |
 | loopback-ports | every `HostIp` from `docker inspect` is `127.0.0.1`; the set of host ports equals the registry; no non-loopback listener on a registry port |
 | traefik-absent | no Traefik HelmChart, Deployment, Service or IngressClass |
@@ -620,7 +630,7 @@ any FAIL). It reads only files in the repository and the output of
 
 | Check | Rule |
 |---|---|
-| pins | every foundation key in C0 is present; the foundation's `_VERSION` values are bare `N.N.N`; image pins end in `@sha256:` and 64 hex characters; every SHA-256 is 64 lower-case hex characters; no key ends in `_LINUX_X86_64` |
+| pins | every foundation key in C0 is present; the foundation's `_VERSION` values are bare `N.N.N`; image pins end in `@sha256:` and 64 hex characters; the tags of `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE` equal `K3D_VERSION`; every SHA-256 is 64 lower-case hex characters; no key ends in `_LINUX_X86_64` |
 | installer-keys | for every `TOOLS_SERVER` tool, the version variable and checksum key printed by `--print-keys` exist in `versions.env`; kubectl-argo-rollouts, gator and occ name `ARGO_ROLLOUTS_VERSION`, `GATEKEEPER_VERSION` and `OPENCHOREO_VERSION`; no `OCC_VERSION`, `GATOR_VERSION` or `KUBECTL_ARGO_ROLLOUTS_VERSION` key exists |
 | kubectl-skew | `KUBECTL_VERSION` has the same minor as the `K3S_IMAGE` tag |
 | registry | nine fields per row; unique names and server ports; unique workstation ports, ignoring `-`; no reserved workstation port (`OSS_WORKSTATION_RESERVED_PORTS` overrides the list); NodePorts within 30000-30085; no column uses 8080 |
@@ -779,6 +789,9 @@ Linux x86-64. The values are binding.
 # Versions are bare; URL templates and image tags add the leading v where upstream needs it.
 K3D_VERSION=5.9.0
 K3D_SHA256_LINUX_AMD64=06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+# k3d's helper images (the load balancer and the tools node), tagged with K3D_VERSION.
+K3D_PROXY_IMAGE=ghcr.io/k3d-io/k3d-proxy:5.9.0@sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177
+K3D_TOOLS_IMAGE=ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d
 # kubectl matches the Kubernetes version of K3S_IMAGE.
 KUBECTL_VERSION=1.36.6
 KUBECTL_SHA256_LINUX_AMD64=29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634
@@ -809,6 +822,7 @@ add a second key for the same tool or a key with another platform suffix.
 | Key | Value format | Used by |
 |---|---|---|
 | `K3D_VERSION`, `K3D_SHA256_LINUX_AMD64` | `5.9.0`, 64 hex | this change |
+| `K3D_PROXY_IMAGE`, `K3D_TOOLS_IMAGE` | `repo:<K3D_VERSION>@sha256:<64 hex>` | this change (k3d's load balancer and tools node) |
 | `KUBECTL_VERSION`, `KUBECTL_SHA256_LINUX_AMD64` | `1.36.6`, 64 hex | every layer |
 | `HELM_VERSION`, `HELM_SHA256_LINUX_AMD64` | `4.3.2`, 64 hex | every layer that installs charts; a change that needs helm in another group adds `helm` to that group only |
 | `ARGO_ROLLOUTS_VERSION`, `KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64` | `1.10.2`, 64 hex | `add-progressive-delivery` (image tags `v${ARGO_ROLLOUTS_VERSION}`) |

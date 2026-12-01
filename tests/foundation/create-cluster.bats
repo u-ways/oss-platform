@@ -19,7 +19,7 @@ setup() {
   chmod +x "$CO/scripts/foundation/verify-host.sh"
   # shellcheck source=scripts/lib/common.sh
   source "$REPO_ROOT/scripts/lib/common.sh"
-  load_versions K3S_IMAGE
+  load_versions K3S_IMAGE K3D_PROXY_IMAGE K3D_TOOLS_IMAGE
   DIGEST="sha256:${K3S_IMAGE##*@sha256:}"
   export DIGEST
 
@@ -41,7 +41,8 @@ exit 0'
   fake k3d 'case "$*" in
   "kubeconfig get oss-platform")
     printf "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:6550\n  name: k3d-oss-platform\ncurrent-context: k3d-oss-platform\nkind: Config\n" ;;
-  "cluster create "*) echo "k3d K3S_IMAGE=$K3S_IMAGE" >>"$BATS_TEST_TMPDIR/k3d-env.log" ;;
+  "cluster create "* | "cluster start "*)
+    echo "k3d ${1} ${2} K3S_IMAGE=$K3S_IMAGE LB=${K3D_IMAGE_LOADBALANCER:-} TOOLS=${K3D_IMAGE_TOOLS:-}" >>"$BATS_TEST_TMPDIR/k3d-env.log" ;;
 esac
 exit 0'
   fake kubectl 'case "$*" in
@@ -68,7 +69,7 @@ create_cluster() {
   run create_cluster
   [ "$status" -eq 0 ]
   grep -qx "k3d cluster create --config $CO/platform/foundation/k3d-config.yaml" "$CALLS"
-  [ "$(cat "$BATS_TEST_TMPDIR/k3d-env.log")" = "k3d K3S_IMAGE=$K3S_IMAGE" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/k3d-env.log")" = "k3d cluster create K3S_IMAGE=$K3S_IMAGE LB=$K3D_PROXY_IMAGE TOOLS=$K3D_TOOLS_IMAGE" ]
   [[ "$output" == *"Cluster   oss-platform (context k3d-oss-platform)"* ]]
   [[ "$output" == *"API       https://127.0.0.1:6550"* ]]
 }
@@ -110,6 +111,14 @@ create_cluster() {
   run create_cluster
   [ "$status" -eq 0 ]
   [ "$(grep -E '^k3d cluster' "$CALLS")" = "k3d cluster start oss-platform" ]
+}
+
+@test "k3d gets its load balancer and tools images from versions.env, pinned by digest" {
+  export FAKE_CLUSTER=stopped K3D_IMAGE_LOADBALANCER=ghcr.io/k3d-io/k3d-proxy:latest
+  run create_cluster
+  [ "$status" -eq 0 ]
+  [[ "$K3D_PROXY_IMAGE" == ghcr.io/k3d-io/k3d-proxy:*@sha256:* && "$K3D_TOOLS_IMAGE" == ghcr.io/k3d-io/k3d-tools:*@sha256:* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/k3d-env.log")" = "k3d cluster start K3S_IMAGE=$K3S_IMAGE LB=$K3D_PROXY_IMAGE TOOLS=$K3D_TOOLS_IMAGE" ]
 }
 
 @test "a leftover network with no containers is removed before the create" {

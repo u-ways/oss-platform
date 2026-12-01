@@ -24,9 +24,9 @@ setup() {
 
   # shellcheck source=scripts/lib/common.sh
   source "$REPO_ROOT/scripts/lib/common.sh"
-  load_versions K3S_IMAGE PROBE_IMAGE K3D_VERSION KUBECTL_VERSION HELM_VERSION \
+  load_versions K3S_IMAGE K3D_PROXY_IMAGE PROBE_IMAGE K3D_VERSION KUBECTL_VERSION HELM_VERSION \
     ARGO_ROLLOUTS_VERSION GATEKEEPER_VERSION OPENCHOREO_VERSION
-  export DIGEST="sha256:${K3S_IMAGE##*@sha256:}" PROBE_IMAGE KUBECTL_VERSION
+  export DIGEST="sha256:${K3S_IMAGE##*@sha256:}" PROXY_DIGEST="sha256:${K3D_PROXY_IMAGE##*@sha256:}" PROBE_IMAGE KUBECTL_VERSION
   pinned k3d "$K3D_VERSION" "k3d version v$K3D_VERSION"
   pinned kubectl "$KUBECTL_VERSION" "Client Version: v$KUBECTL_VERSION"
   pinned helm "$HELM_VERSION" "v$HELM_VERSION+g8346aaa"
@@ -39,6 +39,8 @@ setup() {
   "ps -a --filter label=k3d.cluster=oss-platform --format {{.Label \"k3d.role\"}}") printf "loadbalancer\nserver\n" ;;
   "network ls --filter name=^k3d-oss-platform\$ --filter label=app=k3d --format {{.Name}}") echo k3d-oss-platform ;;
   "inspect -f {{.Config.Image}} {{.Image}} k3d-oss-platform-server-0") echo "docker.io/rancher/k3s@x $DIGEST" ;;
+  "inspect -f {{.Config.Image}} {{.Image}} k3d-oss-platform-serverlb") echo "ghcr.io/k3d-io/k3d-proxy:x ${FAKE_LB_IMAGE:-$PROXY_DIGEST}" ;;
+  "image inspect -f {{join .RepoDigests \" \"}} "*) ;;
   "ps -q --filter label=k3d.cluster=oss-platform") printf "aaa\nbbb\n" ;;
   "inspect -f {{range \$p, \$b := .NetworkSettings.Ports}}"*)
     for row in 6550:6443 8180:8180 8443:8443 19080:19080 19443:19443 11080:11080 11085:11085 3000:30030 3100:30031 30000:30000; do
@@ -113,6 +115,13 @@ verify_foundation() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL loopback-ports: port 3000 (30030/tcp) is published on 0.0.0.0, not 127.0.0.1"* ]]
   [ "$(tail -n1 "$CALLS")" = delete-probe ]
+}
+
+@test "a load balancer that runs another k3d-proxy digest fails node-image and names both" {
+  export FAKE_LB_IMAGE=sha256:0000000000000000000000000000000000000000000000000000000000000000
+  run verify_foundation
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL node-image: the load balancer k3d-oss-platform-serverlb runs ghcr.io/k3d-io/k3d-proxy:x ($FAKE_LB_IMAGE), not $K3D_PROXY_IMAGE; run \`just delete-cluster\`, then \`just create-cluster\`"* ]]
 }
 
 @test "a getent answer other than the server node's IP fails hairpin-dns" {

@@ -24,10 +24,12 @@ FOUNDATION_KEYS=(
   K3D_VERSION K3D_SHA256_LINUX_AMD64 KUBECTL_VERSION KUBECTL_SHA256_LINUX_AMD64
   HELM_VERSION HELM_SHA256_LINUX_AMD64 ARGO_ROLLOUTS_VERSION
   KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64 GATEKEEPER_VERSION GATOR_SHA256_LINUX_AMD64
-  OPENCHOREO_VERSION OCC_SHA256_LINUX_AMD64 K3S_IMAGE PROBE_IMAGE
+  OPENCHOREO_VERSION OCC_SHA256_LINUX_AMD64 K3S_IMAGE PROBE_IMAGE K3D_PROXY_IMAGE K3D_TOOLS_IMAGE
 )
 BARE_VERSION_KEYS=(K3D_VERSION KUBECTL_VERSION HELM_VERSION ARGO_ROLLOUTS_VERSION GATEKEEPER_VERSION OPENCHOREO_VERSION)
-IMAGE_KEYS=(K3S_IMAGE PROBE_IMAGE)
+IMAGE_KEYS=(K3S_IMAGE PROBE_IMAGE K3D_PROXY_IMAGE K3D_TOOLS_IMAGE)
+# k3d's helper images carry k3d's own version as their tag
+K3D_HELPER_IMAGE_KEYS=(K3D_PROXY_IMAGE K3D_TOOLS_IMAGE)
 # CLIs that share their controller's version (design D7)
 declare -A SHARED_VERSION=([kubectl-argo-rollouts]=ARGO_ROLLOUTS_VERSION [gator]=GATEKEEPER_VERSION [occ]=OPENCHOREO_VERSION)
 
@@ -103,6 +105,13 @@ check_pins() {
     value="${V[$key]:-}"
     if [[ -n "$value" && ! "$value" =~ ^[^@[:space:]]+:[^@:/[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
       printf 'versions.env: %s=%s must be <repository>:<tag>@sha256:<64 hex digits>\n' "$key" "$value"
+      status=1
+    fi
+  done
+  for key in "${K3D_HELPER_IMAGE_KEYS[@]}"; do
+    value="${V[$key]:-}"
+    if [[ -n "$value" && -n "${V[K3D_VERSION]:-}" && "$(image_tag "$value")" != "${V[K3D_VERSION]}" ]]; then
+      printf 'versions.env: the tag of %s (%s) is not K3D_VERSION (%s); bump them together\n' "$key" "$(image_tag "$value")" "${V[K3D_VERSION]}"
       status=1
     fi
   done
