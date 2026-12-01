@@ -260,6 +260,8 @@ cmd_check() {
   start=$SECONDS
   while ((${#pending[@]} > 0)); do
     next=()
+    # One elapsed time per round, so every check of a round is judged against the same clock
+    elapsed=$((SECONDS - start))
     for i in "${pending[@]}"; do
       read -r op number <<<"${expects[i]}"
       if evaluate "${queries[i]}" && meets "$VALUE" "$op" "$number"; then
@@ -268,7 +270,6 @@ cmd_check() {
         continue
       fi
       values[i]=$VALUE
-      elapsed=$((SECONDS - start))
       if ((elapsed >= windows[i])); then
         result[i]=FAIL
       else
