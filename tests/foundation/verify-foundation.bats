@@ -13,11 +13,13 @@ setup() {
   cp "$REPO_ROOT/scripts/foundation/verify-foundation.sh" "$CO/scripts/foundation/"
   cp -R "$REPO_ROOT/platform/foundation" "$CO/platform/"
   cp "$REPO_ROOT/versions.env" "$CO/"
-  for stub in deploy-probe delete-probe; do
-    printf '#!/usr/bin/env bash\necho %s >>"$CALLS"\nexit "${FAKE_%s_STATUS:-0}"\n' "$stub" "${stub^^}" |
-      sed 's/FAKE_DEPLOY-PROBE/FAKE_DEPLOY_PROBE/;s/FAKE_DELETE-PROBE/FAKE_DELETE_PROBE/' >"$CO/scripts/foundation/$stub.sh"
-    chmod +x "$CO/scripts/foundation/$stub.sh"
-  done
+  # The stubs exit with FAKE_DEPLOY_PROBE_STATUS and FAKE_DELETE_PROBE_STATUS; a deletion that
+  # succeeds also deletes the probe's Secret.
+  printf '#!/usr/bin/env bash\necho deploy-probe >>"$CALLS"\nexit "${FAKE_DEPLOY_PROBE_STATUS:-0}"\n' \
+    >"$CO/scripts/foundation/deploy-probe.sh"
+  printf '#!/usr/bin/env bash\necho delete-probe >>"$CALLS"\n%s\nrm -f "$BATS_TEST_TMPDIR/secret"\n' \
+    '[[ "${FAKE_DELETE_PROBE_STATUS:-0}" == 0 ]] || exit "$FAKE_DELETE_PROBE_STATUS"' >"$CO/scripts/foundation/delete-probe.sh"
+  chmod +x "$CO/scripts/foundation/deploy-probe.sh" "$CO/scripts/foundation/delete-probe.sh"
   KUBECONFIG_FILE="$XDG_STATE_HOME/oss-platform/kubeconfig"
   printf 'apiVersion: v1\n' >"$KUBECONFIG_FILE"
   chmod 600 "$KUBECONFIG_FILE"
@@ -106,7 +108,7 @@ verify_foundation() {
     [[ "$output" == *"PASS $name"* ]]
   done
   [[ "$output" == *"17 passed, 0 failed"* ]]
-  [ "$(grep -E '^(deploy|delete)-probe$' "$CALLS")" = "$(printf 'deploy-probe\ndelete-probe')" ]
+  [ "$(grep -E '^(deploy|delete)-probe$' "$CALLS")" = "$(printf 'delete-probe\ndeploy-probe\ndelete-probe')" ]
 }
 
 @test "a port published on 0.0.0.0 fails the loopback check with the port, and the run exits non-zero" {
@@ -148,6 +150,21 @@ verify_foundation() {
   [[ "$output" == *"FAIL ghcr-pull: the probe did not start"* ]]
   [[ "$output" == *"FAIL hairpin: the probe did not start"* ]]
   [ "$(tail -n1 "$CALLS")" = delete-probe ]
+}
+
+@test "a probe Secret left by an earlier run is removed first, so secret-helper still passes" {
+  touch "$BATS_TEST_TMPDIR/secret"
+  run verify_foundation
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"PASS secret-helper"* ]]
+}
+
+@test "a leftover probe that cannot be deleted fails the probe checks, and nothing is deployed" {
+  export FAKE_DELETE_PROBE_STATUS=1
+  run verify_foundation
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL ghcr-pull: the probe did not start"* ]]
+  run ! grep -q '^deploy-probe' "$CALLS"
 }
 
 @test "a missing cluster stops the run before anything is deployed" {

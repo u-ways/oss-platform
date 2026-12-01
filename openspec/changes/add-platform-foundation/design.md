@@ -611,7 +611,9 @@ and `on-server.sh` finds `scripts/foundation/<recipe>.sh`. The recipes with argu
 `setup-server.sh` prints the same table at the end of its readiness report. A failing row is
 shown with "run `just verify-host`" but does not change `setup-server`'s exit status.
 
-**`verify-foundation`.** The probe is deployed at the start and deleted by an `EXIT`/`INT` trap.
+**`verify-foundation`.** The probe is deleted and deployed afresh at the start, so a probe
+Secret or a terminating namespace left by an earlier run's failed clean-up cannot skew the
+checks, and it is deleted again by an `EXIT`/`INT` trap.
 
 | Check | How |
 |---|---|

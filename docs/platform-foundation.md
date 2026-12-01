@@ -50,8 +50,9 @@ by printing the API URL and the port table.
 ## Health check
 
 `just verify-foundation` checks the whole layer on the live cluster and prints one PASS or FAIL
-line per check. It deploys the probe (podinfo from GHCR behind NodePort 30000) first and
-deletes it when it exits, also after a failure or Ctrl+C.
+line per check. It first deletes any probe an earlier run left behind, then deploys a fresh one
+(podinfo from GHCR behind NodePort 30000), and deletes it when it exits, also after a failure or
+Ctrl+C.
 
 For an aggregate report, `VERIFY_ROWS` naming a file makes a check script also append one JSON
 row per check to it. The variable does not travel with delegation, because `scripts/on-server.sh`

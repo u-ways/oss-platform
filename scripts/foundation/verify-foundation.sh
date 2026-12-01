@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check the whole foundation layer against the live cluster (design D14). A [server] recipe:
-# it runs on the server. It deploys the probe workload first and deletes it on exit, also after
-# a failure or an interrupt. The hairpin checks run busybox wget and getent inside the probe,
+# it runs on the server. It first deletes any probe an earlier run left behind, then deploys a
+# fresh one, and deletes it on exit, also after a failure or an interrupt. The hairpin checks run busybox wget and getent inside the probe,
 # never curl, because curl answers *.localhost with the pod's own loopback.
 #
 # Usage: scripts/foundation/verify-foundation.sh
@@ -43,7 +43,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-PROBE_DEPLOY="$("$ROOT/scripts/foundation/deploy-probe.sh" 2>&1)" && PROBE_DEPLOYED=1 || PROBE_DEPLOYED=0
+# A fresh namespace: a probe Secret or a terminating namespace left by an earlier run's failed
+# clean-up would otherwise skew the checks.
+PROBE_DEPLOY="$("$ROOT/scripts/foundation/delete-probe.sh" 2>&1 && "$ROOT/scripts/foundation/deploy-probe.sh" 2>&1)" &&
+  PROBE_DEPLOYED=1 || PROBE_DEPLOYED=0
 
 # probe_exec <command…>: run a command in the probe pod
 probe_exec() {
