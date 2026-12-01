@@ -48,6 +48,14 @@ show_ports() {
   [ "$(cat "$doc")" = "$before" ]
 }
 
+@test "--update-docs keeps the mode of docs/access.md and leaves no temporary file" {
+  chmod 664 "$CO/docs/access.md"
+  run show_ports --update-docs
+  [ "$status" -eq 0 ]
+  [ "$(stat -c %a "$CO/docs/access.md")" = 664 ]
+  [ "$(find "$CO/docs" -type f | wc -l)" -eq 1 ]
+}
+
 @test "--update-docs fails when the markers are missing" {
   printf '# Access\n' >"$CO/docs/access.md"
   run show_ports --update-docs

@@ -43,20 +43,24 @@ markdown() {
   done < <(ports_rows)
 }
 
+# tmp is global, so the EXIT trap can still remove it after update_docs returns
+tmp=""
 update_docs() {
-  local tmp block
+  local block
   [[ -f "$DOC" ]] || die "${DOC#"$ROOT"/} is missing"
   if ! grep -qxF "$START" "$DOC" || ! grep -qxF "$END" "$DOC"; then
     die "${DOC#"$ROOT"/} needs the lines $START and $END around the ports table"
   fi
   block="$(markdown)"
-  tmp="$(mktemp "$DOC.XXXX")"
+  tmp="$(mktemp)"
+  trap 'rm -f "${tmp:-}"' EXIT
   awk -v start="$START" -v end="$END" -v block="$block" '
     $0 == start { print; print block; skip = 1; next }
     $0 == end { skip = 0 }
     !skip { print }
   ' "$DOC" >"$tmp"
-  mv "$tmp" "$DOC"
+  # Rewrite the file in place, so it keeps its mode (mktemp creates files with mode 0600).
+  cat "$tmp" >"$DOC"
   log "updated the ports table in ${DOC#"$ROOT"/}"
 }
 
