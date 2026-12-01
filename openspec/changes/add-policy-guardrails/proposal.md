@@ -70,7 +70,8 @@ capstone evidence reads the same.
   `just check` and CI), `verify-policies` (live: replay every example with server-side dry
   runs in throwaway namespaces, the capstone denials, events, webhook, scope and audit checks,
   with stable check ids; `--require-rollouts` turns missing Rollout support into a failure) and
-  `list-violations`. Entry points follow the repository's convention `scripts/<recipe>.sh`.
+  `list-violations`. Entry points follow the repository's convention
+  `scripts/<capability>/<recipe>.sh`: `scripts/policies/<recipe>.sh`.
 - Reuse the shared `GATEKEEPER_VERSION` pin in `versions.env` (gator v3.23.1, installed with its
   sha256 by the tool installer) for the chart and images, add the chart repository, chart
   checksum and image digests, and add gator to the `check` tool group so CI has it.
@@ -119,9 +120,9 @@ namespaces labelled `oss-platform.dev/verify` (its "Namespace and label contract
 ## Impact
 
 - New files: `platform/gatekeeper/values.yaml`, `platform/gatekeeper/config.yaml`,
-  `policies/**`, `scripts/{install-gatekeeper,apply-policies,check-policies,verify-policies,list-violations}.sh`,
-  helpers in `scripts/policies/`, `tests/*.bats` and
-  `tests/fixtures/check-policies/`, recipes in `just/policy-guardrails.just` (one `import` line in the root `justfile`),
+  `policies/**`, `scripts/policies/{install-gatekeeper,apply-policies,check-policies,verify-policies,list-violations}.sh`
+  and their helpers `scripts/policies/{lib,check-layout}.sh`, `tests/policies/*.bats` and
+  `tests/fixtures/policies/`, recipes in `just/policy-guardrails.just` (one `import` line in the root `justfile`),
   entries in the versions
   file, two ADRs, `policies/README.md` and `docs/policy-guardrails.md`. Edited:
   `docs/masterplan.drawio` and its PNG exports, the Proof cells of the guardrail rows in

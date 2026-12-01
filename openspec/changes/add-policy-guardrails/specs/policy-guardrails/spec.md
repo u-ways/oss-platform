@@ -385,6 +385,22 @@ introductory demo can stay installed.
 - **WHEN** a Namespace whose name does not start with `gk-demo-` is created without labels
 - **THEN** it is admitted
 
+### Requirement: Deletions are never blocked
+
+Every policy SHALL leave alone an object whose `metadata.deletionTimestamp` is set, so that the
+controllers of an object that no longer complies can still remove their finalizers and the
+deletion can finish.
+
+#### Scenario: Finalizer removal on a relabelled binding
+
+- **WHEN** a ProjectReleaseBinding that sets `openchoreo.dev/environment` in `namespaceLabels` is being deleted and an update removes its last finalizer
+- **THEN** `protect-cell-environment-labels` admits the update and the binding is deleted
+
+#### Scenario: Workload being deleted in the foreground
+
+- **WHEN** a Deployment in a policed namespace that breaks the CVE, coverage, root or Rollout rule is being deleted and an update removes its `foregroundDeletion` finalizer
+- **THEN** `gator verify` reports that update admitted by that policy
+
 ### Requirement: Offline policy tests
 
 `just check-policies` SHALL run without a cluster, using the pinned gator, and SHALL fail unless

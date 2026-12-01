@@ -116,7 +116,7 @@ What still needs the live cluster is listed under "Spikes" and scheduled as the 
 
 ### D1. Gatekeeper v3.23.1 from the upstream chart, pinned by checksum and digests
 
-- **Choice.** `scripts/install-gatekeeper.sh` fetches the archive with `helm pull gatekeeper
+- **Choice.** `scripts/policies/install-gatekeeper.sh` fetches the archive with `helm pull gatekeeper
   --repo "$GATEKEEPER_CHART_REPO" --version "${GATEKEEPER_VERSION#v}" --destination
   ~/.cache/oss-platform/charts/` (outside the synced working tree, as the other layers do) and
   checks it with `sha256sum -c` before any cluster call. It then runs:
@@ -297,6 +297,21 @@ What still needs the live cluster is listed under "Spikes" and scheduled as the 
 - The Rollout rule gains the scale-subresource, ReplicaSet and bare-Pod checks.
 
 ### D6. Reference Rego (verified with gator v3.23.1)
+
+Every template also carries a deletion guard, left out of the listings below for brevity:
+
+```rego
+# An object that is being deleted is not judged again, so that its controllers can still
+# remove their finalizers (that update would otherwise be denied and the object never go).
+judged if not input.review.object.metadata.deletionTimestamp
+```
+
+and every `violation` rule starts with `judged`. Found live in task 5.4: a ProjectReleaseBinding
+that had set `openchoreo.dev/environment` during a Gatekeeper outage could not be deleted,
+because OpenChoreo removes its finalizer with an update and `protect-cell-environment-labels`
+denied that update; a non-compliant Deployment deleted in the foreground would hang the same
+way. Deleting is never policed (`enableDeleteOperations: false`), so the guard only stops the
+policies from blocking a deletion that is already under way.
 
 `vulnerabilityscan`:
 
@@ -599,8 +614,13 @@ by the changes that deploy those applications (`add-progressive-delivery`, `add-
   - `cell-labels`: `allowed-no-namespace-labels`, `allowed-team-label`
     (`oss-platform.dev/team: payments`), `denied-environment-label-override`
     (`openchoreo.dev/environment: none`), `denied-other-openchoreo-label`
-    (`openchoreo.dev/project: other`); all in `default`, owner project `smoke`, environment
-    `staging`.
+    (`openchoreo.dev/project: other`); all in `default`, named `guardrails-example` (a name no
+    real binding uses), owner project `smoke`, environment `staging`.
+  - The deletion guard: `vulnerability-scan`, `code-coverage`, `root-prevention`,
+    `require-rollout` and `cell-labels` each have `examples/reviews/allowed-update-while-deleting`,
+    an UPDATE that removes the last finalizer of an object that breaks the policy and has
+    `metadata.deletionTimestamp` set. The API server ignores a client's `deletionTimestamp` on
+    create, so only gator can run these cases.
   - `required-labels`: `allowed-labelled`, `allowed-out-of-scope`, `denied-unlabelled`
     (cluster-scoped Namespaces, no inventory needed).
 - **`examples/reviews/`** holds `AdmissionReview` requests. They are run by `gator verify`
@@ -647,19 +667,18 @@ policies/
     examples/allowed-*.yaml
     examples/denied-*.yaml
     examples/reviews/*.yaml   optional: AdmissionReview requests, gator verify only
-scripts/
-  install-gatekeeper.sh       recipe entry points (bootstrap: scripts/<recipe>.sh)
+scripts/policies/
+  install-gatekeeper.sh       recipe entry points (AGENTS.md: scripts/<capability>/<recipe>.sh)
   apply-policies.sh
   check-policies.sh
   verify-policies.sh
   list-violations.sh
-  policies/lib.sh             policy discovery, fixture lookups, namespace mapping, waits, denial parsing
-  policies/check-layout.sh    structural rules (below)
-tests/
+  lib.sh                      policy discovery, fixture lookups, namespace mapping, waits, denial parsing
+  check-layout.sh             structural rules (below)
+tests/policies/
   install-gatekeeper.bats  apply-policies.bats  check-policies.bats
-  verify-policies.bats  list-violations.bats
-  policies-check-layout.bats  policies-lib.bats
-  fixtures/check-policies/<case>/   small broken policy trees for check-layout tests
+  verify-policies.bats  list-violations.bats  check-layout.bats  lib.bats
+tests/fixtures/policies/constraints.json   recorded constraint JSON for list-violations
 docs/policy-guardrails.md     operating guide with a "Verified on" section
 docs/adr/NNN-scope-guardrails-by-environment-label.md
 docs/adr/NNN-write-policies-in-rego-v1.md
@@ -669,9 +688,11 @@ The recipes live in `just/policy-guardrails.just`, imported by the root `justfil
 bootstrap's contract for later changes defines: the four live recipes in
 `[group('server')]` with `[positional-arguments]`, a `*args` parameter and the body
 `@scripts/on-server.sh {{ recipe_name() }} "$@"`, so flags such as `--require-rollouts` travel
-to the server; `check-policies` in `[group('check')]` with the body `scripts/check-policies.sh`,
-added to `check`'s dependencies. Entry scripts stay at `scripts/<recipe>.sh` and their tests
-at `tests/<recipe>.bats`, mirroring them as bootstrap's script-test rule asks; `check-tests`
+to the server; `check-policies` in `[group('check')]` with the body
+`scripts/policies/check-policies.sh`, added to `check`'s dependencies. Entry scripts live at
+`scripts/policies/<recipe>.sh`, as the repository's `AGENTS.md` and the earlier layers
+(`scripts/foundation/`, `scripts/openchoreo/`) do, and their tests at
+`tests/policies/<recipe>.bats`, mirroring them as bootstrap's script-test rule asks; `check-tests`
 runs every bats file recursively. Scripts use `set -euo pipefail`, are shellcheck-clean and use
 `scripts/lib/` for the cluster guard, versions and PASS/FAIL rows. YAML is block style and
 yamllint-clean. Every apply of a repository file, other than the dry-run replays, uses
@@ -679,20 +700,21 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
 
 | Recipe | Group | Script | Behaviour |
 |---|---|---|---|
-| `check-policies` | check | `scripts/check-policies.sh` | Offline. Tool check (`gator --version` reports `v${GATEKEEPER_VERSION#v}`; `yq` v4 and `jq` present), layout rules (`check-layout.sh`), `gator verify policies/...`, cross-policy check over top-level examples only (`gator test -f <every template and constraint> -f policies/_fixtures/namespaces.yaml -f <example> -o json </dev/null`, read with `jq '[(. // [])[].constraint.metadata.name] \| unique'`), README catalogue check. |
-| `install-gatekeeper` | server | `scripts/install-gatekeeper.sh [--force-upgrade]` | Steps below. |
-| `apply-policies` | server | `scripts/apply-policies.sh` | Steps below. Prints a table. |
-| `verify-policies` | server | `scripts/verify-policies.sh [--require-rollouts]` | Live checks, PASS/FAIL/SKIP rows through `scripts/lib/report.sh`, exit 1 on any FAIL (below). |
-| `list-violations` | server | `scripts/list-violations.sh` | Per constraint: enforcement action, `totalViolations`, last audit time, then each violation as `kind namespace/name: message`. |
+| `check-policies` | check | `scripts/policies/check-policies.sh` | Offline. Pins check (the keys of D1 present and well formed), tool check (`gator --version` reports `v${GATEKEEPER_VERSION#v}`; `yq` v4 and `jq` present), layout rules (`check-layout.sh`), `gator verify policies/...`, cross-policy check over top-level examples only (`gator test -f <every template and constraint> -f policies/_fixtures/namespaces.yaml -f <example> -o json </dev/null`, read with `jq '[(. // [])[].constraint.metadata.name] \| unique'`), README catalogue check; a render check: the chart rendered with the values file and the D1 image values runs every image by the pinned `tag@digest` and no mutating webhook. |
+| `install-gatekeeper` | server | `scripts/policies/install-gatekeeper.sh [--force-upgrade]` | Steps below. |
+| `apply-policies` | server | `scripts/policies/apply-policies.sh` | Steps below. Prints a table. |
+| `verify-policies` | server | `scripts/policies/verify-policies.sh [--require-rollouts]` | Live checks, PASS/FAIL/SKIP rows through `scripts/lib/report.sh`, exit 1 on any FAIL (below). |
+| `list-violations` | server | `scripts/policies/list-violations.sh` | Per constraint: enforcement action, `totalViolations`, last audit time, then each violation as `kind namespace/name: message`. |
 
 `install-gatekeeper.sh` steps:
 
 1. `load_versions`; fetch the chart archive into the cache when missing and verify it with
    `sha256sum -c`; on a mismatch delete the file and die, before any cluster call.
 2. `require_cluster`.
-3. Skip Helm only when `--force-upgrade` is absent **and** `helm status gatekeeper -n
-   gatekeeper-system -o json | jq -r .info.status` is `deployed` **and** the deployed chart
-   version and `helm get values -o json` equal the pin and the expected values (values file plus
+3. Skip Helm only when `--force-upgrade` is absent **and** `helm get metadata gatekeeper -n
+   gatekeeper-system -o json` reports `status: deployed` and the pinned chart `version` (Helm 4's
+   `helm status -o json` no longer carries the chart) **and** `helm get values -o json` equals the
+   expected values (values file plus
    the image values of D1). A release left `failed` or `pending-*` is always upgraded.
 4. Otherwise run the D1 `helm upgrade --install`; then `kubectl rollout status` on both
    deployments (300 s).
@@ -757,8 +779,9 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
 
 `verify-policies.sh [--require-rollouts]` steps (check ids in backticks):
 
-1. Cluster guard; Gatekeeper pods Ready; every constraint enforced (the apply wait in check-only
-   mode). Record the start time.
+1. Cluster guard; record the start time. `gatekeeper-ready`: two webhook pods and one audit
+   pod Ready. `policies-enforced`: every constraint enforced by every pod at its generation (the
+   apply wait in check-only mode).
 2. `webhooks-fail-open`: both validating webhooks `Ignore` with 3 s; no mutating webhook.
 3. Sweep leftovers: delete namespaces labelled `oss-platform.dev/verify=policy-guardrails` and
    log each one.
@@ -776,7 +799,10 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
 7. Replay every top-level example (not `examples/reviews/`): rewrite `metadata.namespace` from
    the fixture's labels (development, staging and production to their test namespace, the
    control-plane fixture to `default`, unlabelled to `guardrails-test-unpoliced`) with `yq`, then
-   `kubectl apply --dry-run=server -f -`. Allowed: exit 0. Denied: non-zero, the output contains
+   `kubectl create --dry-run=server -f -`: always a new object, because `kubectl apply` sends no
+   request at all when a matching object already exists (seen live: a relabelled binding hid the
+   denial of `cell-labels/denied-environment-label-override`), and admission runs before the
+   existence check. Allowed: exit 0. Denied: non-zero, the output contains
    `[<own constraint>]` and no other constraint tag. One `example:<folder>/<file>` row per
    example, plus the named rows of D8. Examples of kind Rollout are `SKIP` when
    `crd/rollouts.argoproj.io` is absent, or `FAIL` with `--require-rollouts`.
@@ -800,13 +826,13 @@ Unit tests (`bats`, stubbed `helm`, `kubectl`, `gator` and `ssh` first on `PATH`
 
 | Test file | Proves |
 |---|---|
-| `install-gatekeeper.bats` | exact helm arguments (local archive, `tag@digest` values); a checksum mismatch stops before any kubectl call; skip only when the release is `deployed` with the same chart and values; `failed` and `--force-upgrade` upgrade; the ignore label and the webhook assertions run on every path |
-| `apply-policies.bats` | a template error is printed and no constraint is applied; phase 1 waits for every webhook pod at the current generation; a template-not-found error is retried and then succeeds; five failures name the constraint; `--server-side --field-manager=policy-guardrails` without `--force-conflicts`; pruning touches only labelled templates missing from the repository |
-| `check-policies.bats` | a wrong gator version prints the installer hint; the cross-policy loop skips `examples/reviews/` |
-| `policies-check-layout.bats` | one broken tree per rule and sub-rule (task 3.2) |
-| `policies-lib.bats` | namespace mapping, denial-tag parsing, the D8 id mapping, the reuse of `add-openchoreo-core`'s `stray_environment_namespaces` (a non-`dp-*` namespace such as `falco-system` with a production label is reported; a verify-labelled one is not) |
-| `verify-policies.bats` | Rollout rows `SKIP` without the CRD and `FAIL` with `--require-rollouts`; the trap deletes the namespaces; through bootstrap's delegation (fake `ssh`) the remote command ends with `just verify-policies --require-rollouts` |
-| `list-violations.bats` | recorded constraint JSON gives the expected lines |
+| `policies/install-gatekeeper.bats` | exact helm arguments (local archive, `tag@digest` values); a checksum mismatch stops before any kubectl call; skip only when the release is `deployed` with the same chart and values; `failed` and `--force-upgrade` upgrade; the ignore label and the webhook assertions run on every path |
+| `policies/apply-policies.bats` | a template error is printed and no constraint is applied; phase 1 waits for every webhook pod at the current generation; a template-not-found error is retried and then succeeds; five failures name the constraint; `--server-side --field-manager=policy-guardrails` without `--force-conflicts`; pruning touches only labelled templates missing from the repository |
+| `policies/check-policies.bats` | a wrong gator version prints the installer hint; the cross-policy loop skips `examples/reviews/` |
+| `policies/check-layout.bats` | one broken tree per rule and sub-rule (task 3.2), each a copy of `policies/` with one thing broken, made in the test's temporary folder |
+| `policies/lib.bats` | chart pull and checksum, image values, namespace mapping, denial-tag parsing, the D8 id mapping, the reuse of `add-openchoreo-core`'s `stray_environment_namespaces` (a non-`dp-*` namespace such as `falco-system` with a production label is reported; a verify-labelled one is not) |
+| `policies/verify-policies.bats` | Rollout rows `SKIP` without the CRD and `FAIL` with `--require-rollouts`; the trap deletes the namespaces; through bootstrap's delegation (fake `ssh`) the remote command ends with `just verify-policies --require-rollouts` |
+| `policies/list-violations.bats` | recorded constraint JSON gives the expected lines |
 
 ### D10. Helm values (`platform/gatekeeper/values.yaml`)
 
@@ -910,7 +936,7 @@ Footprint: three pods at 100m CPU and 512 MiB each (requests = limits for memory
 
 | Change | Contract |
 |---|---|
-| `bootstrap-repository` | Recipes and scripts follow D2/D3/D16 there (`scripts/<recipe>.sh`, `tests/<name>.bats`); `gator` joins `TOOLS_CHECK`. |
+| `bootstrap-repository` | Recipes and scripts follow D2/D3/D16 there and `AGENTS.md` (`scripts/policies/<recipe>.sh`, `tests/policies/<name>.bats`); `gator` joins `TOOLS_CHECK`. |
 | `add-platform-foundation` | C4: `kube-system` and `oss-platform-probe` carry no environment label and are in the `Config` list. C6: rows come from `report.sh`. |
 | `add-openchoreo-core` | Cells carry `openchoreo.dev/environment`; the vendored default `ClusterProjectType` keeps `${metadata.labels}` in the merge. Its `namespaces` check uses `stray_environment_namespaces`, so namespaces labelled `oss-platform.dev/verify` are exempt from both layers' checks. |
 | `add-team-tenancy` | `team-project` keeps `${metadata.labels}` in the merge; the controller's `namespaceLabels` keys stay outside `openchoreo.dev/`; developers may write bindings, which is why the label is protected. |
