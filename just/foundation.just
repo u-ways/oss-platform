@@ -17,3 +17,9 @@ show-ports *args:
 [positional-arguments]
 verify-host *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Create the k3d cluster oss-platform, or start and repair an existing one (idempotent)
+[group('server')]
+[positional-arguments]
+create-cluster *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"

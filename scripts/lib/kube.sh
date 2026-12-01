@@ -28,6 +28,21 @@
 #                                    reach kubectl only on stdin. Prints "created <ns>/<name>"
 #                                    or "kept <ns>/<name>", never a value
 #   secret_value <ns> <name> <key>   print one decoded value on stdout, for a pipe
+#
+# Docker-level helpers for the cluster's own objects. They touch only containers and volumes
+# labelled k3d.cluster=oss-platform and the network named exactly k3d-oss-platform that
+# carries app=k3d (k3d labels its networks only with app=k3d).
+#
+#   cluster_container_states         print "<name> <state>" per labelled container
+#   cluster_volumes                  print the labelled volumes
+#   cluster_network                  print k3d-oss-platform if that network exists with app=k3d
+#   network_attached                 print the containers attached to that network
+#   sweep_cluster_leftovers          remove the labelled containers and volumes and the network
+#                                    (only when nothing is attached); print what it removed;
+#                                    return 1, naming them, when containers are still attached
+#   node_image_matches               true when the server node runs the digest in K3S_IMAGE (by
+#                                    .Image, else by the image's RepoDigests); otherwise set
+#                                    NODE_IMAGE to "<image reference> (<image id>)"
 
 # shellcheck disable=SC2034 # the constants are used by the scripts that source this file
 {
@@ -165,4 +180,60 @@ secret_value() {
     die "cannot read Secret $ns/$name"
   [[ -n "$encoded" && "$encoded" != "<no value>" ]] || die "Secret $ns/$name has no key $key"
   printf '%s' "$encoded" | base64 -d
+}
+
+cluster_container_states() {
+  docker ps -a --filter "label=k3d.cluster=$CLUSTER_NAME" --format '{{.Names}} {{.State}}'
+}
+
+cluster_volumes() {
+  docker volume ls -q --filter "label=k3d.cluster=$CLUSTER_NAME"
+}
+
+cluster_network() {
+  local name
+  while IFS= read -r name; do
+    if [[ "$name" == "$CLUSTER_NETWORK" ]]; then printf '%s\n' "$name"; fi
+  done < <(docker network ls --filter "name=^$CLUSTER_NETWORK\$" --filter label=app=k3d --format '{{.Name}}')
+}
+
+network_attached() {
+  local names=()
+  read -ra names < <(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$CLUSTER_NETWORK" 2>/dev/null || true)
+  if ((${#names[@]} > 0)); then printf '%s\n' "${names[@]}"; fi
+}
+
+sweep_cluster_leftovers() {
+  local names=() attached=()
+  mapfile -t names < <(cluster_container_states | cut -d' ' -f1)
+  if ((${#names[@]} > 0)); then
+    docker rm -f "${names[@]}" >/dev/null
+    printf 'removed container %s\n' "${names[@]}"
+  fi
+  if [[ -n "$(cluster_network)" ]]; then
+    mapfile -t attached < <(network_attached)
+    if ((${#attached[@]} > 0)); then
+      printf 'network %s still has containers attached: %s\n' "$CLUSTER_NETWORK" "${attached[*]}"
+      return 1
+    fi
+    docker network rm "$CLUSTER_NETWORK" >/dev/null
+    printf 'removed network %s\n' "$CLUSTER_NETWORK"
+  fi
+  mapfile -t names < <(cluster_volumes)
+  if ((${#names[@]} > 0)); then
+    docker volume rm "${names[@]}" >/dev/null
+    printf 'removed volume %s\n' "${names[@]}"
+  fi
+}
+
+node_image_matches() {
+  local want="sha256:${K3S_IMAGE##*@sha256:}" reference image repo digests
+  read -r reference image < <(docker inspect -f '{{.Config.Image}} {{.Image}}' "$SERVER_NODE")
+  NODE_IMAGE="$reference ($image)"
+  [[ "$image" == "$want" ]] && return 0
+  repo="${K3S_IMAGE%@*}"
+  repo="${repo%:*}"
+  repo="${repo#docker.io/}"
+  digests=" $(docker image inspect -f '{{join .RepoDigests " "}}' "$image" 2>/dev/null || true) "
+  [[ "$digests" == *" $repo@$want "* || "$digests" == *" docker.io/$repo@$want "* ]]
 }

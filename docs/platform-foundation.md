@@ -22,6 +22,38 @@ on the server through delegation, like every `server` recipe.
 | `memory` (warning) | at least 16 GiB of memory | none needed for the foundation |
 | `btf` (warning) | `/sys/kernel/btf/vmlinux` exists, which the runtime-security layer needs | a kernel built with BTF |
 
+## Creating the cluster
+
+`just create-cluster` creates the single-node k3d cluster `oss-platform` from
+[`platform/foundation/k3d-config.yaml`](../platform/foundation/k3d-config.yaml), with the k3s
+image pinned by digest in `versions.env`. It runs the host checks first, and it is safe to run
+at any time:
+
+- with no cluster, it removes any leftover `k3d-oss-platform` network (only when nothing is
+  attached to it) so k3d never adopts it, then creates the cluster (about 80 seconds, image
+  pulls included);
+- with a stopped cluster, it starts it;
+- with a cluster whose node runs another k3s image digest, it stops and tells you to delete the
+  cluster first;
+- with a healthy cluster, it only reads: no restart, no CoreDNS rollout.
+
+Then it writes the dedicated kubeconfig `~/.local/state/oss-platform/kubeconfig` (mode 0600,
+context `k3d-oss-platform`, server `https://127.0.0.1:6550`) and never touches
+`~/.kube/config`; writes `/etc/machine-id` in the node for the log collectors of later layers;
+waits for the node, CoreDNS, the local-path provisioner and metrics-server, and until
+`kubectl top node` works; and applies the CoreDNS hairpin override when it has changed. It ends
+by printing the API URL and the port table.
+
+## Reboot
+
+The k3d containers use Docker's `unless-stopped` restart policy, so after a server reboot the
+cluster comes back by itself, but not quite whole: k3s re-applies its own CoreDNS manifest when
+it starts outside k3d, and that drops the `NodeHosts` entries k3d injected (see the restart
+finding below). Run `just create-cluster` after every reboot. It notices the missing entries,
+restarts the cluster through k3d (`k3d cluster stop` and `k3d cluster start`), which injects
+them again, and returns once everything is ready, about 100 seconds in all. A plain
+`docker restart` of the node has the same effect and the same fix.
+
 ## Spike results (2026-12-01)
 
 Before any recipe was written, five spikes ran on the server (Ubuntu 26.04.1, kernel 7.0,
@@ -44,6 +76,7 @@ Docker 29.9.2 with API 1.56 and the containerd image store) against a throwaway 
 | `docker image inspect` of `K3S_IMAGE` | `Id` is the index digest; `RepoTags` and `RepoDigests` both hold only `rancher/k3s@sha256:88d3…ae2a0` (no tag) |
 | Network labels | `{"app":"k3d"}` only; the containers and the image volume carry `k3d.cluster` |
 | Node | Ready, `v1.36.6+k3s1`, containerd 2.3.7; `kubectl top node` answers |
+| Metrics API | listed the node 35 s after metrics-server became Available (measured by the first create of `oss-platform`, which polls for it) |
 | Traefik | no HelmChart, Deployment, Service or IngressClass |
 | Default StorageClass | `local-path` |
 | `/etc/machine-id` in the node | absent: the create recipe has to write it |

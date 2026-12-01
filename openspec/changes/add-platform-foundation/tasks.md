@@ -217,7 +217,7 @@ Rules for every task:
   exit status. Add or extend `tests/setup-server.bats`: a failing `verify-host` row is printed
   with "run `just verify-host`" and the exit status stays 0. Verify live with
   `just setup-server`.
-- [ ] 4.6 Add `scripts/foundation/create-cluster.sh` (D13 steps 1-7) and the `create-cluster` recipe. Add
+- [x] 4.6 Add `scripts/foundation/create-cluster.sh` (D13 steps 1-7) and the `create-cluster` recipe. Add
   `tests/foundation/create-cluster.bats`:
   - a node image with another digest fails, names both images and never calls
     `k3d cluster create`;
