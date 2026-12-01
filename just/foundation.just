@@ -59,3 +59,8 @@ verify-foundation *args:
 [positional-arguments]
 open-tunnels *args:
     @scripts/foundation/open-tunnels.sh "$@"
+
+# Prove the tunnel path: deploy the probe, fetch it through a tunnel, close it and delete the probe
+[group('workstation')]
+verify-tunnels:
+    @scripts/foundation/verify-tunnels.sh

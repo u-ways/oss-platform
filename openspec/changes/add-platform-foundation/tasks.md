@@ -305,7 +305,7 @@ Rules for every task:
 
   Verify with `just check-tests`. Document usage and the `open-<ui>` convention in
   `docs/access.md`.
-- [ ] 6.2 Add `scripts/foundation/verify-tunnels.sh` and the `verify-tunnels` recipe (workstation group):
+- [x] 6.2 Add `scripts/foundation/verify-tunnels.sh` and the `verify-tunnels` recipe (workstation group):
   `scripts/on-server.sh deploy-probe`, then `scripts/foundation/open-tunnels.sh --check --strict probe`,
   then `scripts/on-server.sh delete-probe`, all under a trap. Add `tests/foundation/verify-tunnels.bats`: the
   probe is deleted and the ssh process is stopped when the check fails. Verify live from the

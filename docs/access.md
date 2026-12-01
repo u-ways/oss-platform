@@ -65,6 +65,10 @@ warning "not installed" when nothing listens behind the server port yet (the own
 not installed the UI), and SKIP for a row without a health-check URL. `--strict` turns "not
 installed" into FAIL.
 
+`just verify-tunnels` proves the whole path in one go: it deploys the probe on the server,
+fetches `http://127.0.0.1:30000/healthz` through a tunnel from the workstation, then closes the
+tunnel and deletes the probe, also after a failure.
+
 This is the only place in the repository that opens an ssh forward; `just check-foundation`
 fails on any other. A layer that adds a UI adds a one-line `open-<ui>` recipe that calls
 `just open-tunnels <name>` with its registry row, for example
