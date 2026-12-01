@@ -1,0 +1,49 @@
+# The namespace and label contract of the platform core (design D12 of add-openchoreo-core).
+# Guardrails select environment namespaces by environmentNamespaces.labels.environment,
+# runtime security reads systemNamespaces, and observability filters by the environment
+# label. `just verify-openchoreo namespaces` and `smoke` prove this file on the live cluster.
+
+# This layer's namespaces. None of them carries openchoreo.dev/environment.
+systemNamespaces:
+  - oss-platform-system
+  - cert-manager
+  - external-secrets
+  - openbao
+  - thunder
+  - openchoreo-control-plane
+  - openchoreo-data-plane
+  - openchoreo-observability-plane
+
+# Pods in systemNamespaces that add-observability owns and budgets (its pod-name pattern;
+# operator-created Prometheus and Alertmanager pods carry no Helm release label).
+excludedPods:
+  namespace: openchoreo-observability-plane
+  nameRegex: '^((prometheus|alertmanager)-openchoreo-observability-.*|prometheus-operator-.*|kube-state-metrics-.*|metrics-adapter-prometheus-.*)$'
+
+# Namespaces that hold OpenChoreo resources (Projects, Components, Environments), no pods.
+controlPlaneNamespaces:
+  label: openchoreo.dev/control-plane=true
+  installed:
+    - default
+
+# Rendered by a ProjectReleaseBinding: dp-<cp-namespace>-<project>-<environment>-<hash8>,
+# at most 63 characters. Nothing else creates them, so every Project needs one
+# ProjectReleaseBinding per environment it deploys to.
+environmentNamespaces:
+  namePattern: '^dp-[a-z0-9.-]+-[0-9a-f]{8}$'
+  labels:
+    environment: openchoreo.dev/environment
+    project: openchoreo.dev/project
+    controlPlaneNamespace: openchoreo.dev/namespace
+  productionSelector: openchoreo.dev/environment=production
+
+# Throwaway namespaces of a running verification. They may carry the environment label.
+verificationNamespaces:
+  label: oss-platform.dev/verify
+
+# Labels on rendered Deployments and pods.
+workloadLabels:
+  - openchoreo.dev/component
+  - openchoreo.dev/project
+  - openchoreo.dev/environment
+  - openchoreo.dev/namespace

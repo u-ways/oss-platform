@@ -1,0 +1,25 @@
+# The platform's default OpenChoreo resources (design D10 of add-openchoreo-core): the vendored
+# upstream types and traits, without their workflow references (no workflow plane, ADR 007),
+# plus our environments, pipeline and projects. Applied by the `defaults` install phase.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - upstream/cluster-project-types/default.yaml
+  - upstream/component-types/service.yaml
+  - upstream/component-types/webapp.yaml
+  - upstream/component-types/worker.yaml
+  - upstream/component-types/scheduled-task.yaml
+  - upstream/component-traits/alert-rule-trait.yaml
+  - upstream/component-traits/health-probes-trait.yaml
+  - upstream/component-traits/hpa-trait.yaml
+  - upstream/component-traits/pvc-trait.yaml
+  - upstream/component-traits/vpa-trait.yaml
+  - environments.yaml
+  - deployment-pipeline.yaml
+  - projects.yaml
+patches:
+  - path: patches/remove-allowed-workflows.yaml
+    target:
+      group: openchoreo.dev
+      version: v1alpha1
+      kind: ClusterComponentType

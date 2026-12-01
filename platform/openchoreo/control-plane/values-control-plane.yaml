@@ -1,0 +1,49 @@
+# OpenChoreo control plane (chart oci://ghcr.io/openchoreo/helm-charts/openchoreo-control-plane,
+# OPENCHOREO_VERSION): API, controllers, cluster gateway and the Backstage portal. Only the keys
+# we set; the chart's strict values schema rejects a misspelt one (design "Values outlines").
+# Every public URL is on port 8180 (design D3); in-cluster Service URLs keep the chart defaults.
+
+openchoreoApi:
+  http:
+    hostnames:
+      - api.openchoreo.localhost
+  config:
+    server:
+      publicUrl: "http://api.openchoreo.localhost:8180"
+    # `occ remote` needs a floating agent image and a NodePort the foundation does not publish.
+    remoteConnect:
+      enabled: false
+    # Audit events for state-changing requests, stored in the observability plane.
+    audit:
+      enabled: true
+      observabilityPlaneRef:
+        kind: ClusterObservabilityPlane
+        name: default
+
+backstage:
+  secretName: backstage-secrets
+  baseUrl: "http://openchoreo.localhost:8180"
+  http:
+    hostnames:
+      - openchoreo.localhost
+  # No workflow plane (ADR 007): applications build in their own CI and arrive as images.
+  features:
+    workflows:
+      enabled: false
+
+security:
+  oidc:
+    issuer: "http://thunder.openchoreo.localhost:8180"
+    jwksUrl: "http://thunder.openchoreo.localhost:8180/oauth2/jwks"
+    authorizationUrl: "http://thunder.openchoreo.localhost:8180/oauth2/authorize"
+    tokenUrl: "http://thunder.openchoreo.localhost:8180/oauth2/token"
+
+gateway:
+  httpPort: 8180
+  httpsPort: 8443
+  tls:
+    enabled: false
+
+features:
+  secretManagement:
+    enabled: true

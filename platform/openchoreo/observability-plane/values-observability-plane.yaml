@@ -1,0 +1,34 @@
+# OpenChoreo observability plane core (chart
+# oci://ghcr.io/openchoreo/helm-charts/openchoreo-observability-plane, OPENCHOREO_VERSION): the
+# observer, its gateway and the cluster agent. The RCA and FinOps agents stay at the chart's
+# off defaults; the chart's NetworkPolicy stays enabled (add-observability relies on it).
+observer:
+  secretName: observer-secret
+  controlPlaneApiUrl: "http://api.openchoreo.localhost:8180"
+  cors:
+    allowedOrigins:
+      - "http://openchoreo.localhost:8180"
+  extraEnvs:
+    - name: OBSERVER_BASE_URL
+      value: "http://observer.openchoreo.localhost:11080"
+    - name: AUTHZ_TIMEOUT
+      value: "30s"
+  http:
+    hostnames:
+      - observer.openchoreo.localhost
+  audit:
+    enabled: true
+
+# The observer's JWKS and token calls stay on ThunderID's in-cluster Service, as upstream
+# sends them (design D3); browsers and MCP clients see the public issuer.
+security:
+  oidc:
+    jwksUrl: "http://thunder-service.thunder.svc.cluster.local:8090/oauth2/jwks"
+    tokenUrl: "http://thunder-service.thunder.svc.cluster.local:8090/oauth2/token"
+    authServerBaseUrl: "http://thunder.openchoreo.localhost:8180"
+
+gateway:
+  httpPort: 11080
+  httpsPort: 11085
+  tls:
+    enabled: false

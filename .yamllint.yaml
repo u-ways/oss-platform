@@ -1,6 +1,10 @@
 # yamllint rules for every tracked *.yml and *.yaml file (just check-lint yamllint).
 extends: default
 
+# Vendored upstream files stay byte-identical to their release (just check-openchoreo).
+ignore: |
+  platform/openchoreo/defaults/upstream/
+
 rules:
   document-start: disable
   truthy:

@@ -1,0 +1,9 @@
+# OpenChoreo tracing module (chart
+# oci://ghcr.io/openchoreo/helm-charts/observability-tracing-opensearch,
+# OC_TRACING_OPENSEARCH_VERSION): the OpenTelemetry collector and the tracing adapter, writing
+# to the logs module's OpenSearch. The settings OpenChoreo's k3d install passes with --set.
+openSearch:
+  enabled: false
+
+openSearchSetup:
+  openSearchSecretName: opensearch-admin-credentials

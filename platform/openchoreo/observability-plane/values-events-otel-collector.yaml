@@ -1,0 +1,34 @@
+# OpenChoreo events collector (chart
+# oci://ghcr.io/openchoreo/helm-charts/observability-events-otel-collector,
+# OC_EVENTS_COLLECTOR_VERSION): Kubernetes events into the k8s-events OpenSearch index.
+# Taken unchanged from the inline values of install/k3d/k3d-install.sh at OpenChoreo v1.3.3
+# (Apache-2.0; see NOTICE). The ${env:...} references are resolved by the collector.
+collector:
+  extraEnv:
+    - name: OPENSEARCH_USERNAME
+      valueFrom:
+        secretKeyRef:
+          name: opensearch-admin-credentials
+          key: username
+    - name: OPENSEARCH_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: opensearch-admin-credentials
+          key: password
+extraExtensions:
+  basicauth/opensearch:
+    client_auth:
+      username: ${env:OPENSEARCH_USERNAME}
+      password: ${env:OPENSEARCH_PASSWORD}
+exporters:
+  opensearch:
+    logs_index: "k8s-events"
+    logs_index_time_format: "yyyy-MM-dd"
+    http:
+      endpoint: "https://opensearch:9200"
+      tls:
+        insecure_skip_verify: true
+      auth:
+        authenticator: basicauth/opensearch
+pipelineExporters:
+  - opensearch

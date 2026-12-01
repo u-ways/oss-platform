@@ -1,0 +1,33 @@
+# OpenChoreo logs module (chart oci://ghcr.io/openchoreo/helm-charts/observability-logs-opensearch,
+# OC_LOGS_OPENSEARCH_VERSION): Fluent Bit, the logs adapter and one OpenSearch node, which the
+# tracing module and the events collector share. The settings OpenChoreo's k3d install passes
+# with --set, plus four of ours (design D5 of add-openchoreo-core). The chart has no values
+# schema, so `just check-openchoreo` asserts the outcome of each security-relevant key.
+openSearchSetup:
+  openSearchSecretName: opensearch-admin-credentials
+
+adapter:
+  openSearchSecretName: opensearch-admin-credentials
+
+auditLogs:
+  enabled: true
+
+fluentBitCustomizations:
+  clusterInstance: oss-platform
+
+openSearch:
+  # Replaces the chart's list (Helm replaces lists), which set a published literal password.
+  extraEnvs:
+    - name: OPENSEARCH_INITIAL_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: opensearch-admin-credentials
+          key: password
+  # Only admin, with the generated password: without this the image installs six demo users
+  # with published passwords (spike 1.10). The install creates the Secret (D5).
+  securityConfig:
+    internalUsersSecret: opensearch-internal-users
+  persistence:
+    # The chown init container runs busybox:latest as root. k3s's local-path volumes are
+    # world-writable, and OpenSearch runs as uid 1000, so it is not needed.
+    enableInitChown: false

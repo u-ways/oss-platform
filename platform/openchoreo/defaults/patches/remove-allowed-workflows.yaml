@@ -1,0 +1,4 @@
+# No workflow plane (ADR 007): ClusterWorkflows are never applied, so no ClusterComponentType
+# may name one. Applied to every ClusterComponentType by kustomization.yaml.
+- op: remove
+  path: /spec/allowedWorkflows
