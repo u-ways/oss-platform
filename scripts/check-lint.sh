@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint versions justfile-format justfile-conventions gitignore openspec)
+STEPS=(shellcheck yamllint versions justfile-format justfile-conventions gitignore script-tests openspec)
 
 cd "$ROOT"
 
@@ -104,6 +104,24 @@ step_gitignore() {
       status=1
     fi
   done < <(list_files '.gitignore' '*/.gitignore')
+  return "$status"
+}
+
+# Every scripts/<path>.sh needs tests/<path>.bats, or a "# covers: scripts/<path>.sh" line
+# in some tracked .bats file.
+step_script_tests() {
+  local script expected status=0 covered=()
+  mapfile -t covered < <(list_files '*.bats' | while IFS= read -r f; do
+    sed -n 's/^# covers: *\(scripts\/[^[:space:]]*\.sh\)[[:space:]]*$/\1/p' "$f"
+  done)
+  while IFS= read -r script; do
+    expected="tests/${script#scripts/}"
+    expected="${expected%.sh}.bats"
+    [[ -e "$expected" ]] && continue
+    [[ " ${covered[*]} " == *" $script "* ]] && continue
+    printf '%s has no test: add %s (or a "# covers: %s" line to a .bats file)\n' "$script" "$expected" "$script"
+    status=1
+  done < <(list_files 'scripts/*.sh')
   return "$status"
 }
 

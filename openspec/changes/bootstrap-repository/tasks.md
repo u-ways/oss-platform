@@ -103,7 +103,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   step, and the `format-justfile` recipe. Add `tests/justfile.bats`. Verify that the bats
   tests pass and that a badly formatted fixture `just/example.just` imported by a scratch
   copy of the justfile makes the format step fail and name it.
-- [ ] 3.2 Add the `script tests` step and `tests/check-lint.bats` (run-all, PASS and
+- [x] 3.2 Add the `script tests` step and `tests/check-lint.bats` (run-all, PASS and
   FAIL lines, summary, step selection, a script without a test). Verify that the bats
   tests pass and that a scratch `scripts/x/y.sh` without a test makes
   `just check-lint` fail and name it.
