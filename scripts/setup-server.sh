@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Install the server tools (TOOLS_SERVER in versions.env) with links in ~/.local/bin, where
-# interactive shells find them, then report the host and the tools. A [server] recipe: it
-# runs on the server. It checks no prerequisites (docker, cgroups and BTF belong to the
-# foundation's verify-host) and never replaces a ~/.local/bin entry it did not create.
+# interactive shells find them, then report the host, the tools and the foundation's host
+# checks (scripts/foundation/verify-host.sh). A [server] recipe: it runs on the server. It
+# never replaces a ~/.local/bin entry it did not create, and a failing host check is reported
+# without changing the exit status.
 #
 # Usage: scripts/setup-server.sh
 # Environment: OSS_PLATFORM_HOME (tool store)
@@ -32,3 +33,12 @@ printf '  %-8s %s\n' \
 
 printf 'Tools (TOOLS_SERVER, linked into ~/.local/bin)\n'
 "$ROOT/scripts/install-tools.sh" --link-user-bin server | sed 's/^/  /'
+
+printf 'Host checks (just verify-host)\n'
+checks=0
+report="$("$ROOT/scripts/foundation/verify-host.sh" 2>&1)" || checks=$?
+# shellcheck disable=SC2016 # the backticks quote a command for the reader
+printf '%s\n' "$report" | sed -e '/^FAIL /s/$/ (fix it, then run `just verify-host`)/' -e 's/^/  /'
+if ((checks != 0)); then
+  log "the server is set up, but a host check failed: fix it, then run \`just verify-host\`"
+fi

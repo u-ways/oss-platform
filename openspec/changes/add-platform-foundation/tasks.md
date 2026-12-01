@@ -212,7 +212,7 @@ Rules for every task:
   Verify that `scripts/check-justfile.sh` accepts the recipe and that
   `scripts/on-server.sh verify-host` finds the script. Verify live: `just verify-host` from the
   workstation exits 0.
-- [ ] 4.5 Extend bootstrap's `scripts/setup-server.sh` so that its readiness report lists the six
+- [x] 4.5 Extend bootstrap's `scripts/setup-server.sh` so that its readiness report lists the six
   foundation tools in its tool table and ends with the `verify-host` table, without changing its
   exit status. Add or extend `tests/setup-server.bats`: a failing `verify-host` row is printed
   with "run `just verify-host`" and the exit status stays 0. Verify live with
