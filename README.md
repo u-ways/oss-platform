@@ -90,7 +90,7 @@ Done once its change is archived.
 | `bootstrap-repository` | Repository skeleton: command surface, server delegation, pinned tools, checks, CI, protection as code | Done |
 | `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Done |
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
-| `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Planned |
+| `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Done |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
 | `add-observability` | Prometheus and Grafana with dashboards as code and Rollouts monitoring | Planned |
 | `add-progressive-delivery` | Argo Rollouts canary delivery with Prometheus analysis and auto-rollback | Planned |
