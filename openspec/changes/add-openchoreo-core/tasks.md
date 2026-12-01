@@ -312,10 +312,10 @@ outcomes" in `design.md` before the tasks that depend on them start.
   re-export with `just export-diagrams`; update the `openspec/config.yaml` context to say the
   workflow plane is intentionally not installed, linking the ADR. Verify the README image and links
   resolve (`just check-lint`).
-- [ ] 13.5 Run the CI security workflow's secret scan on the branch; if it fires on
+- [x] 13.5 Run the CI security workflow's secret scan on the branch; if it fires on
   `published-defaults.txt` or the bats fixtures, add a path-scoped allowlist for exactly those files
   with a comment explaining why, and record it in D6; verify the scan passes.
-- [ ] 13.6 Run `openspec validate add-openchoreo-core --strict --no-interactive` and the repository
+- [x] 13.6 Run `openspec validate add-openchoreo-core --strict --no-interactive` and the repository
   scrub check, and verify both pass with `just check` green.
 
 ## Workflow follow-up

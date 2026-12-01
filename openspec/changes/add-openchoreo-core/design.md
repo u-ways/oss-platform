@@ -1231,5 +1231,9 @@ of every credential Secret and the control-plane CA were unchanged.
 `GATEWAY_API_SHA256` and `EXTERNAL_SECRETS_CHART_SHA256` as API keys because of the words in their
 names. The keys are renamed `GATEWAY_CRDS_*` and `ESO_*` (upstream's own name for the operator), so
 no allowlist is needed; `published-defaults.txt` and the test fixtures, which read published values
-from the list instead of spelling them out, raise no finding.
+from the list instead of spelling them out, raise no finding. On the pull request the security
+workflow's secret scan passed without an allowlist. Its IaC scan (checkov) blocked on the minimal
+rendered manifests in `tests/fixtures/openchoreo/render/`, which had no security context; the
+stand-ins now run as non-root without privilege escalation, which `check-render.sh` does not
+assert on.
 
