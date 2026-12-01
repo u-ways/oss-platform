@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: api-5d8f7b9c4
+  namespace: dp-default-demo-production-1a2b3c4d
+  ownerReferences:
+    - apiVersion: example.test/v1
+      kind: Deployment
+      name: api
+      uid: 00000000-0000-4000-8000-000000000001
+      controller: true
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+      containers:
+        - name: app
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          securityContext:
+            allowPrivilegeEscalation: false

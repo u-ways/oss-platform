@@ -1,0 +1,22 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: ProtectedCellLabels
+metadata:
+  name: protect-cell-environment-labels
+spec:
+  enforcementAction: deny
+  # Every namespace: bindings live in the control-plane namespaces, not in the cells.
+  match:
+    kinds:
+      - apiGroups:
+          - openchoreo.dev
+        kinds:
+          - ProjectReleaseBinding
+  parameters:
+    # openchoreo.dev/: the environment label decides which guardrails apply to a cell.
+    # admission.gatekeeper.sh/: the ignore label takes a namespace out of the webhook's view.
+    # oss-platform.dev/: platform labels; oss-platform.dev/verify exempts a namespace from the
+    # scope checks and marks the throwaway namespaces of a verification run.
+    protectedPrefixes:
+      - openchoreo.dev/
+      - admission.gatekeeper.sh/
+      - oss-platform.dev/

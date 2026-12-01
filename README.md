@@ -30,6 +30,7 @@ just create-cluster     # create the single-node k3d cluster on the server (idem
 just verify-foundation  # check the cluster layer end to end, one PASS or FAIL line per check
 just create-platform    # bring the whole platform up: the cluster, then OpenChoreo and later layers
 just verify-openchoreo  # check the OpenChoreo layer end to end
+just verify-policies    # prove the Gatekeeper guardrails live (replays every policy example)
 just open-portal        # forward the portal, API, observer and apps to this workstation
 just show-openchoreo-credentials  # the console logins, generated per cluster
 ```
@@ -37,8 +38,10 @@ just show-openchoreo-credentials  # the console logins, generated per cluster
 Every host port binds `127.0.0.1` on the server, and UIs are reached through ssh tunnels on the
 same port: see [`docs/access.md`](docs/access.md). The cluster layer, its health check, teardown
 and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platform-foundation.md),
-and OpenChoreo's planes, logins, occ, MCP and runbooks in
-[`docs/platform-core.md`](docs/platform-core.md).
+OpenChoreo's planes, logins, occ, MCP and runbooks in
+[`docs/platform-core.md`](docs/platform-core.md), and the Gatekeeper guardrails in
+[`docs/policy-guardrails.md`](docs/policy-guardrails.md) with the policy catalogue in
+[`policies/README.md`](policies/README.md).
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
@@ -56,7 +59,8 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── AGENTS.md          binding rules for agents and contributors (CLAUDE.md imports it)
 ├── justfile           the only command surface; imports just/<capability>.just
 ├── just/              capability recipes: foundation.just (cluster, ports, tunnels),
-│                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP)
+│                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP),
+│                      policy-guardrails.just (Gatekeeper install, policies, verify)
 ├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
@@ -65,7 +69,9 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── openspec/          specs (openspec/specs/) and changes (openspec/changes/)
 ├── platform/          what the server runs, per layer
 │   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
-│   └── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
+│   ├── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
+│   └── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
+├── policies/          one folder per admission policy: template, constraint, gator suite, examples
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/, with fixtures in tests/fixtures/
@@ -84,7 +90,7 @@ Done once its change is archived.
 | `bootstrap-repository` | Repository skeleton: command surface, server delegation, pinned tools, checks, CI, protection as code | Done |
 | `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Done |
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
-| `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Planned |
+| `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Done |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
 | `add-observability` | Prometheus and Grafana with dashboards as code and Rollouts monitoring | Planned |
 | `add-progressive-delivery` | Argo Rollouts canary delivery with Prometheus analysis and auto-rollback | Planned |

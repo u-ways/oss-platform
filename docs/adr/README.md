@@ -38,3 +38,5 @@ The index is the only place where supersession is recorded.
 | [005](005-pull-images-from-public-registries.md) | Pull images from public registries and run no local registry | Accepted |
 | [006](006-keep-platform-credentials-out-of-the-workload-secret-store.md) | Keep platform credentials out of the workload secret store | Accepted |
 | [007](007-install-openchoreo-without-the-workflow-plane.md) | Install OpenChoreo without the workflow plane | Accepted |
+| [008](008-scope-guardrails-by-environment-label.md) | Scope the guardrails by OpenChoreo's environment label | Accepted |
+| [009](009-write-policies-in-rego-v1.md) | Write the policies in Rego v1 | Accepted |

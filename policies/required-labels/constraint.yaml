@@ -1,0 +1,18 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequiredLabels
+metadata:
+  name: ns-must-have-gk
+spec:
+  enforcementAction: deny
+  # The introductory demo, scoped to throwaway gk-demo-* namespaces so it can stay installed.
+  match:
+    kinds:
+      - apiGroups:
+          - ""
+        kinds:
+          - Namespace
+    namespaces:
+      - gk-demo-*
+  parameters:
+    labels:
+      - admission

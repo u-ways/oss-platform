@@ -1,0 +1,82 @@
+apiVersion: admission.k8s.io/v1
+kind: AdmissionReview
+request:
+  uid: 00000000-0000-4000-8000-0000000000ff
+  kind:
+    group: apps
+    version: v1
+    kind: Deployment
+  resource:
+    group: apps
+    version: v1
+    resource: deployments
+  requestKind:
+    group: apps
+    version: v1
+    kind: Deployment
+  requestResource:
+    group: apps
+    version: v1
+    resource: deployments
+  name: api
+  namespace: dp-default-demo-staging-5e6f7a8b
+  operation: UPDATE
+  userInfo:
+    username: kubernetes-admin
+    groups:
+      - system:masters
+      - system:authenticated
+  object:
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: api
+      namespace: dp-default-demo-staging-5e6f7a8b
+      deletionTimestamp: '2026-12-01T17:29:02Z'
+      finalizers: []
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: api
+      template:
+        metadata:
+          labels:
+            app: api
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+          containers:
+            - name: app
+              image: nginxinc/nginx-unprivileged:1.27-alpine
+              securityContext:
+                allowPrivilegeEscalation: false
+  oldObject:
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: api
+      namespace: dp-default-demo-staging-5e6f7a8b
+      deletionTimestamp: '2026-12-01T17:29:02Z'
+      finalizers:
+        - foregroundDeletion
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: api
+      template:
+        metadata:
+          labels:
+            app: api
+        spec:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+          containers:
+            - name: app
+              image: nginxinc/nginx-unprivileged:1.27-alpine
+              securityContext:
+                allowPrivilegeEscalation: false
+  dryRun: false

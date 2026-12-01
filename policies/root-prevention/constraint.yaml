@@ -1,0 +1,27 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: FalcoRootPrevention
+metadata:
+  name: enforce-falco-root-prevention
+spec:
+  enforcementAction: deny
+  match:
+    kinds:
+      - apiGroups:
+          - ""
+        kinds:
+          - Pod
+      - apiGroups:
+          - apps
+        kinds:
+          - Deployment
+      - apiGroups:
+          - argoproj.io
+        kinds:
+          - Rollout
+    namespaceSelector:
+      matchExpressions:
+        - key: openchoreo.dev/environment
+          operator: In
+          values:
+            - staging
+            - production
