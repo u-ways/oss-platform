@@ -17,3 +17,5 @@ jobs:
       contents: read # check out the code and read the dependency graph
       pull-requests: write # post the sticky findings comment
       security-events: write # the shared workflow's scan jobs declare it, so the call fails at start-up without it; SARIF upload stays off
+    with:
+      licences-policy: .github/licences-policy.yaml # the default policy plus one development-only tool (see the file)
