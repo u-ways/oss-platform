@@ -1,0 +1,38 @@
+# Isolates the Grafana pod for ingress (design D9 of add-observability). Only two sources reach
+# port 3000: the platform Prometheus, which scrapes /metrics, and addresses outside k3s's pod
+# network (10.42.0.0/16, the k3s default the foundation keeps). Those are the k3d load balancer,
+# which carries the workstation tunnel to the NodePort, and the node itself (kubelet probes and the
+# API server proxy, which kube-router admits anyway). A pod in any other namespace cannot reach
+# the Service, so it cannot lock the admin user with failed logins or read Grafana's /metrics.
+# The dashboard loader reloads Grafana over localhost, which no NetworkPolicy filters.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-ingress
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: grafana
+  policyTypes: [Ingress]
+  ingress:
+    - from: # the platform Prometheus scrapes /metrics
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openchoreo-observability-plane
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+              operator.prometheus.io/name: openchoreo-observability
+      ports:
+        - protocol: TCP
+          port: 3000
+    - from: # outside the pod network: the k3d load balancer (the tunnel) and the node
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.42.0.0/16]
+      ports:
+        - protocol: TCP
+          port: 3000

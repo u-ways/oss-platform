@@ -1,0 +1,23 @@
+# Scrapes the Argo Rollouts controller (design D8 of add-observability). It lives in monitoring
+# because argo-rollouts does not exist yet when this layer is installed; it starts scraping as
+# soon as add-progressive-delivery installs the controller. This layer is its only owner.
+# honorLabels keeps the Rollout's own namespace label: without it every rollout_info series
+# carries namespace="argo-rollouts" and the Argo Rollouts dashboard stays empty. The job label
+# defaults to the Service name, argo-rollouts-metrics, which the dashboard filters on.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: argo-rollouts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  namespaceSelector:
+    matchNames: [argo-rollouts]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: argo-rollouts-metrics
+  endpoints:
+    - port: metrics
+      interval: 30s
+      honorLabels: true

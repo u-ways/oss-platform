@@ -1,0 +1,9 @@
+# The single-stack guard (design D12 item 9 of add-observability): no file with the extension
+# .yaml, .yml, .json, .sh, .py, .toml or .just, and no justfile, outside platform/observability/,
+# scripts/observability/ and tests/observability/ may contain one of these fixed strings. They
+# name a second kube-prometheus-stack, its chart repository, the operator's CRD chart or the
+# Prometheus Operator image; OpenChoreo's metrics module is the platform's only one.
+kube-prometheus-stack
+prometheus-community/
+prometheus-operator-crds
+prometheus-operator/prometheus-operator

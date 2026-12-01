@@ -1,0 +1,57 @@
+# Values overlay for OpenChoreo's metrics module (chart
+# oci://ghcr.io/openchoreo/helm-charts/observability-metrics-prometheus, OBSERVABILITY_METRICS_VERSION),
+# the platform's only Prometheus, Prometheus Operator and monitoring.coreos.com CRD owner
+# (design D1 to D3 of add-observability). Every other upstream value is kept.
+#
+# Helm merges maps but replaces lists, so each list below restates the module's list in full and
+# adds our entries; `just check-observability` proves the result is a superset of the module's.
+kube-prometheus-stack:
+  prometheusOperator:
+    admissionWebhooks:
+      patch:
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {memory: 64Mi}
+    # The operator adds a config-reloader container to the Prometheus and Alertmanager pods. Its
+    # default (operator v0.94.1) is no requests and no limits, which the budget does not allow.
+    prometheusConfigReloader:
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+        limits: {memory: 64Mi}
+  prometheus:
+    prometheusSpec:
+      # The module empties the ServiceMonitor and rule selectors; empty the rest too, so no
+      # monitor ever needs a `release` label.
+      podMonitorSelectorNilUsesHelmValues: false
+      podMonitorSelector: {}
+      podMonitorNamespaceSelector: {}
+      probeSelectorNilUsesHelmValues: false
+      probeSelector: {}
+      probeNamespaceSelector: {}
+      scrapeConfigSelectorNilUsesHelmValues: false
+      scrapeConfigSelector: {}
+      scrapeConfigNamespaceSelector: {}
+      resources:
+        requests: {cpu: 200m, memory: 512Mi}
+        limits: {memory: 2Gi}
+  kube-state-metrics:
+    collectors: [pods, namespaces] # upstream: [pods]
+    metricAllowlist: # upstream nine, plus three
+      - kube_pod_completion_time
+      - kube_pod_container_resource_limits
+      - kube_pod_container_resource_requests
+      - kube_pod_info
+      - kube_pod_init_container_resource_limits
+      - kube_pod_init_container_resource_requests
+      - kube_pod_labels
+      - kube_pod_start_time
+      - kube_pod_status_phase
+      - kube_pod_container_status_ready # added: the not-ready panel
+      - kube_pod_container_status_restarts_total # added: the restarts panel, canary crash loops
+      - kube_namespace_labels # added: the environment and team of a namespace
+    metricLabelsAllowlist:
+      - pods=[openchoreo.dev/component-uid,openchoreo.dev/project-uid,openchoreo.dev/environment-uid,openchoreo.dev/namespace,openchoreo.dev/component,openchoreo.dev/project,openchoreo.dev/environment]
+      - namespaces=[openchoreo.dev/environment,openchoreo.dev/project,openchoreo.dev/control-plane,oss-platform.dev/team]
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {memory: 256Mi}

@@ -8,21 +8,23 @@ load ../helpers
 setup() {
   common_setup
   COPY="$BATS_TEST_TMPDIR/tree"
-  mkdir -p "$COPY/scripts/lib" "$COPY/scripts/foundation" "$COPY/scripts/openchoreo" "$COPY/scripts/policies"
+  mkdir -p "$COPY/scripts/lib" "$COPY/scripts/foundation" "$COPY/scripts/openchoreo" "$COPY/scripts/policies" \
+    "$COPY/scripts/observability"
   cp "$REPO_ROOT/scripts/lib/common.sh" "$COPY/scripts/lib/"
   cp "$REPO_ROOT/scripts/openchoreo/create-platform.sh" "$COPY/scripts/openchoreo/"
-  for step in foundation/create-cluster openchoreo/install-openchoreo policies/install-gatekeeper policies/apply-policies; do
+  for step in foundation/create-cluster openchoreo/install-openchoreo policies/install-gatekeeper policies/apply-policies \
+    observability/install-observability; do
     printf '#!/usr/bin/env bash\necho "%s VERIFY_ROWS=${VERIFY_ROWS-unset}" >>"%s"\nexit "${FAIL_%s:-0}"\n' \
       "$step" "$CALLS" "${step##*/}" | sed 's/FAIL_\([a-z]*\)-\([a-z]*\)/FAIL_\1_\2/' >"$COPY/scripts/$step.sh"
     chmod +x "$COPY/scripts/$step.sh"
   done
 }
 
-@test "the cluster is created before OpenChoreo is installed, then Gatekeeper and the policies" {
+@test "the cluster is created before OpenChoreo is installed, then Gatekeeper, the policies and observability" {
   run "$COPY/scripts/openchoreo/create-platform.sh"
   [ "$status" -eq 0 ]
-  [ "$(cat "$CALLS")" = "$(printf 'foundation/create-cluster VERIFY_ROWS=\nopenchoreo/install-openchoreo VERIFY_ROWS=\npolicies/install-gatekeeper VERIFY_ROWS=\npolicies/apply-policies VERIFY_ROWS=')" ]
-  [[ "$output" == *"==> create-cluster.sh"*"==> install-openchoreo.sh"*"==> install-gatekeeper.sh"*"==> apply-policies.sh"* ]]
+  [ "$(cat "$CALLS")" = "$(printf 'foundation/create-cluster VERIFY_ROWS=\nopenchoreo/install-openchoreo VERIFY_ROWS=\npolicies/install-gatekeeper VERIFY_ROWS=\npolicies/apply-policies VERIFY_ROWS=\nobservability/install-observability VERIFY_ROWS=')" ]
+  [[ "$output" == *"==> create-cluster.sh"*"==> install-openchoreo.sh"*"==> install-gatekeeper.sh"*"==> apply-policies.sh"*"==> install-observability.sh"* ]]
 }
 
 @test "a failing Gatekeeper install stops the bring-up before the policies" {

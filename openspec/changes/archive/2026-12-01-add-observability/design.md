@@ -173,6 +173,8 @@ kube-prometheus-stack:
     admissionWebhooks:
       patch:
         resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 64Mi}}
+    prometheusConfigReloader:                           # spike 1.7: the operator's default is none
+      resources: {requests: {cpu: 10m, memory: 32Mi}, limits: {memory: 64Mi}}
   prometheus:
     prometheusSpec:
       # The module empties serviceMonitor and rule selectors; empty the rest too,
@@ -215,7 +217,11 @@ the effects:
 - the kube-state-metrics arguments are `--resources=pods,namespaces`, and the allowlists come
   through;
 - the kube-state-metrics ClusterRole gains `namespaces` list and watch;
-- both cert-gen jobs get the resources.
+- both cert-gen jobs get the resources;
+- the operator runs with `--config-reloader-memory-request=32Mi` and
+  `--config-reloader-memory-limit=64Mi`, which it puts on the config-reloader containers it adds to
+  the Prometheus and Alertmanager pods. Spike 1.7 found that operator v0.94.1's default for them is
+  no requests and no limits, which the footprint requirement does not allow.
 
 We keep retention (`10d` / `8GiB` on 10 GiB) and every other upstream value. Namespace labels, not
 pod labels, drive environment and team filtering. `add-policy-guardrails` and `add-team-tenancy`
@@ -488,6 +494,40 @@ probes and the API server proxy come from the node itself, and kube-router accep
 local node. The API server also calls the operator's admission webhook (pod port 10250) whenever a
 PrometheusRule is created, for example by Falco's forwarding. Spike 1.4 proves all three paths.
 
+**Grafana ingress** (`platform/observability/networkpolicy-grafana.yaml`, added after review).
+Without it any pod in the cluster, tenant pods of later layers included, could reach
+`grafana.monitoring.svc:80`. Five wrong passwords lock `admin` for five minutes (D6), so one pod
+could keep operators, the Grafana transport and the loader's reload out indefinitely, and it could
+read Grafana's unauthenticated `/metrics`. The policy isolates the Grafana pod and admits TCP 3000
+from two sources only:
+
+```yaml
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: grafana}
+  policyTypes: [Ingress]
+  ingress:
+    - from:   # the platform Prometheus scrapes /metrics
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openchoreo-observability-plane}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: prometheus, operator.prometheus.io/name: openchoreo-observability}}
+      ports: [{protocol: TCP, port: 3000}]
+    - from:   # outside k3s's pod network: the k3d load balancer (the tunnel) and the node
+        - ipBlock: {cidr: 0.0.0.0/0, except: [10.42.0.0/16]}
+      ports: [{protocol: TCP, port: 3000}]
+```
+
+NodePort traffic reaches the pod from the k3d load-balancer container (see D5), so the second rule
+must admit it. Its address is on the Docker network, which Docker chooses per cluster, so the rule
+names what to refuse instead: k3s's default cluster CIDR, which the foundation keeps
+(`check-observability` fails if `k3d-config.yaml` sets `--cluster-cidr`). Kubelet probes and the
+API server proxy come from the node, which kube-router admits anyway. The dashboard loader reloads
+Grafana over localhost, which no NetworkPolicy filters. A live spike confirmed the tunnel, the API
+server proxy, the probes after a pod restart and the Prometheus scrape all keep working, and that a
+pod in another namespace gets "connection refused" from the Service and from the node port. A pod
+can still reach the load-balancer container's own address on the Docker network and come back
+through it; `docs/observability.md` lists this under Known limits, and tenant egress policies
+(`add-team-tenancy`) are the place to close it.
+
 **Scrape access** (`platform/observability/scrape-access-networkpolicy.yaml`, no namespace). This is
 the policy that namespaces add when OpenChoreo isolates their pods:
 
@@ -538,10 +578,10 @@ params:                      # overridable as name=value arguments or OBS_PARAM_
 sets:
   platform:
     - {name: prometheus-up, query: 'sum(up{namespace="openchoreo-observability-plane",job="openchoreo-observability-prometheus"})', expect: ">= 1"}
-    - {name: operator-up, query: 'sum(up{job="prometheus-operator"})', expect: "== 1"}
+    - {name: operator-up, query: 'sum(up{job="prometheus-operator"})', expect: ">= 1"}
     - {name: kube-state-metrics-up, query: 'sum(up{job="kube-state-metrics"})', expect: ">= 1"}
     - {name: kubelet-cadvisor-up, query: 'sum(up{job="kubelet",metrics_path="/metrics/cadvisor"})', expect: ">= 1"}
-    - {name: grafana-scraped, query: 'sum(up{job="grafana",namespace="monitoring"})', expect: "== 1"}
+    - {name: grafana-scraped, query: 'sum(up{job="grafana",namespace="monitoring"})', expect: ">= 1"}
     - name: scrape-targets-down
       query: 'count(up == 0) or vector(0)'
       expect: "== 0"
@@ -559,7 +599,7 @@ sets:
         pod=~"(prometheus|alertmanager)-openchoreo-observability-.*|prometheus-operator-.*|kube-state-metrics-.*|metrics-adapter-prometheus-.*|grafana-.*"}) / 2^30
       expect: "< 3"
   rollouts:
-    - {name: argo-rollouts-up, query: 'sum(up{job="argo-rollouts-metrics"})', expect: "== 1"}
+    - {name: argo-rollouts-up, query: 'sum(up{job="argo-rollouts-metrics"})', expect: ">= 1"}
     - {name: rollout-info-own-namespace, query: 'count(rollout_info{namespace!="argo-rollouts"})', expect: ">= 1"}
   production:
     - name: production-namespaces
@@ -587,6 +627,14 @@ sets:
 `expect` is `<op> <number>`, where op is one of `== != > >= < <=`. Comparison is numeric (awk). `NaN`
 always fails. `hint` is optional and printed after a `FAIL` line.
 
+The `up` checks expect at least one target, not exactly one (changed during the build, task 9.7):
+after a reinstall that reuses Prometheus's volume, the previous pods' series stay inside the
+5-minute query lookback, because Prometheus was not running to mark them stale, so
+`sum(up{job="prometheus-operator"})` read 2 for a few minutes. "Exactly one operator" is proved
+from the API by `verify-observability`'s `single-operator` item, and a second Argo Rollouts monitor
+by D12 item 10. The shipped `stack-memory-gib` query is the same selection written as an `or` of
+per-namespace selectors, so no line of the file is longer than the YAML lint allows.
+
 **Runner.** `scripts/observability/promql.sh` (bash and yq) takes these commands:
 
 - `query [--via grafana|apiserver] EXPR`: prints one line per series, `<labels as JSON>\t<value>`.
@@ -611,7 +659,9 @@ The transport is chosen by `--via`, defaulting to `$PROMQL_VIA`, then `grafana`:
   standard input.
 - **`apiserver`**:
   `kubectl get --raw /api/v1/namespaces/openchoreo-observability-plane/services/http:openchoreo-observability-prometheus:9091/proxy/api/v1/query?query=…`.
-  It needs no credentials beyond the kubeconfig.
+  It needs no credentials beyond the kubeconfig. kubectl hides the body of a non-2xx answer ("the
+  server rejected our request for an unknown reason"), so on a failure the runner repeats the
+  request once with `-v=8` and reads Prometheus's error from the logged response body.
 
 Parameters come from `name=value` arguments first, then from `OBS_PARAM_<NAME>` in the environment,
 then from the file. Arguments are the form to use from the workstation, because delegation to the
@@ -623,15 +673,22 @@ safe pattern. There is no `eval` and no `envsubst`.
 
 **This layer's pods.** Several checks must ignore pods of other layers that share
 `openchoreo-observability-plane` (the observer, OpenSearch, Fluent Bit, collectors). `lib.sh`
-defines the layer's pods as the union of two label selectors:
+defines the layer's pods as the union of these label selectors, each scoped to one namespace:
 
-- `app.kubernetes.io/instance in (observability-metrics-prometheus,grafana)`: the Helm releases'
-  Deployments and Jobs (D12 item 3 asserts offline that every rendered pod template carries it);
-- `app.kubernetes.io/managed-by=prometheus-operator,app.kubernetes.io/instance=openchoreo-observability`:
-  the operator-created Prometheus and Alertmanager pods.
+- `app.kubernetes.io/instance in (observability-metrics-prometheus)` in `openchoreo-observability-plane`
+  and `app.kubernetes.io/instance in (grafana)` in `monitoring`: the Helm releases' Deployments and
+  Jobs;
+- `app.kubernetes.io/managed-by=prometheus-operator,app.kubernetes.io/instance=openchoreo-observability`
+  in `openchoreo-observability-plane`: the operator-created Prometheus and Alertmanager pods;
+- `app=metrics-adapter-prometheus` in `openchoreo-observability-plane`: the metrics adapter, whose
+  chart template sets only that label (no `app.kubernetes.io/instance`) and offers no value to add
+  one.
 
-Spike 1.7 records the labels of every running pod of the layer and confirms the two selectors
-cover them and nothing else. "Long-running pods" are those owned by a ReplicaSet or StatefulSet; the
+Each selector is scoped to its namespace, so a pod labelled `app.kubernetes.io/instance=grafana`
+elsewhere is never counted. D12 item 3 asserts offline that every rendered Deployment and Job pod
+template matches one of them. Spike 1.7 recorded the labels of every running pod of the layer:
+the render showed the adapter's missing instance label, which is why the third selector exists,
+and the live listing confirmed the selectors cover the layer and nothing else. "Long-running pods" are those owned by a ReplicaSet or StatefulSet; the
 certificate Jobs re-run as Helm hooks on every upgrade and are excluded from restart comparisons.
 
 **`verify-observability`** (`scripts/observability/verify-observability.sh`) is read-only. It reports
@@ -646,8 +703,9 @@ capstone layer registry declares.
    exactly one `Prometheus` resource exists.
 3. `crds`: every `monitoring.coreos.com` CRD is established, and its
    `operator.prometheus.io/version` equals the operator image tag with a leading `v` removed.
-4. `workloads-ready`: the operator, kube-state-metrics, adapter and Grafana Deployments are
-   available; both StatefulSets are ready; their PVCs are Bound.
+4. `workloads-ready`: the operator, kube-state-metrics, adapter and Grafana Deployments have every
+   replica of at least one available (a Deployment scaled to zero still reports `Available`, so the
+   replicas are counted); both StatefulSets are ready; their PVCs are Bound.
 5. `memory-limits`: every container of this layer's pods has a memory request and limit.
 6. `grafana-health`: `/api/health` reports database ok and version `13.3.2`, through the API service
    proxy.
@@ -672,11 +730,14 @@ capstone layer registry declares.
     broken dashboard from another layer points at its owner.
 11. `adapter`: the metrics adapter Deployment is available. Its readiness probe is `/healthz`, which
     checks Prometheus.
-12. `objects-and-exposure`: the `allow-prometheus-api` NetworkPolicy and the `argo-rollouts`
-    ServiceMonitor exist; Grafana's Service is a NodePort on the registry's port; no Service of the
-    module release is NodePort or LoadBalancer; no Ingress or HTTPRoute exists in `monitoring`.
+12. `objects-and-exposure`: the `allow-prometheus-api` and `grafana-ingress` NetworkPolicies and
+    the `argo-rollouts` ServiceMonitor exist; Grafana's Service is a NodePort on the registry's
+    port; no Service of the module release is NodePort or LoadBalancer; `monitoring` has no Ingress,
+    no HTTPRoute and no Service of type LoadBalancer. Each kind is listed on its own, so a failed
+    lookup (for example a missing HTTPRoute type) is reported, not read as "none found".
 13. `promql-platform`: `promql.sh check platform`, through Grafana. If item 6 or item 7 failed, it
-    runs through the API server instead and says so on its line.
+    runs through the API server instead and says so in a `NOTE promql-platform: …` line printed
+    just before the item's line (the shared report helper prints no detail on a PASS line).
 14. `guardrail-fit`: neither namespace has the `openchoreo.dev/environment` label, and every
     container of this layer's pods runs as an effective non-root user (`runAsNonRoot: true`, or a
     `runAsUser` above 0, at container or pod level).
@@ -694,23 +755,34 @@ always cleans up with a trap (namespace `obs-selftest` and the self-test ConfigM
    `osp-workload-pods` and `overwrite: true` is refused with a 4xx status, and the stored version is
    unchanged.
 3. **Dashboard loader.** A labelled ConfigMap with uid `obs-selftest` in `monitoring` is loaded
-   within 90 s into folder `Selftest` and disappears within 90 s of deletion. The same ConfigMap in
-   `obs-selftest` is still absent after 90 s.
+   within 90 s into folder `Selftest` and disappears within 90 s of deletion. Only then is the same
+   ConfigMap applied in `obs-selftest`, and the dashboard must not appear during the next 90 s. The
+   two copies share a uid, data key and folder, so they never exist at the same time: a copy in
+   `monitoring` would hide a wrong load with its own 200, and deleting it would remove the shared
+   file.
 4. **Monitor selection and scrape access.** In `obs-selftest` (labelled
    `oss-platform.dev/team=obs-selftest`): a deny-all ingress NetworkPolicy, a `PROBE_IMAGE` pod
    labelled `openchoreo.dev/component: obs-selftest` serving `/metrics` on port `http` (9898), and a
    PodMonitor with no labels. Within 120 s `up{job="obs-selftest/obs-selftest"}` exists and is 0,
    which proves the unlabelled monitor was selected and the scrape is blocked.
-   `OBS_WINDOW=20 promql.sh check platform` then exits 1 with `FAIL  scrape-targets-down`. The
+   `promql.sh check platform` with a 20 s window then exits 1 with `FAIL  scrape-targets-down`. The
    scrape-access template is applied to `obs-selftest`; within 120 s the target's `up` is 1 and
    `promql.sh check platform` passes.
-5. **Prometheus refuses other namespaces.** A one-shot pod in `obs-selftest` (`PROBE_IMAGE`,
-   `curl -sS -m 5` against the Prometheus Service URL) ends in phase Failed.
+5. **Prometheus and Grafana refuse other namespaces.** Two one-shot pods in `obs-selftest`
+   (`PROBE_IMAGE`, `curl -sS -m 5`), one against the Prometheus Service URL and one against
+   Grafana's in-cluster `/api/health`, both end in phase Failed.
 6. **Team visibility.** `promql.sh check teams team=obs-selftest` passes.
 7. **Idempotency.** It records the UIDs and restart counts of this layer's long-running pods and
    the Secret's `resourceVersion`, runs `install-observability.sh` again and compares.
 8. **Provisioning after restart.** It deletes the Grafana pod and waits up to 180 s for the same
    data source uid and dashboard uids, then logs in with the Secret's password.
+9. **Target removed.** It deletes `obs-selftest` and waits up to 240 s until
+   `count_over_time(up{job="obs-selftest/obs-selftest"}[30s])` returns no series: Prometheus has
+   scraped no sample of the target for three of its intervals. A plain instant `up` query is not
+   enough. The first live run showed that when the config reload that drops the job races the
+   pod's removal, Prometheus writes no staleness marker, so the last sample answers for the
+   5-minute lookback although the target and its job are gone. The trap still deletes the
+   namespace as a safety net.
 
 The idempotency step ignores every pod outside the layer selectors, so a restart elsewhere in the
 namespace cannot make it flap.
@@ -729,6 +801,8 @@ runs them all even after a failure:
 3. **Module render**, through the same `render_module` function the install uses
    (`scripts/observability/lib.sh`):
    - all five selector pairs are empty;
+   - the rendered `Prometheus` runs `PROMTOOL_VERSION` (its `spec.version` without the leading `v`
+     and any `-distroless` suffix), so promtool parses the rules as the running server does;
    - the Service `openchoreo-observability-prometheus` has port 9091 and targetPort 9090 (the
      consumer URL contract);
    - no Service is NodePort or LoadBalancer;
@@ -736,9 +810,11 @@ runs them all even after a failure:
    - the kube-state-metrics allowlist, labels allowlist and collectors are a superset of
      `helm show values` from the archive;
    - every Deployment and Job container has memory requests and limits, as do `Prometheus` and
-     `Alertmanager`;
-   - every Deployment and Job pod template carries
-     `app.kubernetes.io/instance: observability-metrics-prometheus` (the layer selector, D11).
+     `Alertmanager`, and the operator's config-reloader arguments carry a non-zero memory request
+     and limit;
+   - every Deployment and Job pod template matches a layer selector (D11): it carries
+     `app.kubernetes.io/instance: observability-metrics-prometheus`, or it is the adapter's
+     (`app: metrics-adapter-prometheus`).
 4. **Grafana render**, through `render_grafana`:
    - a NodePort that matches the registry, and a `root_url` port that matches it;
    - no PVC, no init container and no test pod;
@@ -753,7 +829,10 @@ runs them all even after a failure:
    - no rendered or repository role bound to `grafana` grants `secrets`.
 5. **NetworkPolicies.** The Prometheus pod selectors equal the labels from the rendered
    `Prometheus` (`app.kubernetes.io/name: prometheus`, `operator.prometheus.io/name: <metadata.name>`).
-   The sources and ports are as in D9, and the scrape-access policy is as in D9.
+   The sources and ports are as in D9, and the scrape-access policy is as in D9. `grafana-ingress`
+   selects the label of the rendered Grafana pod, whose port `grafana` is 3000, and admits only the
+   Prometheus pods and `0.0.0.0/0` except `10.42.0.0/16`, on TCP 3000; `k3d-config.yaml` sets no
+   `--cluster-cidr`.
 6. **Argo Rollouts ServiceMonitor** fields as in D8.
 7. **Dashboards:**
    - valid JSON, with unique `uid` and `title`;
@@ -857,17 +936,20 @@ those tags, which is why the spec pins chart archives by sha256 and only our own
 | Container | Memory request | Memory limit | CPU request | Set by |
 |---|---|---|---|---|
 | prometheus | 512Mi | 2Gi | 200m | overlay |
-| config-reloader (Prometheus) | 50Mi | 50Mi | 10m | operator default (spike 1.7 confirms) |
+| config-reloader (Prometheus) | 32Mi | 64Mi | 10m | overlay (spike 1.7: the operator's default is none) |
 | alertmanager | 100Mi | 200Mi | 50m | module |
-| config-reloader (Alertmanager) | 50Mi | 50Mi | 10m | operator default |
+| config-reloader (Alertmanager) | 32Mi | 64Mi | 10m | overlay |
 | prometheus-operator | 30Mi | 60Mi | 20m | module |
 | kube-state-metrics | 64Mi | 256Mi | 20m | overlay |
 | metrics-adapter | 64Mi | 128Mi | 20m | module |
 | grafana | 256Mi | 1Gi | 100m | ours |
 | grafana-sc-dashboard | 64Mi | 128Mi | 20m | ours |
-| **Total (long-running)** | **about 1.16 GiB** | **about 3.85 GiB** | **450m** | of 27 GiB and 16 vCPU |
+| **Total (long-running)** | **about 1.13 GiB** | **about 3.9 GiB** | **450m** | of 27 GiB and 16 vCPU |
 
-The cert-gen jobs ask for 32Mi and are limited to 64Mi, and exit after the install. Disk use: a
+The cert-gen jobs ask for 32Mi and are limited to 64Mi, and exit after the install. Measured idle
+working set on 2026-12-01 (task 9.8): prometheus 529 MiB, grafana 291 MiB, loader 77 MiB, operator
+18 MiB (30 % of its limit, so it stays at 60Mi), kube-state-metrics 14 MiB, alertmanager 13 MiB,
+each config-reloader 12 MiB, adapter 8 MiB; about 0.95 GiB in total. Disk use: a
 10 GiB and a 1 GiB `local-path` volume, with retention capped at 8 GiB. The check
 `stack-memory-gib` < 3 is the live guard.
 
@@ -887,6 +969,10 @@ The script uses `set -euo pipefail`, sources `scripts/lib/`, runs `load_versions
    each wait bounded:
    - `kubectl wait --for=condition=Established --timeout=5m` on every `monitoring.coreos.com` CRD;
    - `rollout status --timeout=5m` on the operator and kube-state-metrics Deployments;
+   - poll up to 5 minutes until the operator reports `Reconciled` for the current generation of
+     the `Prometheus` and `Alertmanager` resources (added during the build: an upgrade that changes
+     their spec, or the operator's own arguments, reaches the StatefulSets only after Helm returns,
+     and a rollout wait could otherwise see the old revision);
    - poll up to 5 minutes (150 × 2 s) for each operator StatefulSet to exist, naming the missing
      one on failure, then `rollout status --timeout=5m`;
    - poll up to 2 minutes for each PVC to be `Bound`;
@@ -938,7 +1024,10 @@ bootstrap's delegation body. Each script is named after its recipe and lives in
 
 **Bring-up order** (the order `add-policy-guardrails` and `add-runtime-security` already set):
 foundation, OpenChoreo core, `install-gatekeeper`, `apply-policies`, `install-falco`,
-`install-observability`, then `install-falco` again. On the second run Falco's `auto` mode finds
+`install-observability`, then `install-falco` again. As built, `add-runtime-security` has not
+landed yet, so `scripts/openchoreo/create-platform.sh` runs `install-observability` straight after
+`apply-policies`, with a comment where `add-runtime-security` inserts `install-falco` before it and
+again after it. On the second run Falco's `auto` mode finds
 the CRDs and switches forwarding on (ServiceMonitor, PrometheusRule, dashboard ConfigMap in
 `falco-system`). Progressive delivery and the later layers follow. `just verify` and its layer registry belong to
 `add-capstone-demo`, which registers `verify-observability`.
@@ -993,6 +1082,13 @@ the helper puts on namespaces.
   render in an unexpected namespace]** → The checks and dashboard use namespace labels, which the
   guardrails already depend on. Spike 1.6 confirms the labels on a development component.
   Production is proved by `add-progressive-delivery`'s drill.
+- **[A PodMonitor finds no target when the pod declares no container port]** → Spike 1.6 found that
+  OpenChoreo's default component types render containers without `ports`, so a PodMonitor with
+  `port` or `portNumber` drops the target. `docs/observability.md` says to use a ServiceMonitor on
+  the component's Service for those; `add-progressive-delivery`'s type names its container port
+  `http`, which its PodMonitor needs. The spike then proved D9 against OpenChoreo's real component
+  policy: a ServiceMonitor target of the sample component reported `up` 0, and 9 s after
+  `allow-prometheus-scrape` was applied in its namespace, `up` 1.
 - **[`add-progressive-delivery` does not render the scrape-access policy]** → Its canary metrics
   would be missing. `scrape-targets-down` fails `verify-observability` while its PodMonitor's
   targets are down, so the gap is visible on the first drill.

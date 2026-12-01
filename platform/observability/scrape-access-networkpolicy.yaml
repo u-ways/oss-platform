@@ -1,0 +1,25 @@
+# The scrape-access policy: lets the platform Prometheus scrape OpenChoreo component pods
+# (design D9 of add-observability). It has no namespace: a layer whose namespaces OpenChoreo
+# isolates renders it into each of them (add-progressive-delivery's rollout-service component
+# type, add-team-tenancy's project type). It selects only component pods, which OpenChoreo's own
+# ingress policies already isolate, so it can never isolate a pod that was open. This layer
+# never applies it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-scrape
+spec:
+  podSelector:
+    matchExpressions:
+      - key: openchoreo.dev/component
+        operator: Exists
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openchoreo-observability-plane
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+              operator.prometheus.io/name: openchoreo-observability

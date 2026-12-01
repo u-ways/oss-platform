@@ -31,6 +31,8 @@ just verify-foundation  # check the cluster layer end to end, one PASS or FAIL l
 just create-platform    # bring the whole platform up: the cluster, then OpenChoreo and later layers
 just verify-openchoreo  # check the OpenChoreo layer end to end
 just verify-policies    # prove the Gatekeeper guardrails live (replays every policy example)
+just verify-observability  # check Prometheus, Grafana, the dashboards and the PromQL checks
+just open-grafana       # forward Grafana to http://localhost:3000 (password: just show-grafana-password)
 just open-portal        # forward the portal, API, observer and apps to this workstation
 just show-openchoreo-credentials  # the console logins, generated per cluster
 ```
@@ -41,7 +43,8 @@ and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platf
 OpenChoreo's planes, logins, occ, MCP and runbooks in
 [`docs/platform-core.md`](docs/platform-core.md), and the Gatekeeper guardrails in
 [`docs/policy-guardrails.md`](docs/policy-guardrails.md) with the policy catalogue in
-[`policies/README.md`](policies/README.md).
+[`policies/README.md`](policies/README.md), and metrics, Grafana and the PromQL checks in
+[`docs/observability.md`](docs/observability.md).
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
@@ -60,7 +63,8 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── justfile           the only command surface; imports just/<capability>.just
 ├── just/              capability recipes: foundation.just (cluster, ports, tunnels),
 │                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP),
-│                      policy-guardrails.just (Gatekeeper install, policies, verify)
+│                      policy-guardrails.just (Gatekeeper install, policies, verify),
+│                      observability.just (metrics, Grafana, PromQL checks, verify)
 ├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
@@ -70,13 +74,16 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── platform/          what the server runs, per layer
 │   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
 │   ├── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
-│   └── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
+│   ├── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
+│   └── observability/ metrics module overlay, Grafana values, network policies, dashboards,
+│                      PromQL checks
 ├── policies/          one folder per admission policy: template, constraint, gator suite, examples
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
+│   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/, with fixtures in tests/fixtures/
 ├── tools/             Python tools the checks use (a uv project)
-├── NOTICE             attribution of the Apache-2.0 material in platform/openchoreo/
+├── NOTICE             attribution of the Apache-2.0 material (OpenChoreo, Argo Rollouts)
 └── LICENSES/          licence texts of that material
 ```
 
@@ -92,7 +99,7 @@ Done once its change is archived.
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Done |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
-| `add-observability` | Prometheus and Grafana with dashboards as code and Rollouts monitoring | Planned |
+| `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Done |
 | `add-progressive-delivery` | Argo Rollouts canary delivery with Prometheus analysis and auto-rollback | Planned |
 | `add-team-tenancy` | Teams as code, reconciled into OpenChoreo tenancy | Planned |
 | `add-osp-cli` | The `osp` developer CLI: create, own and register apps | Planned |

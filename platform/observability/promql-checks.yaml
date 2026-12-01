@@ -1,0 +1,104 @@
+# Named PromQL checks, grouped in sets (design D10 of add-observability). Run a set with
+# `just verify-promql <set> [name=value …]`; scripts call scripts/observability/promql.sh check.
+#
+# Each check's query must return one series (or a scalar). `expect` is "<op> <number>" with op
+# one of == != > >= < <=; the number may be a {{param}}. NaN, no data and several series fail.
+# A set is polled in rounds every `interval` until each check passes or its `window` (from the
+# start of the set) ends. `hint` is printed after a FAIL line.
+#
+# Parameters: a `name=value` argument wins over OBS_PARAM_<NAME> in the environment, which wins
+# over the default below; a null default makes the parameter required. Values must match
+# ^[A-Za-z0-9_.:-]+$. Later layers add a set here rather than a second file.
+#
+# The up checks expect ">= 1", not "== 1": after Prometheus restarts (a reinstall that reuses its
+# volume), the previous pods' series stay inside the 5-minute lookback, because Prometheus was
+# not running to mark them stale. "Exactly one" is proved from the API by verify-observability's
+# single-operator item, and offline by check-observability's rollouts-ownership guard.
+version: 1
+defaults: {window: 120s, interval: 10s}
+params:
+  production_environment: production
+  production_min_pods: "1"
+  team: null # no default: the teams set needs team=<name>
+sets:
+  platform:
+    - name: prometheus-up
+      query: 'sum(up{namespace="openchoreo-observability-plane",job="openchoreo-observability-prometheus"})'
+      expect: ">= 1"
+    - name: operator-up
+      query: 'sum(up{job="prometheus-operator"})'
+      expect: ">= 1"
+    - name: kube-state-metrics-up
+      query: 'sum(up{job="kube-state-metrics"})'
+      expect: ">= 1"
+    - name: kubelet-cadvisor-up
+      query: 'sum(up{job="kubelet",metrics_path="/metrics/cadvisor"})'
+      expect: ">= 1"
+    - name: grafana-scraped
+      query: 'sum(up{job="grafana",namespace="monitoring"})'
+      expect: ">= 1"
+    - name: scrape-targets-down
+      query: 'count(up == 0) or vector(0)'
+      expect: "== 0"
+      hint: "run just query-prometheus 'up == 0' to list the targets"
+    - name: pod-info
+      query: 'count(kube_pod_info)'
+      expect: "> 0"
+    - name: pod-phase
+      query: 'count(kube_pod_status_phase)'
+      expect: "> 0"
+    - name: container-ready
+      query: 'count(kube_pod_container_status_ready)'
+      expect: "> 0"
+    - name: container-restarts
+      query: 'count(kube_pod_container_status_restarts_total)'
+      expect: "> 0"
+    - name: namespace-labels
+      query: 'count(kube_namespace_labels)'
+      expect: "> 0"
+    - name: container-cpu
+      query: 'count(container_cpu_usage_seconds_total{container!=""})'
+      expect: "> 0"
+    - name: container-memory
+      query: 'count(container_memory_working_set_bytes{container!=""})'
+      expect: "> 0"
+    - name: stack-memory-gib
+      query: >-
+        sum(
+        container_memory_working_set_bytes{container!="",namespace="openchoreo-observability-plane",
+        pod=~"(prometheus|alertmanager)-openchoreo-observability-.*"}
+        or container_memory_working_set_bytes{container!="",namespace="openchoreo-observability-plane",
+        pod=~"(prometheus-operator|kube-state-metrics|metrics-adapter-prometheus)-.*"}
+        or container_memory_working_set_bytes{container!="",namespace="monitoring",pod=~"grafana-.*"}
+        ) / 2^30
+      expect: "< 3"
+  rollouts:
+    - name: argo-rollouts-up
+      query: 'sum(up{job="argo-rollouts-metrics"})'
+      expect: ">= 1"
+    - name: rollout-info-own-namespace
+      query: 'count(rollout_info{namespace!="argo-rollouts"})'
+      expect: ">= 1"
+  production:
+    - name: production-namespaces
+      query: 'count(kube_namespace_labels{label_openchoreo_dev_environment="{{production_environment}}"})'
+      expect: ">= 1"
+    - name: production-pods-running
+      query: >-
+        count((kube_pod_status_phase{phase="Running"} == 1) * on (namespace) group_left ()
+        max by (namespace) (kube_namespace_labels{label_openchoreo_dev_environment="{{production_environment}}"}))
+      expect: ">= {{production_min_pods}}"
+    - name: production-rollouts
+      query: >-
+        count(rollout_info * on (namespace) group_left ()
+        max by (namespace) (kube_namespace_labels{label_openchoreo_dev_environment="{{production_environment}}"}))
+      expect: ">= 1"
+    - name: production-canary-rollouts
+      query: >-
+        count(rollout_info{strategy="canary"} * on (namespace) group_left ()
+        max by (namespace) (kube_namespace_labels{label_openchoreo_dev_environment="{{production_environment}}"}))
+      expect: ">= 1"
+  teams:
+    - name: team-namespaces
+      query: 'count(kube_namespace_labels{label_oss_platform_dev_team="{{team}}"})'
+      expect: ">= 1"
