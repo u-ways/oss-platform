@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint actionlint workflows dependabot versions justfile-format justfile-conventions gitignore script-tests docs openspec)
+STEPS=(shellcheck yamllint actionlint workflows dependabot versions justfile-format justfile-conventions json gitignore script-tests docs openspec)
 
 cd "$ROOT"
 
@@ -138,6 +138,19 @@ step_justfile_format() {
 step_justfile_conventions() {
   need just jq || return 1
   scripts/check-justfile.sh
+}
+
+step_json() {
+  local file status=0
+  need jq || return 1
+  while IFS= read -r file; do
+    jq empty "$file" >/dev/null 2>&1 || {
+      printf '%s is not valid JSON\n' "$file"
+      jq empty "$file" 2>&1 || true
+      status=1
+    }
+  done < <(list_files '*.json')
+  return "$status"
 }
 
 # rsync reads a leading "!" as "clear the rules", not as a negation, so the sync could

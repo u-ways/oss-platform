@@ -186,7 +186,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 8. Repository settings, merging and drift
 
-- [ ] 8.1 Add `.github/rulesets/main.json` and `.github/rulesets/release-tags.json`
+- [x] 8.1 Add `.github/rulesets/main.json` and `.github/rulesets/release-tags.json`
   (D10), and `tests/rulesets.bats` with jq assertions:
   - the `Managed: ` prefix;
   - rule types present;
