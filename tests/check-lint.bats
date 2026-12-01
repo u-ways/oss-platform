@@ -77,3 +77,49 @@ lint() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL openspec: openspec not found on PATH; run just install-tools"* ]]
 }
+
+# dependabot_fixture: the repository's Dependabot config, check-jsonschema from this checkout,
+# and uv projects in tools/ and cli/
+dependabot_fixture() {
+  mkdir -p "$FIX/.github" "$FIX/tools/.venv/bin" "$FIX/cli"
+  cp "$REPO_ROOT/.github/dependabot.yml" "$FIX/.github/"
+  ln -s "$REPO_ROOT/tools/.venv/bin/check-jsonschema" "$FIX/tools/.venv/bin/check-jsonschema"
+  printf 'version = 1\n' >"$FIX/tools/uv.lock"
+  printf 'version = 1\n' >"$FIX/cli/uv.lock"
+  git -C "$FIX" add -A
+}
+
+@test "a uv project without a Dependabot entry is named" {
+  dependabot_fixture
+  run lint dependabot
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL dependabot: cli/uv.lock has no Dependabot uv entry for /cli"* ]]
+  [[ "$output" != *"tools/uv.lock"* ]]
+}
+
+@test "every uv project with an entry passes the schema and the entry rule" {
+  dependabot_fixture
+  printf '  - package-ecosystem: uv\n    directory: /cli\n    schedule:\n      interval: weekly\n' >>"$FIX/.github/dependabot.yml"
+  run lint dependabot
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "PASS dependabot" ]
+}
+
+@test "a Dependabot config that breaks the schema fails" {
+  dependabot_fixture
+  rm "$FIX/cli/uv.lock"
+  sed -i 's/package-ecosystem: uv/package-ecosystem: uvx/' "$FIX/.github/dependabot.yml"
+  run lint dependabot
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL dependabot"* ]]
+}
+
+@test "the Dependabot config has weekly schedules, a 7-day cooldown, the label and commit prefixes" {
+  config="$REPO_ROOT/.github/dependabot.yml"
+  [ "$(yq -r '[.updates[].package-ecosystem] | join(" ")' "$config")" = "github-actions uv" ]
+  [ "$(yq -r '[.updates[].schedule.interval] | unique | join(" ")' "$config")" = "weekly" ]
+  [ "$(yq -r '[.updates[].cooldown.default-days] | unique | join(" ")' "$config")" = "7" ]
+  [ "$(yq -r '[.updates[].labels[]] | unique | join(" ")' "$config")" = "dependencies" ]
+  [ "$(yq -r '[.updates[].commit-message.prefix] | join(" ")' "$config")" = "ci build" ]
+  [ "$(yq -r '.updates[0].groups.github-actions.patterns[0]' "$config")" = "*" ]
+}

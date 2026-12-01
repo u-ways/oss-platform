@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint actionlint workflows versions justfile-format justfile-conventions gitignore script-tests docs openspec)
+STEPS=(shellcheck yamllint actionlint workflows dependabot versions justfile-format justfile-conventions gitignore script-tests docs openspec)
 
 cd "$ROOT"
 
@@ -83,6 +83,38 @@ step_workflows() {
   need yq || return 1
   [[ -d .github/workflows ]] || return 0
   scripts/check-workflows.sh
+}
+
+# The schema, then one uv entry for the folder of every uv.lock.
+step_dependabot() {
+  local config=.github/dependabot.yml lock dir out status=0 dirs=()
+  if [[ ! -f "$config" ]]; then
+    if [[ -n "$(list_files 'uv.lock' '*/uv.lock')" ]]; then
+      printf '%s is missing, but the repository has uv projects\n' "$config"
+      return 1
+    fi
+    return 0
+  fi
+  need yq || return 1
+  need_venv check-jsonschema || return 1
+  if ! out="$(tools/.venv/bin/check-jsonschema --builtin-schema vendor.dependabot "$config" 2>&1)"; then
+    printf '%s\n' "$out"
+    status=1
+  fi
+  yq -r '.updates' "$config" >/dev/null || return 1
+  mapfile -t dirs < <(yq -r '.updates[] | select(.["package-ecosystem"] == "uv") | ((.directory | select(. != null)), (.directories // [] | .[]))' "$config" |
+    sed -e 's|/*$||' -e 's|^$|/|' -e 's|^\([^/]\)|/\1|')
+  while IFS= read -r lock; do
+    dir="$(dirname "$lock")"
+    dir="/${dir#.}"
+    dir="${dir%/}"
+    [[ -n "$dir" ]] || dir=/
+    if [[ " ${dirs[*]} " != *" $dir "* ]]; then
+      printf '%s has no Dependabot uv entry for %s\n' "$lock" "$dir"
+      status=1
+    fi
+  done < <(list_files 'uv.lock' '*/uv.lock')
+  return "$status"
 }
 
 step_versions() {
