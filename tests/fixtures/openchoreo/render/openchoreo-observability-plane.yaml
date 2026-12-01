@@ -1,0 +1,27 @@
+# A minimal rendered observability plane that passes check-render.sh (tests only).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: gateway-default
+spec:
+  listeners:
+    - name: http
+      port: 11080
+      protocol: HTTP
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: observer-auth-config
+data:
+  auth-config.yaml: |
+    audit:
+      enabled: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: observer-config
+data:
+  JWKS_URL: "http://thunder-service.thunder.svc.cluster.local:8090/oauth2/jwks"
+  FINOPS_AGENT_URL: "http://finops-agent:8080"

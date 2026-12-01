@@ -1,0 +1,58 @@
+# A minimal rendered logs module that passes check-render.sh (tests only).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: opensearch-master
+spec:
+  template:
+    spec:
+      volumes:
+        - name: internal-users-config
+          secret:
+            secretName: opensearch-internal-users
+      initContainers:
+        - name: configfile
+          image: opensearchproject/opensearch:3.3.0
+      containers:
+        - name: opensearch
+          image: opensearchproject/opensearch:3.3.0
+          env:
+            - name: OPENSEARCH_INITIAL_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opensearch-admin-credentials
+                  key: password
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: logs-adapter-opensearch
+spec:
+  template:
+    spec:
+      containers:
+        - name: adapter
+          image: cr.openchoreo.dev/openchoreo/observability-logs-opensearch-adapter:0.7.0
+          env:
+            - name: OPENSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opensearch-admin-credentials
+                  key: password
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: opensearch-setup-logs-1
+spec:
+  template:
+    spec:
+      containers:
+        - name: opensearch-setup
+          image: cr.openchoreo.dev/openchoreo/observability-logs-opensearch-setup:0.7.0
+          env:
+            - name: OPENSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opensearch-admin-credentials
+                  key: password

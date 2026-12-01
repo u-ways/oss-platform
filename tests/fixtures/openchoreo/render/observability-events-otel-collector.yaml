@@ -1,0 +1,17 @@
+# A minimal rendered events collector that passes check-render.sh (tests only).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: events-collector
+spec:
+  template:
+    spec:
+      containers:
+        - name: collector
+          image: ghcr.io/openchoreo/observability-events-otel-collector:0.1.2
+          env:
+            - name: OPENSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opensearch-admin-credentials
+                  key: password

@@ -1,0 +1,71 @@
+# A minimal rendered ThunderID that passes check-render.sh (tests only).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thunder-config-map
+data:
+  deployment.yaml: |
+    server:
+      public_url: "http://thunder.openchoreo.localhost:8180"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: thunder-setup
+spec:
+  template:
+    spec:
+      containers:
+        - name: setup
+          image: ghcr.io/thunder-id/thunderid:1.0.1
+          env:
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: THUNDER_ADMIN_PASSWORD
+            - name: OC_USER_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_USER_ADMIN_PASSWORD
+            - name: OC_USER_DEVELOPER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_USER_DEVELOPER_PASSWORD
+            - name: OC_USER_PLATFORM_ENGINEER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_USER_PLATFORM_ENGINEER_PASSWORD
+            - name: OC_USER_SRE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_USER_SRE_PASSWORD
+            - name: OC_BACKSTAGE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_BACKSTAGE_CLIENT_SECRET
+            - name: OC_SYSTEM_APP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_SYSTEM_APP_CLIENT_SECRET
+            - name: OC_SERVICE_MCP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_SERVICE_MCP_CLIENT_SECRET
+            - name: OC_OBSERVER_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_OBSERVER_CLIENT_SECRET
+            - name: OC_AUTOMATION_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: thunder-bootstrap-secrets
+                  key: OC_AUTOMATION_CLIENT_SECRET

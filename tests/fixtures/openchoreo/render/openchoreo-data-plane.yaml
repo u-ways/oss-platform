@@ -1,0 +1,21 @@
+# A minimal rendered data plane that passes check-render.sh (tests only).
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: gateway-default
+spec:
+  listeners:
+    - name: http
+      port: 19080
+      protocol: HTTP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cluster-agent-dataplane
+spec:
+  template:
+    spec:
+      containers:
+        - name: agent
+          image: ghcr.io/openchoreo/cluster-agent:v1.3.3
