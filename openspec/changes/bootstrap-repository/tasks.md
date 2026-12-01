@@ -96,7 +96,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 3. Justfile conventions
 
-- [ ] 3.1 Add `scripts/check-justfile.sh` (D2 rules, read from
+- [x] 3.1 Add `scripts/check-justfile.sh` (D2 rules, read from
   `just --dump --dump-format json`, with an optional justfile argument),
   `tests/check-justfile.bats` with its fixtures, the `justfile format` step (every
   tracked `justfile` and `*.just`, each with `--justfile`), the `justfile conventions`

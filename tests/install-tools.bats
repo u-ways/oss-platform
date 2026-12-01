@@ -189,7 +189,6 @@ install() {
 }
 
 @test "two installs in parallel leave exactly one complete store directory" {
-  # shellcheck disable=SC2016 # the fake's body expands when it runs
   fake curl 'out=""; while (($#)); do if [[ "$1" == -o ]]; then out=$2; shift; fi; shift; done; sleep 1; cp "$FAKE_CURL_FILE" "$out"'
   mkdir -p "$BATS_TEST_TMPDIR/second/scripts/lib"
   cp -R "$CHECKOUT/scripts" "$BATS_TEST_TMPDIR/second/"

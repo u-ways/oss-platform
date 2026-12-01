@@ -37,3 +37,8 @@ check-lint *steps:
 [group('check')]
 check-tests:
     bats --recursive tests
+
+# Rewrite the justfile and every imported *.just file in just's canonical format
+[group('check')]
+format-justfile:
+    git ls-files -z -- justfile '*.just' | xargs -0 -r -n1 just --fmt --justfile

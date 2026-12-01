@@ -70,7 +70,6 @@ check_versions() {
 }
 
 @test "a line that is not KEY=value is rejected" {
-  # shellcheck disable=SC2016 # the literal $(id) is the point of the test
   printf 'export FOO=1\nlower_key=2\nCMD=$(id)\n' >>"$FILE"
   run check_versions "$FILE"
   [ "$status" -eq 1 ]

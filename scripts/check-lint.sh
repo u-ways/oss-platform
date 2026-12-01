@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint versions gitignore openspec)
+STEPS=(shellcheck yamllint versions justfile-format justfile-conventions gitignore openspec)
 
 cd "$ROOT"
 
@@ -39,8 +39,9 @@ need() {
   done
 }
 
-# Every @test runs in a subshell, so in .bats files SC2030/SC2031 (a variable changed in a
-# subshell) flag the normal way of writing tests and are excluded there.
+# In .bats files three findings flag the normal way of writing tests and are excluded there:
+# every @test runs in a subshell (SC2030, SC2031), and tests write literal shell into fakes
+# and fixtures (SC2016).
 step_shellcheck() {
   local scripts=() tests=() status=0
   need shellcheck || return 1
@@ -50,7 +51,7 @@ step_shellcheck() {
     shellcheck --severity=style --external-sources "${scripts[@]}" || status=1
   fi
   if ((${#tests[@]} > 0)); then
-    shellcheck --severity=style --external-sources --exclude=SC2030,SC2031 "${tests[@]}" || status=1
+    shellcheck --severity=style --external-sources --exclude=SC2016,SC2030,SC2031 "${tests[@]}" || status=1
   fi
   return "$status"
 }
@@ -73,6 +74,25 @@ step_yamllint() {
 
 step_versions() {
   scripts/check-versions.sh
+}
+
+# Each file on its own: just --fmt --check without --justfile checks only the root file.
+step_justfile_format() {
+  local file status=0
+  need just || return 1
+  while IFS= read -r file; do
+    if ! just --fmt --check --justfile "$file" >/dev/null 2>&1; then
+      printf '%s is not in just'"'"'s canonical format; run just format-justfile\n' "$file"
+      just --fmt --check --justfile "$file" 2>&1 || true
+      status=1
+    fi
+  done < <(list_files justfile '*.just')
+  return "$status"
+}
+
+step_justfile_conventions() {
+  need just jq || return 1
+  scripts/check-justfile.sh
 }
 
 # rsync reads a leading "!" as "clear the rules", not as a negation, so the sync could
