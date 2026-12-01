@@ -59,6 +59,11 @@ apply-rulesets:
 diff-rulesets:
     scripts/diff-rulesets.sh
 
+# Apply the merge, security, release and Actions settings in .github/repository.json
+[group('github')]
+apply-repo-settings:
+    scripts/apply-repo-settings.sh
+
 # Replace the draft release with one for the next version (CI runs this on main)
 [group('release')]
 draft-release:
