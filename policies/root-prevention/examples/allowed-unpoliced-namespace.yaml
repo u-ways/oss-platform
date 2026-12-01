@@ -5,6 +5,7 @@ metadata:
   namespace: dp-default-demo-development-0a1b2c3d
   annotations:
     commit-sha: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678
+    checkov.io/skip1: 'CKV_K8S_23=deliberately runs as root: development is not policed'
 spec:
   replicas: 1
   selector:
