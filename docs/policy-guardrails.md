@@ -254,3 +254,11 @@ Failure paths:
   and `just verify-policies` failed only `audit-clean`, naming the Pod. With the namespace
   deleted, the next run passed again (66 passed, 0 failed, 19 skipped), which also closed the
   outage check above.
+
+### 2026-12-01: bring-up (task 6.4)
+
+`just create-platform`, with `install-gatekeeper` and `apply-policies` appended after the
+OpenChoreo core, exited 0 on the running cluster: every OpenChoreo phase converged with the
+policies in force, Gatekeeper was current ("helm skipped"), and the six constraints were
+enforced on all three pods. `just verify-policies` then reported 66 passed, 0 failed and 19
+skipped (the Rollout rows).
