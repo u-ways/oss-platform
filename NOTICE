@@ -22,6 +22,12 @@ Copyright The OpenChoreo Authors. Licensed under the Apache License, Version 2.0
     platform/openchoreo/defaults/upstream/component-traits/pvc-trait.yaml
     platform/openchoreo/defaults/upstream/component-traits/vpa-trait.yaml
 
+  Taken unchanged from samples/getting-started/ at tag v1.3.3, with a header comment added:
+    platform/openchoreo/defaults/environments.yaml
+      (from samples/getting-started/environments.yaml)
+    platform/openchoreo/defaults/deployment-pipeline.yaml
+      (from samples/getting-started/deployment-pipeline.yaml)
+
   Modified from install/k3d/ at tag v1.3.3:
     platform/openchoreo/identity/values-thunder.yaml
       (from install/k3d/common/values-thunder.yaml)

@@ -10,9 +10,9 @@ setup() {
 }
 
 @test "the repository passes every static check" {
-  run "$REPO_ROOT/scripts/openchoreo/check-openchoreo.sh" pins vendored notice no-remote no-defaults thunder defaults contract ports docs
+  run "$REPO_ROOT/scripts/openchoreo/check-openchoreo.sh" pins vendored notice no-remote no-defaults urls thunder defaults contract ports docs
   [ "$status" -eq 0 ]
-  [[ "$output" == *"10 passed, 0 failed"* ]]
+  [[ "$output" == *"11 passed, 0 failed"* ]]
 }
 
 @test "an unknown check is refused" {

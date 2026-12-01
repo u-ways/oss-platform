@@ -8,9 +8,13 @@
 #   pins          every pin of the layer is in versions.env, versions bare, checksums 64 hex,
 #                 and there is exactly one HELM_VERSION
 #   vendored      the vendored upstream defaults are byte-identical to SHA256SUMS, none unlisted
-#   notice        NOTICE names every vendored or derived upstream file; the licence text exists
+#   notice        NOTICE names every vendored or derived upstream file (a header that says it is
+#                 modified, taken or copied unchanged from upstream, or holds upstream's content);
+#                 the licence text exists
 #   no-remote     no raw file URL, no download piped into a shell, no values file from a URL
 #   no-defaults   no published default outside its list; no metrics module reference here
+#   urls          the same-URL rule (design D3) on the layer's own values files and manifests,
+#                 which also covers what the install applies without rendering it
 #   thunder       every ThunderID placeholder resolves, and every Secret key it reads exists
 #   defaults      the workflow patch fits every vendored ComponentType; every Project is bound
 #   contract      namespaces.yaml has its shape, and scripts/lib/kube.sh agrees with it
@@ -24,7 +28,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 # shellcheck source=scripts/lib/report.sh
 source "$ROOT/scripts/lib/report.sh"
 
-CHECKS=(pins vendored notice no-remote no-defaults thunder defaults contract ports docs render)
+CHECKS=(pins vendored notice no-remote no-defaults urls thunder defaults contract ports docs render)
 root=$ROOT
 if [[ "${1:-}" == --root ]]; then
   (($# >= 2)) || die "usage: check-openchoreo.sh [--root <dir>] [check…]"
@@ -108,7 +112,7 @@ notice() {
         problems+="NOTICE does not name platform/openchoreo/defaults/upstream/$path"$'\n'
     done < <(grep -E '^[0-9a-f]{64}  ' "$UPSTREAM/SHA256SUMS" 2>/dev/null || true)
     while IFS= read -r path; do
-      head -n 12 "$root/$path" | grep -qiE '(modified|taken unchanged) from ' || continue
+      head -n 12 "$root/$path" | grep -qiE "(modified|taken unchanged|copied unchanged) from( |\$)|upstream'?s content from" || continue
       grep -qF "$path" "$root/NOTICE" || problems+="NOTICE does not name $path, which is derived from upstream"$'\n'
     done < <(cd "$root" && find platform/openchoreo -type f -name '*.yaml' ! -path '*/defaults/upstream/*' | LC_ALL=C sort)
   fi
@@ -142,6 +146,12 @@ no_defaults() {
     problems+="$(grep -nF "$METRICS_CHART" "$root/$path" | sed "s|^|$path:|;s|:\\([0-9]*\\):.*|:\\1: references the metrics module, which add-observability owns|")"$'\n'
   done < <(layer_files)
   fail_with "$(sed '/^$/d' <<<"$problems")"
+}
+
+urls() {
+  local files=()
+  mapfile -t files < <(cd "$root" && find platform/openchoreo -type f -name '*.yaml' ! -path '*/defaults/upstream/*' | LC_ALL=C sort)
+  fail_with "$(cd "$root" && oc_url_problems "${files[@]}")"
 }
 
 thunder() {

@@ -1,5 +1,6 @@
-# Promotion order development -> staging -> production, upstream's content from
-# samples/getting-started/all.yaml at OpenChoreo v1.3.3.
+# Promotion order development -> staging -> production. Taken unchanged from
+# samples/getting-started/deployment-pipeline.yaml at OpenChoreo v1.3.3 (Apache-2.0; see
+# NOTICE), apart from this header.
 apiVersion: openchoreo.dev/v1alpha1
 kind: DeploymentPipeline
 metadata:

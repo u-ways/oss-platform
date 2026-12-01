@@ -1,5 +1,6 @@
-# The platform's environments, upstream's content from samples/getting-started/all.yaml at
-# OpenChoreo v1.3.3. Only production is marked as production.
+# The platform's environments; only production is marked as production. Taken unchanged from
+# samples/getting-started/environments.yaml at OpenChoreo v1.3.3 (Apache-2.0; see NOTICE),
+# apart from this header.
 apiVersion: openchoreo.dev/v1alpha1
 kind: Environment
 metadata:
