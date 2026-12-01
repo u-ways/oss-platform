@@ -17,7 +17,7 @@ source "$ROOT/scripts/lib/report.sh"
 # shellcheck source=scripts/lib/ports.sh
 source "$ROOT/scripts/lib/ports.sh"
 
-CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs no-8080-urls tunnels-only node-ports)
+CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs no-8080-urls tunnels-only node-ports k3d-config)
 
 # Contract C0: every foundation pin, the bare versions among them, and the image pins.
 FOUNDATION_KEYS=(
@@ -392,6 +392,68 @@ check_node_ports() {
       fi
     done < <(grep -nE -- 'nodePort:' "$root/$file" || true)
   done < <(repo_files)
+  return "$status"
+}
+
+check_k3d_config() {
+  local config="$root/platform/foundation/k3d-config.yaml" status=0 spec want=() got=() dollars value
+  [[ -f "$config" ]] || {
+    printf 'platform/foundation/k3d-config.yaml is missing\n'
+    return 1
+  }
+  command -v yq >/dev/null 2>&1 || {
+    printf 'yq not found on PATH; run just install-tools\n'
+    return 1
+  }
+  load_registry || return 1
+  mapfile -t want < <(ports_rows loadbalancer nodeport | awk -F'\t' '{ print "127.0.0.1:" $2 ":" $3 }' | LC_ALL=C sort)
+  mapfile -t got < <(yq -r '.ports[].port' "$config" | LC_ALL=C sort)
+  for spec in "${got[@]}"; do
+    if [[ "$spec" != 127.0.0.1:* ]]; then
+      printf 'k3d-config.yaml: port %s does not bind 127.0.0.1\n' "$spec"
+      status=1
+    elif [[ " ${want[*]} " != *" $spec "* ]]; then
+      printf 'k3d-config.yaml: port %s is not in platform/foundation/ports.tsv\n' "$spec"
+      status=1
+    fi
+  done
+  for spec in "${want[@]}"; do
+    if [[ " ${got[*]} " != *" $spec "* ]]; then
+      printf 'k3d-config.yaml: the registry row for %s is not published\n' "$spec"
+      status=1
+    fi
+  done
+  value="$(yq -r '[.kubeAPI.host, .kubeAPI.hostIP, .kubeAPI.hostPort] | join(" ")' "$config")"
+  if [[ "$value" != "127.0.0.1 127.0.0.1 $(ports_field kube-api server)" ]]; then
+    printf 'k3d-config.yaml: kubeAPI is "%s"; expected host and hostIP 127.0.0.1 and hostPort %s (the kube-api row)\n' \
+      "$value" "$(ports_field kube-api server)"
+    status=1
+  fi
+  if ! yq -r '.options.k3s.extraArgs[].arg' "$config" | grep -qxF -- '--disable=traefik'; then
+    printf 'k3d-config.yaml: --disable=traefik is missing from options.k3s.extraArgs\n'
+    status=1
+  fi
+  if [[ "$(yq -r 'has("registries")' "$config")" != false ]]; then
+    printf 'k3d-config.yaml: has a registries key; the foundation uses no registry (ADR 005)\n'
+    status=1
+  fi
+  value="$(yq -r '.image' "$config")"
+  dollars="$(tr -cd '$' <"$config" | wc -c)"
+  if [[ "$value" != "\${K3S_IMAGE}" || "$dollars" -ne 1 ]]; then
+    # shellcheck disable=SC2016 # the literal ${K3S_IMAGE} is the expected text
+    printf 'k3d-config.yaml: the image must be ${K3S_IMAGE} and no other $ may appear (image %s, %s $ found)\n' "$value" "$dollars"
+    status=1
+  fi
+  value="$(yq -r '[.options.kubeconfig.updateDefaultKubeconfig, .options.kubeconfig.switchCurrentContext] | join(" ")' "$config")"
+  if [[ "$value" != "false false" ]]; then
+    printf 'k3d-config.yaml: options.kubeconfig.updateDefaultKubeconfig and switchCurrentContext must both be false (found %s)\n' "$value"
+    status=1
+  fi
+  value="$(yq -r '[.metadata.name, .servers, .agents] | join(" ")' "$config")"
+  if [[ "$value" != "oss-platform 1 0" ]]; then
+    printf 'k3d-config.yaml: expected the cluster oss-platform with 1 server and 0 agents (found %s)\n' "$value"
+    status=1
+  fi
   return "$status"
 }
 

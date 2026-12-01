@@ -1,0 +1,48 @@
+# k3d cluster for oss-platform (just create-cluster). Every host port binds 127.0.0.1 only and
+# must match platform/foundation/ports.tsv. k3d expands the K3S_IMAGE variable from versions.env
+# (create-cluster exports it) in the image line; no other variable is allowed in this file.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: oss-platform
+servers: 1
+agents: 0
+image: ${K3S_IMAGE}
+kubeAPI:
+  host: "127.0.0.1"
+  hostIP: "127.0.0.1"
+  hostPort: "6550"
+ports:
+  - port: 127.0.0.1:8180:8180 # openchoreo
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:8443:8443 # openchoreo-tls (reserved)
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:19080:19080 # apps
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:19443:19443 # apps-tls (reserved)
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:11080:11080 # observer
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:11085:11085 # observer-tls (reserved)
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:3000:30030 # grafana
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:3100:30031 # rollouts
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:30000:30000 # probe
+    nodeFilters: [loadbalancer]
+options:
+  k3d:
+    wait: true
+    timeout: "180s"
+  k3s:
+    extraArgs:
+      - arg: "--disable=traefik"
+        nodeFilters: ["server:*"]
+      - arg: "--kubelet-arg=eviction-hard=imagefs.available<1%,nodefs.available<1%"
+        nodeFilters: ["server:*"]
+      - arg: "--kubelet-arg=eviction-minimum-reclaim=imagefs.available=1%,nodefs.available=1%"
+        nodeFilters: ["server:*"]
+  kubeconfig:
+    updateDefaultKubeconfig: false
+    switchCurrentContext: false

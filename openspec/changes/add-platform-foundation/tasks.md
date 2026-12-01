@@ -189,7 +189,7 @@ Rules for every task:
 
 ## 4. Cluster lifecycle
 
-- [ ] 4.1 Add `platform/foundation/k3d-config.yaml` exactly as in D15, adjusted by the spike
+- [x] 4.1 Add `platform/foundation/k3d-config.yaml` exactly as in D15, adjusted by the spike
   results. Extend `check-foundation` with the `k3d-config` check and prove each rule against a
   broken fixture: a `0.0.0.0:` port, a missing registry row, a kubeAPI on another port, no
   `--disable=traefik`, a `registries:` key, a second `$` expansion, and

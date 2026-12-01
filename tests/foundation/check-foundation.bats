@@ -326,3 +326,76 @@ set_key() {
   run check_foundation --root "$FIX" node-ports
   [ "$status" -eq 0 ]
 }
+
+# break_k3d <sed expression>: edit the scratch k3d config
+break_k3d() {
+  sed -i "$1" "$FIX/platform/foundation/k3d-config.yaml"
+}
+
+@test "k3d-config: the unchanged config passes" {
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 0 ]
+}
+
+@test "k3d-config: a port on 0.0.0.0 fails and names it" {
+  break_k3d 's/127.0.0.1:3000:30030/0.0.0.0:3000:30030/'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"k3d-config.yaml: port 0.0.0.0:3000:30030 does not bind 127.0.0.1"* ]]
+}
+
+@test "k3d-config: a registry row missing from the config fails and names the port" {
+  break_k3d '/127.0.0.1:30000:30000/,+1d'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the registry row for 127.0.0.1:30000:30000 is not published"* ]]
+}
+
+@test "k3d-config: a port the registry lacks fails and names it" {
+  break_k3d 's/127.0.0.1:3100:30031/127.0.0.1:3200:30031/'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"port 127.0.0.1:3200:30031 is not in platform/foundation/ports.tsv"* ]]
+}
+
+@test "k3d-config: the API on another port fails" {
+  break_k3d 's/hostPort: "6550"/hostPort: "6551"/'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'kubeAPI is "127.0.0.1 127.0.0.1 6551"; expected host and hostIP 127.0.0.1 and hostPort 6550'* ]]
+}
+
+@test "k3d-config: Traefik left enabled fails" {
+  break_k3d '/--disable=traefik/,+1d'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"--disable=traefik is missing"* ]]
+}
+
+@test "k3d-config: a registries key fails" {
+  printf 'registries:\n  create:\n    name: cache\n' >>"$FIX/platform/foundation/k3d-config.yaml"
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a registries key"* ]]
+}
+
+@test "k3d-config: a second \$ expansion fails" {
+  break_k3d 's/timeout: "180s"/timeout: "${K3D_TIMEOUT}"/'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'the image must be ${K3S_IMAGE} and no other $ may appear (image ${K3S_IMAGE}, 2 $ found)'* ]]
+}
+
+@test "k3d-config: a literal image fails" {
+  break_k3d 's/image: ${K3S_IMAGE}/image: rancher\/k3s:v1.36.6-k3s1/'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"(image rancher/k3s:v1.36.6-k3s1, 0 \$ found)"* ]]
+}
+
+@test "k3d-config: updateDefaultKubeconfig true fails" {
+  break_k3d 's/updateDefaultKubeconfig: false/updateDefaultKubeconfig: true/'
+  run check_foundation --root "$FIX" k3d-config
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"updateDefaultKubeconfig and switchCurrentContext must both be false (found true false)"* ]]
+}
