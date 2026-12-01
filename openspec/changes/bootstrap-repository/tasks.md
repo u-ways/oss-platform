@@ -176,6 +176,10 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   permissions that release's README lists (`actions: read`, `contents: read`,
   `pull-requests: write`, `security-events: write`), each commented; `packages: read` is
   left out because this repository scans no private image.
+  Deviation (after the first Security run, task 10.3): the caller also passes
+  `licences-policy: .github/licences-policy.yaml`, a copy of the v1.0.0 default grant
+  policy that ignores only yamllint (D7, D18), and the `security-events` comment now says
+  why the grant is needed although SARIF upload stays off.
 
 ## 7. Releases
 
@@ -263,20 +267,29 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   against `AGENTS.md`: independence, no tool attribution, British English, no secrets.
   Verify that `git log --format=%B origin/main..HEAD` shows only Conventional Commits
   with no co-author or "generated" trailers.
-- [ ] 10.3 Push the branch and open the pull request using the template. Verify that
+- [x] 10.3 Push the branch and open the pull request using the template. Verify that
   `Check`, `Result` and `Security / Result` pass on GitHub.
-  Status (2026-12-01): pull request #2 is open; `Check` and `Result` pass. With the caller
-  repinned to v1.0.0 (task 6.4) the Security workflow starts and `Security / Result`
-  reports. Plan, SAST, IaC, Workflow lint and Dependency review pass; Container scan and
-  Scorecard are skipped by default. `Security / Result` fails on two findings that need
-  the owner's decision before this task can be ticked:
-  - Secrets: gitleaks `generic-api-key` flags
+  Outcome (2026-12-01): pull request #2 is open; `Check` and `Result` passed throughout.
+  With the caller repinned to v1.0.0 (task 6.4) the Security workflow started, and its
+  first run (46613070075, on `aec8980`) failed `Security / Result` on two findings. The
+  commit that recorded them (`ca9a194`) quoted the flagged value and so added a third,
+  which its run (46613896564) reported; three findings were blocking, not two:
+  - Secrets: gitleaks `generic-api-key` flagged
     `openspec/changes/add-osp-cli/design.md:404`, an example image reference in a sample
-    plan (the `orders-api` image with a 12-hex tag). It is not a secret.
-  - SCA (licences): grant denies yamllint 1.38.0 (`GPL-3.0-or-later`) from `tools/uv.lock`
-    under the default policy. yamllint is a development-only lint tool and is never
-    distributed. check-jsonschema, pathspec and the `oss-platform-tools` project itself
-    have no detected licence (LOW, not blocking).
+    plan (the `orders-api` image with a 12-hex tag). It is not a secret. That design now
+    shows a placeholder, as the plan above it does.
+  - Secrets: the same rule flagged `ca9a194`'s quote in this file (line 275). A later
+    commit removed it, but the pull request's history scan still reads `ca9a194`, and
+    the branch could not be rewritten, so `.gitleaksignore` names that one commit's
+    fingerprint (D18).
+  - SCA (licences): grant denied yamllint 1.38.0 (`GPL-3.0-or-later`) from
+    `tools/uv.lock` under the default policy. The caller now passes
+    `.github/licences-policy.yaml`, which ignores only yamllint (D7, D18).
+  Run 46616540881 on `63b8357` passed `Security / Result`: Plan, Secrets (no findings),
+  SCA, SAST, IaC, Workflow lint and Dependency review passed; Container scan and
+  Scorecard are skipped by default. grant still reports check-jsonschema, pathspec and
+  the `oss-platform-tools` project itself as having no detected licence (LOW, not
+  blocking).
 - [x] 10.4 With the owner's token, run `just apply-repo-settings`, then
   `just apply-rulesets` twice (the first creates, the second updates), then
   `just diff-rulesets`. Verify that:
@@ -296,6 +309,10 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   was accepted). `just apply-rulesets` printed `created` for both rulesets, then
   `updated` for both; `just diff-rulesets` printed "no drift, and no bypass on main in
   the last week" and exited 0.
+  Order: this ran before task 10.3 was green, against step 4 of the design's Migration
+  Plan, so that the merge-guard drill (10.6) could run. From then on `main` required
+  `Security / Result`, which only a branch carrying `security.yml` produces, so the
+  Security fixes were committed to this pull request rather than a separate one.
 - [ ] 10.5 Prove the protection works:
   - `gh api repos/u-ways/oss-platform/rules/branches/main` lists the D10 rules with both
     required checks;
@@ -313,7 +330,10 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   non_fast_forward and update, admin bypass `always`. On pull request #2 GraphQL reports
   `squashMergeAllowed: true`, merge and rebase not allowed, and `reviewDecision: null`
   (no approval requested). The direct-push probe was not run: the session's permission
-  policy refused a push to `main`, so it remains to be done by the owner.
+  policy refused a push to `main`, so it remains to be done by the owner: create an empty
+  signed commit on `origin/main` (`git commit --allow-empty -S` on a detached
+  `origin/main`), run `git push origin <sha>:main`, and confirm that GitHub rejects it
+  naming the ruleset.
 - [x] 10.6 Prove the merge guard. Open a throwaway pull request whose `Result` fails (a
   scratch script with a ShellCheck warning). Verify that `just merge-pr <n>` exits
   non-zero naming `Result` and that the pull request stays open. Record here its
@@ -329,14 +349,21 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   was set). `mergeStateStatus` was `BLOCKED` and `viewerCanMergeAsAdmin` was `false` for
   the owner's token. The pull request was closed and its branch deleted; `just
   diff-rulesets` still exited 0.
-- [ ] 10.7 Prove the secret gate. Open a throwaway pull request adding a file with a fake
+- [x] 10.7 Prove the secret gate. Open a throwaway pull request adding a file with a fake
   generic credential (a random 40-character value assigned to `api_key`), which the
   shared workflow's gitleaks flags. Verify that `Security / Result` fails and
   `just merge-pr <n>` refuses. If push protection blocks the push first, record that and
   use another generic form. Close the pull request and delete its branch.
-  Status (2026-12-01): task 6.4 is done and gitleaks now runs, but the drill waits until
-  `Security / Result` is green on pull request #2 (task 10.3); until then a throwaway pull
-  request would fail on the same two findings whatever it adds.
+  Outcome (2026-12-01): throwaway pull request #4 added `secret-gate-drill.txt` with a
+  random 40-character value assigned to `api_key`. It was based on this branch, because
+  `main` had no `security.yml` yet (a pull request from `main` gets no Security run at
+  all). Push protection did not block the push. gitleaks reported one CRITICAL blocking
+  finding, `feafa53…:secret-gate-drill.txt:generic-api-key:2`, so `Security / Secrets`
+  and `Security / Result` failed while `Check` and `Result` passed; this branch's
+  `.gitleaksignore` entry did not hide it. `just merge-pr 4` exited 1 with "required
+  check Security / Result concluded failure on feafa53…" and made no merge request;
+  `mergeStateStatus` was `BLOCKED`. The pull request was closed and its branch deleted;
+  `just diff-rulesets` still exited 0.
 - [ ] 10.8 Archive the change in the pull request (`openspec archive bootstrap-repository -y`),
   flip this change's README roadmap row to Done, and check that
   `openspec/specs/repository-workflow/spec.md` exists with this Purpose. Verify that
