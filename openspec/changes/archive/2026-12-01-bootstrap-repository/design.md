@@ -113,6 +113,7 @@ oss-platform/
 ├── .editorconfig            UTF-8, LF, final newline; 2 spaces, 4 in justfile and *.just
 ├── .env.example             local settings template (OSS_PLATFORM_SERVER …); copy to .env
 ├── .gitattributes           * text=auto eol=lf; *.png binary
+├── .gitleaksignore          gitleaks fingerprints the Security workflow ignores, each with its reason (D18)
 ├── .gitignore               .env, kubeconfigs, .tools/, .render/, build/, .venv/, caches, editor and
 │                            agent state (.claude/settings.local.json, .claude/worktrees/, .worktrees/,
 │                            .idea/, .vscode/); no "!" lines
@@ -127,6 +128,7 @@ oss-platform/
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   ├── actionlint.yaml              allowed runner labels (D8)
 │   ├── dependabot.yml
+│   ├── licences-policy.yaml         grant policy the Security caller passes (D7, D18)
 │   ├── release.yml                  release-note categories
 │   ├── repository.json              repository settings as code (D11)
 │   ├── rulesets/main.json           "Managed: main"
@@ -158,7 +160,9 @@ reads and its exit codes, writes logs to stderr and results to stdout, and is ex
 The helper names are fixed here so later changes reuse them rather than define their own:
 
 - `common.sh`:
-  - `ROOT` (the git top level);
+  - `ROOT`, the repository root, found from `scripts/lib/common.sh`'s own location: it
+    equals the git top level in a checkout and also works in the server's copy, which
+    has no `.git`;
   - `log`, `warn` and `die [status] <message>`, all to stderr;
   - `require_cmd <cmd>…`;
   - `load_versions [KEY…]`, which sources `versions.env` with `set -a` and dies naming
@@ -312,6 +316,8 @@ quietly run server recipes locally. Instead `ci.yml` and `draft-release.yml` set
 `OSS_PLATFORM_SERVER` defaults to `u-server` (`: "${OSS_PLATFORM_SERVER=u-server}"`), so
 the owner's checkouts and worktrees delegate with no `.env`. Anyone else sets it in
 `.env`. `OSS_PLATFORM_REMOTE_DIR` defaults to `oss-platform`, relative to the remote home.
+`OSS_PLATFORM_LOCK_WAIT` (default 900) shortens how long the local locks wait; only the tests
+set it. The remote preflight and `--rsync-path` keep a fixed 900, so no local value travels.
 
 `scripts/on-server.sh <recipe> [--run <command> [<fixed-arg>…] --] [<recipe-arg>…]`:
 
@@ -610,6 +616,12 @@ machine's Python 3.12 or later.
 works, but uv is pinned anyway (the `osp` CLI will need it) and Dependabot's `uv`
 ecosystem keeps the lock current.
 
+**Licence (deviation, found by the first Security run).** yamllint is
+`GPL-3.0-or-later`, which the shared workflow's default grant policy denies. It runs only
+as a separate process in `just check-lint` and is never linked into or shipped with
+anything this repository distributes, so it is accepted by name in
+`.github/licences-policy.yaml` (D18) rather than replaced.
+
 ### D8. CI workflows
 
 `.github/workflows/ci.yml`:
@@ -725,12 +737,14 @@ ShellCheck it finds on `PATH`) and reads `.github/actionlint.yaml` by itself.
 `scripts/check-lint.sh [step…]` runs every step through `report.sh`'s `check`, so each
 prints `PASS <step>` or `FAIL <step>: <reason>`, then the summary from `report_exit`, and
 exits 1 if any step failed. Named steps run only those, which the tests and quick local
-runs use. Files come from `git ls-files --cached --others --exclude-standard`, so
-ignored and vendored paths are never linted.
+runs use; a step's name is its row below in kebab case (`justfile-format`,
+`justfile-conventions`, `script-tests`). Files come from
+`git ls-files --cached --others --exclude-standard`, so ignored and vendored paths are
+never linted.
 
 | Step | Command | Scope |
 | --- | --- | --- |
-| shellcheck | `shellcheck --severity=style` | `*.sh`, `*.bash`, `*.bats`, `versions.env` |
+| shellcheck | `shellcheck --severity=style --external-sources`; for `*.bats` also `--exclude=SC2016,SC2030,SC2031` (each `@test` is a subshell, and tests write literal shell into fakes) | `*.sh`, `*.bash`, `*.bats`, `versions.env` |
 | yamllint | `tools/.venv/bin/yamllint --strict -c .yamllint.yaml` | `*.yml`, `*.yaml` |
 | actionlint | `actionlint` | `.github/workflows/` (config `.github/actionlint.yaml`) |
 | workflows | `scripts/check-workflows.sh` | `.github/workflows/` (D8) |
@@ -934,6 +948,7 @@ Both scripts use whatever login `gh` has; the owner runs them with
   },
   "topics": ["internal-developer-platform", "platform-engineering", "openchoreo", "kubernetes",
              "k3d", "gatekeeper", "falco", "argo-rollouts", "openspec", "just"],
+  "labels": [{ "name": "dependencies", "color": "0366d6", "description": "Dependency updates (release notes group them)" }],
   "vulnerability_alerts": true,
   "automated_security_fixes": true,
   "immutable_releases": true,
@@ -947,9 +962,16 @@ Both scripts use whatever login `gh` has; the owner runs them with
 2. `PUT repos/$repo/automated-security-fixes`
 3. `PATCH repos/$repo` with `.repository`
 4. `PUT repos/$repo/topics` with `{names: .topics}`
-5. `PUT repos/$repo/actions/permissions/workflow`
-6. `PUT repos/$repo/immutable-releases` ("Enable immutable releases" in the REST
+5. each label in `.labels`: `PATCH repos/$repo/labels/<name>` when it exists, else
+   `POST repos/$repo/labels`. The repository had no `dependencies` label (checked on
+   2026-12-01), and Dependabot ignores a configured label that does not exist, so without
+   it the release notes' "Dependency updates" category would stay empty.
+6. `PUT repos/$repo/actions/permissions/workflow`
+7. `PUT repos/$repo/immutable-releases` ("Enable immutable releases" in the REST
    reference), then `GET` the same path and require `enabled: true`.
+
+A setting that the file sets to `false` (`vulnerability_alerts`, `automated_security_fixes`,
+`immutable_releases`) is switched off with `DELETE` on the same path.
 
 Every call is idempotent. A squash commit message taken from the pull request body keeps
 the What/Why/How/Test text in the history of `main`. Immutable releases lock a published
@@ -963,11 +985,13 @@ still proves it.
 `scripts/merge-pr.sh <number>`:
 
 1. The repository is resolved as in D10.
-2. `gh pr view <n> --json state,isDraft,headRefOid,mergeStateStatus`. Refuse unless the
-   pull request is open and not a draft.
+2. `gh pr view <n> --json state,isDraft,headRefOid,mergeStateStatus,baseRefName`. Refuse
+   unless the pull request is open and not a draft.
 3. Read the required checks from GitHub, not from the checkout:
-   `gh api repos/$repo/rules/branches/main`, taking the contexts and integration ids of
-   the `required_status_checks` rule.
+   `gh api repos/$repo/rules/branches/<base>` (`main` for every pull request here), taking
+   the contexts and integration ids of the `required_status_checks` rule. Refuse when the
+   base branch has none, because then nothing would hold the merge back (the rulesets
+   are not applied yet).
 4. For the head commit, list the check runs (`gh api --paginate
    "repos/$repo/commits/<sha>/check-runs?filter=latest"`). Refuse, naming the check and the
    commit, unless every required context has a completed run from its integration with
@@ -1271,6 +1295,27 @@ requirement: `.github/workflows/security.yml`
 - produces the check `Security / Result` (integration 15368), which `main.json` requires
   beside `Result`.
 
+Caller inputs and exceptions (deviation, found by the first Security run on pull
+request #2):
+
+- `security-events: write` is granted although `upload-sarif` stays `false`: every scan
+  job of the shared workflow declares it, and GitHub refuses the call at start-up when a
+  called job asks for more than the caller grants.
+- `licences-policy: .github/licences-policy.yaml` replaces the built-in grant policy with
+  a copy of the v1.0.0 default whose only change is `ignore-packages: [yamllint]` (D7).
+  Rejected: a dated `licences-exclusions` entry, which lapses within 366 days and turns
+  `main` red with nothing changed, and `exclude-paths: tools`, which would also drop the
+  CVE scan of `tools/uv.lock`. When the pin moves, the copy is compared with the new
+  release's default policy.
+- No secret is excluded by rule or path: there is no `.gitleaks.toml` and no
+  `secrets-exclusions`. Example values in docs and specs use placeholders such as
+  `<sha built by CI>`, because gitleaks' `generic-api-key` reads a literal hex tag after
+  a name ending in `-api:` as a key assignment; the first run flagged one in
+  add-osp-cli's design, which now uses a placeholder. `.gitleaksignore` holds one entry,
+  pinned to commit `ca9a194` of this change's branch, which quoted that value while
+  recording it; the branch could not be rewritten, and the squash merge keeps the commit
+  off `main`, so the entry can be deleted afterwards.
+
 It brings the secret scan (gitleaks), workflow linting and the other default scanners
 into every pull request. If no release of the shared workflow exists when task 6.4 is
 reached, the remaining local tasks go on, but the pull request is not opened for merge
@@ -1304,6 +1349,15 @@ security gate the project requires.
   is the runner allowlist.
 - **[Risk] The shared security workflow is not released in time.** → Mitigation: the
   build order puts it first; otherwise this change waits at task 6.4 (D18).
+- **[Risk] The copied licence policy drifts from the shared workflow's default.** A
+  later release may change its default allow list while the copy stays put. →
+  Mitigation: the file's header names its source and says to compare it whenever the
+  caller's pin moves (a Dependabot pull request).
+- **[Risk] Generated examples trip the secret scan.** Later changes (the `osp` plan
+  output and its fixtures) print `<app>-api:<40-hex>` image references, which gitleaks'
+  `generic-api-key` flags. → Mitigation: committed examples use placeholders; a change
+  that must commit such a value adds a narrow `.gitleaks.toml` allowlist (with
+  `[extend] useDefault = true`, so the default rules stay on) in its own reviewed design.
 - **[Risk] OpenSpec validation of other in-flight changes fails CI for this change.** →
   Mitigation: that is intended. The spec pull request that lands every change folder is
   validated with `--strict` before it merges.
@@ -1325,6 +1379,11 @@ security gate the project requires.
 4. Once those are green, run `just apply-repo-settings` and `just apply-rulesets`, then
    `just diff-rulesets` (exit 0). Archive the change in the pull request, then merge it
    with `just merge-pr`, through the ruleset.
+   As built, the settings and rulesets were applied while `Security / Result` was still
+   red, so that the merge-guard drill (task 10.6) could run. Until this pull request
+   merges, `main` requires a check that only a branch carrying `security.yml` can
+   produce, so every fix for it lands in this pull request, and no other pull request
+   (Dependabot's included) can merge before it.
 5. Rollback: `gh api -X DELETE repos/u-ways/oss-platform/rulesets/<id>` per managed
    ruleset, and restore merge settings in the web UI. Immutable releases can be switched
    off with `DELETE repos/u-ways/oss-platform/immutable-releases`, but releases already

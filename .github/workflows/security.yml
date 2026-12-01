@@ -1,0 +1,21 @@
+name: "Security"
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+
+  security:
+    name: "Security"
+    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@e9683f08fd9b5379994688a8637b8f376bb00988 # v1.0.0
+    permissions:
+      actions: read # list the run's artifacts (the shared workflow's duplicate check)
+      contents: read # check out the code and read the dependency graph
+      pull-requests: write # post the sticky findings comment
+      security-events: write # the shared workflow's scan jobs declare it, so the call fails at start-up without it; SARIF upload stays off
+    with:
+      licences-policy: .github/licences-policy.yaml # the default policy plus one development-only tool (see the file)

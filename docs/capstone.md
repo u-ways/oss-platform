@@ -1,0 +1,48 @@
+# Capstone coverage
+
+This project doubles as a platform-engineering capstone. This table maps each capstone item
+to the OpenSpec change (or the other repository) that delivers it. IDs are stable and never
+reused. Each delivering change adds the proof of its items here; `add-capstone-demo` extends
+this document with the end-to-end evidence. There is no status column: whether a change has
+landed is recorded by its archive folder and the README roadmap.
+
+| ID | Capstone item | Source | Delivered by | Proof |
+| --- | --- | --- | --- | --- |
+| AREA-1 | Cluster up with every platform pod healthy, Grafana reachable | M7 area: foundation | `add-platform-foundation`, `add-observability` | added by the delivering change |
+| AREA-2 | Gatekeeper blocks a non-compliant workload; Falco watches at runtime | M7 area: security | `add-policy-guardrails`, `add-runtime-security` | added by the delivering change |
+| AREA-3 | Platform API answers; at least three teams, each with its namespaces | M7 area: platform services | `add-openchoreo-core`, `add-team-tenancy` | added by the delivering change |
+| AREA-4 | A team's namespace appears within 30 s of creating the team and goes when the team is deleted | M7 area: automation | `add-team-tenancy` | added by the delivering change |
+| AREA-5 | CLI and portal both work; a team is created end to end through the UI | M7 area: user interfaces | `add-osp-cli`, `add-team-tenancy` | added by the delivering change |
+| AREA-6 | Portal → API → controllers → Kubernetes connected, with one state shown alike in every interface | M7 area: integration | `add-capstone-demo` | added by the delivering change |
+| M8-1 | Argo Rollouts installed with its CRDs | M8 checklist | `add-progressive-delivery` | added by the delivering change |
+| M8-2 | API image built, tagged in two versions and pushed to a registry | M8 checklist | `add-capstone-demo`, `u-ways/fastapi-app-template` | added by the delivering change |
+| M8-3 | Policy denies a plain Deployment in production | M8 checklist | `add-policy-guardrails` | added by the delivering change |
+| M8-4 | Policy denies a Rollout without a strategy | M8 checklist | `add-policy-guardrails` | added by the delivering change |
+| M8-5 | Policy allows a Deployment scaled to 0 behind a Rollout `workloadRef`, and leaves other namespaces alone | M8 checklist | `add-policy-guardrails` | added by the delivering change |
+| M8-6 | The API's Rollout is Healthy in production | M8 checklist | `add-progressive-delivery` | added by the delivering change |
+| M8-7 | Canary pauses at 25 %, promote completes it, abort returns to stable | M8 checklist | `add-progressive-delivery` | added by the delivering change |
+| M8-8 | Rollouts dashboard lists the Rollout as Healthy | M8 checklist | `add-progressive-delivery` | added by the delivering change |
+| M8-9 | Grafana shows the production pods and `rollout_info` | M8 checklist | `add-observability` | added by the delivering change |
+| GRD-1 | Images with critical CVEs denied | M2 guardrail | `add-policy-guardrails` | added by the delivering change |
+| GRD-2 | Missing `commit-sha` or coverage below the bar denied | M2 guardrail | `add-policy-guardrails` | added by the delivering change |
+| GRD-3 | Containers running as root denied at admission | M3 guardrail | `add-policy-guardrails` | added by the delivering change |
+| GRD-4 | Falco alerts on a runtime violation | M3 guardrail | `add-runtime-security` | added by the delivering change |
+| GAP-1 | CVE and coverage policies also cover `argoproj.io/Rollout` | Beyond the course | `add-policy-guardrails` | added by the delivering change |
+| GAP-2 | A failing canary rolls back on its own (AnalysisTemplate) | Beyond the course | `add-progressive-delivery` | added by the delivering change |
+| GAP-3 | Services validate JWTs | Beyond the course | `u-ways/fastapi-app-template` | added by the delivering change |
+| GAP-4 | Team reconciliation is level-triggered | Beyond the course | `add-team-tenancy` | added by the delivering change |
+| GAP-5 | The platform's own components pass its guardrails | Beyond the course | `add-policy-guardrails` | added by the delivering change |
+| RUB-T1 | Components running (15 points) | Rubric: technical | `add-capstone-demo` | added by the delivering change |
+| RUB-T2 | Security policies (10) | Rubric: technical | `add-policy-guardrails` | added by the delivering change |
+| RUB-T3 | API and CLI (10) | Rubric: technical | `add-openchoreo-core`, `add-osp-cli` | added by the delivering change |
+| RUB-T4 | Operator, here reconciliation (10) | Rubric: technical | `add-team-tenancy` | added by the delivering change |
+| RUB-T5 | UI (5) | Rubric: technical | `add-openchoreo-core` | added by the delivering change |
+| RUB-I1 | End-to-end workflow (15) | Rubric: integration | `add-capstone-demo` | added by the delivering change |
+| RUB-I2 | Components connected (10) | Rubric: integration | `add-capstone-demo` | added by the delivering change |
+| RUB-I3 | State consistent across interfaces (5) | Rubric: integration | `add-capstone-demo` | added by the delivering change |
+| RUB-U1 | Explains the architecture (10) | Rubric: understanding | `add-capstone-demo` | added by the delivering change |
+| RUB-U2 | Answers questions on design decisions (10) | Rubric: understanding | `add-capstone-demo` | added by the delivering change |
+
+The M8 checklist rows together are the course brief's minimum viable capstone: an API, a new
+Gatekeeper policy, and an app released through an Argo Rollout that passes it, verified in
+the Rollouts dashboard and in Grafana.

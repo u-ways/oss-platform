@@ -1,0 +1,7 @@
+# Release-note categories for generated notes; the specific category comes first.
+changelog:
+  categories:
+    - title: "⬆️ Dependency updates"
+      labels: [dependencies]
+    - title: "🔧 Changes"
+      labels: ["*"]

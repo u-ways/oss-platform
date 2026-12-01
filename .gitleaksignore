@@ -1,0 +1,10 @@
+# gitleaks fingerprints to ignore, one per line. The shared security workflow honours
+# this file. Every entry names one finding and says why it is not a secret.
+#
+# Commit ca9a194 on the bootstrap-repository branch (pull request #2) quoted an example
+# image reference from a sample plan (the orders-api image with a 12-hex tag) in
+# tasks.md, and generic-api-key read it as a key assignment. It is not a secret, and the
+# next commit removed the quote. The entry is pinned to that one commit, so it cannot
+# hide a finding anywhere else; the squash merge keeps the commit off main, so the entry
+# can be deleted once that pull request has merged.
+ca9a19436a272abcef02898d47d7319f24c1607a:openspec/changes/bootstrap-repository/tasks.md:generic-api-key:275

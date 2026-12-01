@@ -556,7 +556,8 @@ for everyone except the repository admin.
 merge only with the pull request title and body as the commit message, auto-merge
 allowed, branches deleted after merge, read-only default workflow token, secret scanning
 with push protection, Dependabot alerts and security updates, immutable releases,
-description and topics.
+description, topics, and the `dependencies` label that Dependabot and the release notes
+use.
 
 #### Scenario: Merge buttons
 

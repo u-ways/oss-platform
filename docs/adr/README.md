@@ -1,0 +1,36 @@
+# Architecture decision records
+
+An architecture decision record (ADR) captures one significant decision: the problem, what
+was decided, the alternatives and why they lost, and the consequences. ADRs are the
+project's memory of why it looks the way it does, and they win over any other document.
+
+## Writing rules
+
+- One decision per ADR, readable on its own, about 100 lines or fewer.
+- Copy [`000-template.md`](000-template.md) to `NNN-kebab-title.md` with the next free
+  number, and title it with the decision as an imperative.
+- Link every claim to a public source: upstream documentation, release notes, licences.
+- Write what is true when the ADR is written, and date the facts that may change.
+- British English, plain direct prose, sentence-case headings, and no mention of the tools
+  used to write the ADR.
+- An accepted ADR is never rewritten. A new ADR supersedes it, and this index records the
+  supersession.
+
+## Statuses
+
+| Status | Meaning |
+| --- | --- |
+| Proposed | Written and under review, not yet in force. |
+| Accepted | In force. Dated the day the implementing pull request merged. |
+| Superseded | Replaced by a later ADR, named in the index below. |
+| Deprecated | No longer in force, with nothing replacing it. |
+
+## Index
+
+The index is the only place where supersession is recorded.
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [001](001-build-the-idp-on-openchoreo.md) | Build the IDP on OpenChoreo | Accepted |
+| [002](002-adopt-spec-driven-development-with-openspec.md) | Adopt spec-driven development with OpenSpec | Accepted |
+| [003](003-use-just-as-the-only-command-surface.md) | Use just as the only command surface | Accepted |

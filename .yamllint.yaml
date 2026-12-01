@@ -1,0 +1,13 @@
+# yamllint rules for every tracked *.yml and *.yaml file (just check-lint yamllint).
+extends: default
+
+rules:
+  document-start: disable
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false # workflows use the bare key "on"
+  line-length:
+    max: 140
+    allow-non-breakable-inline-mappings: true
+  comments:
+    min-spaces-from-content: 1

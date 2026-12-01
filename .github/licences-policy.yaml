@@ -1,0 +1,43 @@
+# Licence policy for grant, passed to the shared security workflow as licences-policy
+# (.github/workflows/security.yml). The input replaces the built-in policy, so this file
+# copies the default policy of u-ways/oss-security-workflows v1.0.0
+# (.github/actions/grant/default-policy.yaml) unchanged, except for ignore-packages.
+# When the caller's pin moves to a new release, compare this file with that release's
+# default policy and carry over any change.
+#
+# ignore-packages:
+#   yamllint (GPL-3.0-or-later) is a development-only lint tool locked in tools/uv.lock.
+#   `just check-lint` runs it as a separate process; it is never linked into, copied into
+#   or shipped with anything this repository distributes. Every other package, including
+#   any later copyleft dependency, is still checked against the allow list below.
+allow:
+  - 0BSD
+  - Apache-2.0
+  - BlueOak-1.0.0
+  - BSD-2-Clause
+  - BSD-3-Clause
+  - BSL-1.0
+  - CC0-1.0
+  - CC-BY-4.0
+  - EPL-2.0
+  - ISC
+  - LGPL-2.1-only
+  - LGPL-2.1-or-later
+  - LGPL-3.0-only
+  - LGPL-3.0-or-later
+  - MIT
+  - MIT-0
+  - MPL-2.0
+  - OFL-1.1
+  - PSF-2.0
+  - Python-2.0
+  - Unicode-3.0
+  - Unicode-DFS-2016
+  - Unlicense
+  - X11
+  - Zlib
+ignore-packages:
+  - yamllint
+require-license: false
+require-known-license: false
+ignore-concluded-licenses: false
