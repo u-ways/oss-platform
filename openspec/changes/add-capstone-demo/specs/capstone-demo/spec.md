@@ -310,6 +310,27 @@ the identity settings, reading each value from OpenChoreo, never from constants.
 - **THEN** the registration stage fails before any promotion and prints the type it found and the
   `OSP_COMPONENT_TYPE=deployment/rollout-service` remedy
 
+### Requirement: Identity fallbacks leave the demo repository's descriptor alone
+
+When spike S11 takes an identity fallback, the golden path SHALL supply another key-set URL through
+`OSP_APP_OIDC_JWKS_URL` and another audience through `workloadOverrides` env entries on the release
+bindings, and MUST NOT write any `OIDC_*` variable to the demo repository's `workload.yaml`, whose
+checks require `OIDC_AUDIENCE` to equal the app name and reject URLs.
+
+#### Scenario: Key-set URL fallback
+
+- **WHEN** `verify/capstone.toml` sets `oidc_jwks_url` to ThunderID's in-cluster Service URL
+- **THEN** every `osp app create` call runs with `OSP_APP_OIDC_JWKS_URL` set to that URL, the
+  Workload's `OIDC_JWKS_URL` equals it, and the demo repository's `workload.yaml` is unchanged
+
+#### Scenario: Audience fallback
+
+- **WHEN** `verify/capstone.toml` sets `oidc_audience` to the audience ThunderID issues
+- **THEN** the Workload keeps `OIDC_AUDIENCE=capstone-api`, the development, staging and production
+  release bindings carry `OIDC_AUDIENCE` with that value as a `workloadOverrides` env entry, the
+  production entry is in `releases/team-payments/capstone-api/production.yaml`, and the demo
+  repository's `CI.yml` run for the head commit is green
+
 ### Requirement: The server holds no GitHub credentials
 
 Images built on GitHub SHALL reach the cluster without any GitHub credential on the server. When the

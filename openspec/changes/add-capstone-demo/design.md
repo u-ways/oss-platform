@@ -333,6 +333,10 @@ How the drill works:
 
 - A canary starts by changing the live production ReleaseBinding: binding another existing release of
   the component, or adding a `workloadOverrides` env entry; data-plane objects are never edited.
+  As in add-progressive-delivery D12, the drill builds the binding in memory from the committed
+  record, appends its entry to the record's `workloadOverrides.container.env` list and applies the
+  whole binding. It never sends a patch holding only its own entry, because a JSON merge patch
+  replaces the list and would drop entries the record carries, such as D15's `OIDC_AUDIENCE`.
 - Promote and abort use `just promote-rollout capstone-api team-payments` and `just abort-rollout
   capstone-api team-payments`.
 - The traffic split is measured on `/health`, which is anonymous, never counted and never faulted:
@@ -440,21 +444,47 @@ line of defence.
 The template refuses to start without `OIDC_ISSUER`, and only authenticated requests can be faulted,
 so the golden path and the drill depend on identity being right:
 
-- `osp` writes `OIDC_ISSUER=http://thunder.openchoreo.localhost:8180`, `OIDC_AUDIENCE=capstone-api`
-  and `OIDC_JWKS_URL=http://thunder.openchoreo.localhost:8180/oauth2/jwks` into the Workload; the
-  registration stage asserts all three.
+- The Workload carries `OIDC_ISSUER=http://thunder.openchoreo.localhost:8180`,
+  `OIDC_AUDIENCE=capstone-api` (from the demo repository's `workload.yaml`, where the template sets
+  it to the app name) and `OIDC_JWKS_URL=http://thunder.openchoreo.localhost:8180/oauth2/jwks` (the
+  issuer and key set are appended by `osp`); the registration stage asserts all three.
 - Callers (the development stage, the auth checks, the drill's load) use a client-credentials token
   for `oss-platform-automation` from `POST /oauth2/token`, sent only to the demo app over loopback.
 - Spike S11, before any check is written, proves on a development pod: the token's `iss` equals the
   issuer above; its `aud` is accepted as `capstone-api`; the pod reaches the JWKS URL through
   OpenChoreo's data-plane network policies; the protected route answers 200 with the token, 401
   without one and 401 with a forged one.
-- Fallbacks: if the token's `aud` cannot be `capstone-api`, the demo repository's `workload.yaml`
-  sets `OIDC_AUDIENCE` to the audience ThunderID issues (one commit through the same path as D7;
-  `osp` keeps values that `workload.yaml` sets); if the hairpin URL is blocked, `workload.yaml` sets
-  `OIDC_JWKS_URL` to ThunderID's in-cluster Service; if that is blocked too, the gap is recorded in the
-  ADR and handed to team tenancy as an egress rule for team cells, and the auth checks and the
-  automatic abort report FAIL with that reason.
+- Fallbacks never touch the demo repository's `workload.yaml` (issue #8). The template's descriptor
+  checks (template design D2) require `OIDC_AUDIENCE` to equal the app name and reject any URL or
+  host and port, so such a commit would turn `Validate` red, and with it `Publish`, `osp` and
+  stage 3. Both fallbacks are optional keys of `verify/capstone.toml`, empty by default:
+  - Key set: if the hairpin URL is blocked, `oidc_jwks_url` names ThunderID's in-cluster Service.
+    The one helper that builds `osp`'s environment passes it as `OSP_APP_OIDC_JWKS_URL` to every
+    `osp app create` call (stages 1 and 10, and the relay re-runs in stages 2 and 11); `osp`
+    appends it because `workload.yaml` does not set `OIDC_JWKS_URL`. If that is blocked too, the
+    gap is recorded in the ADR and handed to team tenancy as an egress rule for team cells, and the
+    auth checks and the automatic abort report FAIL with that reason.
+  - Audience: if the token's `aud` cannot be `capstone-api`, `oidc_audience` names the audience
+    ThunderID issues, and the golden path sets it as an `OIDC_AUDIENCE` entry in
+    `workloadOverrides.container.env`. The Workload keeps `OIDC_AUDIENCE=capstone-api` either way.
+    On `capstone-api-development` the entry is set at the start of stage 5, once stage 1 has
+    created the binding and before the auth check, and set again at the start of stage 12 if the
+    `osp` re-run in stage 10 dropped it. On `capstone-api-staging` it is set in stages 7 and 14,
+    right after `occ component deploy` and before the Ready check.
+  - Production audience: the entry goes into `releases/team-payments/capstone-api/production.yaml`
+    just before each `release-canary` call (stages 8 and 15). That apply starts a canary anyway,
+    so the entry never starts an unplanned one: applied on its own, it would change the production
+    pod template, which starts a canary paused at 25% (add-progressive-delivery D3), and stage 8
+    would never reach Healthy 4/4. On a fresh platform the file does not exist yet, so the golden
+    path writes the complete record in add-progressive-delivery D8's shape: ReleaseBinding
+    `capstone-api-production` in `team-payments` with `environment: production`, `owner`,
+    `componentTypeEnvironmentConfigs: {replicas: 4}` and the entry, and no `releaseName`.
+    `release-canary` then takes its update path and only sets `spec.releaseName`; a file holding
+    only the entry would lose the environment, owner and replicas, and fail to render with "at
+    least 4 replicas". When the file exists, the golden path adds the entry if it is missing and
+    changes nothing else. `apply-release` re-applies the whole file, and the drill adds its
+    overrides to the record's env list rather than replacing it (D10), so the entry survives every
+    release, the drill's override and its restore.
 - The forged token for `capstone.rejects-forged-token` is an RS256 JWT with the expected issuer and
   audience, signed on the server with a throwaway key from `openssl genpkey` (the standard library
   has no RSA), so it proves the signature is checked against the key set, not just parsed.
@@ -640,6 +670,10 @@ missing identity setting (the usual cause of a crash-looping template pod), is n
 remedy rather than left as a timeout. When production already runs the head commit,
 stages 1 to 8 are verified and skipped, so a re-run costs one release.
 
+When spike S11 recorded an identity fallback, the stages above also apply it, as D15 lists:
+`OSP_APP_OIDC_JWKS_URL` on the `osp` calls in stages 1, 2, 10 and 11, and the `OIDC_AUDIENCE`
+override in stages 5, 7, 8, 12, 14 and 15.
+
 ## Capstone drill
 
 `just drill-capstone` (`server` group). Rows use the layer id `drill`. It normally starts from the
@@ -789,8 +823,8 @@ Environment flags are not used for these options, because delegation drops works
 | Prometheus, Grafana, PromQL | add-observability | Prometheus URL above, data source uid `prometheus`, Secret `monitoring/grafana-admin`, `verify-promql` sets and check names, `query-prometheus` |
 | Rollout, analysis, releases | add-progressive-delivery | `deployment/rollout-service`, `success-rate`, `releases/<ns>/<c>/`, `release-canary c r [ns]`, `apply-release c [ns]`, `apply-releases`, `promote-rollout c [ns]`, `abort-rollout c [ns]`, `get-rollout c [ns]`, `apply-drill`, `import-rollout-probe` (fallback F-B only), `drill-canary` (probe only), `open-rollouts`, dashboard API on server `127.0.0.1:3100` |
 | teams | add-team-tenancy | `teams/*.yaml`, `team-<name>`, project `<name>`, portal owner `group:default/team-<name>`, `verify-teams`, `test-team-tenancy`, `seed-teams`, `apply-teams`, the controller's managed-by label |
-| app lifecycle | add-osp-cli | `osp app create … --format json` and its steps (`package`, `OSP_PULL_CHECK`), `osp.failed`, `OSP_OPENCHOREO_TOKEN`, `OSP_COMPONENT_TYPE`, `osp app list` and `osp team list` JSON shapes, `osp doctor --format json`, `install-desk-tools`, `osp-smoke-api` |
-| demo app behaviour | fastapi-app-template | port 8080, `/health` `version` and `metadata.buildSha`, `/greetings/{name}` (authenticated), OpenAPI `security`, `.project-version`, `FAULT_EVERY` inside auth, `http_requests_total{method,route,status}`, `CI.yml` jobs and the `test-reports` artefact, image tags |
+| app lifecycle | add-osp-cli | `osp app create … --format json` and its steps (`package`, `OSP_PULL_CHECK`), `osp.failed`, `OSP_OPENCHOREO_TOKEN`, `OSP_COMPONENT_TYPE`, `OSP_APP_OIDC_JWKS_URL` (`osp` appends `OIDC_ISSUER` and `OIDC_JWKS_URL` only when `workload.yaml` lacks them), `osp app list` and `osp team list` JSON shapes, `osp doctor --format json`, `install-desk-tools`, `osp-smoke-api` |
+| demo app behaviour | fastapi-app-template | port 8080, `/health` `version` and `metadata.buildSha`, `/greetings/{name}` (authenticated), OpenAPI `security`, `.project-version`, `FAULT_EVERY` inside auth, `http_requests_total{method,route,status}`, `CI.yml` jobs and the `test-reports` artefact, image tags, `workload.yaml` descriptor checks: `OIDC_AUDIENCE` equals the app name, no URL or host and port, each variable once |
 | scan document | oss-security-workflows | normalised findings `oss-security-workflows/findings/v1` (`counts.critical`, `counts.high`), container gate `CRITICAL\|fixed`, artefact names `<tool>.scan[.<slug>].json` |
 
 The siblings now agree on the Rollouts dashboard NodePort (30031 behind server port 3100, the
@@ -811,7 +845,7 @@ and `capstone.dashboard-lists-rollout` still fail loudly if either drifts.
 | S7 | Does `/health` report `metadata.buildSha` through the gateway, and is `.project-version` the only version source the release commit must change? | Replica split from the Rollout status; the release commit edits the file the template documents. |
 | S8 | Can the portal catalogue API be read with a token from the documented login flow? | Keep `golden-path.portal-shows-app` MANUAL and put the browser check in the prep list. |
 | S9 | Does a contents-API commit pass the demo repository's ruleset? | Open a pull request and squash-merge it once its checks pass. |
-| S11 | Identity (D15): the token's `iss` and `aud`, JWKS reachability from a development pod, and 200/401/401 for token, none and forged. | The `workload.yaml` overrides in D15; if JWKS stays unreachable, record the gap and report the auth checks and the automatic abort as FAIL with the reason. |
+| S11 | Identity (D15): the token's `iss` and `aud`, JWKS reachability from a development pod, and 200/401/401 for token, none and forged. | The D15 fallbacks: `OSP_APP_OIDC_JWKS_URL` from `verify/capstone.toml`, and an `OIDC_AUDIENCE` release binding override; never a `workload.yaml` edit (issue #8). If JWKS stays unreachable, record the gap and report the auth checks and the automatic abort as FAIL with the reason. |
 
 S10 of the earlier draft (field-manager survival) is gone, because D8 no longer writes into the live
 constraints outside `apply-policies`.
@@ -852,6 +886,10 @@ stated floor (1.53) and raises it if that version lacks the attribute.
   evidence records peak memory from the observability footprint check.
 - [A rebuild invalidates tokens and client secrets] → the rebuild path logs in again with the new
   automation secret before any stage that needs the API.
+- [An identity fallback edits the demo repository's `workload.yaml`] → the template's descriptor
+  checks reject it, `Validate` and `Publish` fail and the golden path stalls; D15's fallbacks use
+  `OSP_APP_OIDC_JWKS_URL` and release binding overrides instead, and a unit test fails if any stage
+  writes `workload.yaml` (issue #8).
 
 ## Migration Plan
 

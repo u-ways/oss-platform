@@ -61,8 +61,9 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
 - [ ] 1.9 Spike S11 (needs the demo app, before group 3): fetch a client-credentials token for
   `oss-platform-automation`, decode its `iss` and `aud`, check from a development pod that the JWKS
   URL answers through the data-plane network policies, and call the protected route with the token,
-  without one and with a forged RS256 token. Verify: the outcome and any `workload.yaml` override
-  taken are recorded in design D15.
+  without one and with a forged RS256 token. Verify: the outcome and any fallback taken
+  (`oidc_jwks_url` or `oidc_audience` in `verify/capstone.toml`, issue #8) are recorded in design
+  D15, the demo repository's `workload.yaml` is unchanged, and its latest `CI.yml` run is green.
 - [ ] 1.10 Spike S9 (needs the demo app): commit a `.project-version` patch bump through the
   contents API and record whether the demo repository's ruleset accepts it. Verify: the chosen commit
   path is recorded in design D7.
@@ -156,10 +157,11 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
 ## 4. Golden-path run
 
 - [ ] 4.1 Write `verify/capstone.toml` (app, team, owner, expected type and port, sample route,
-  timeouts, platform namespaces, evidence age, masterplan version keys) and the stage engine:
-  ordered stages, per-stage timeout and duration, stop at the first failure with its evidence,
-  skip-if-already-true, and the three summary durations. Verify: unit tests for ordering, stop, skip
-  and timing with fake stages.
+  timeouts, platform namespaces, evidence age, masterplan version keys, and D15's optional
+  `oidc_jwks_url` and `oidc_audience` keys, empty by default and set from 1.9's recorded outcome)
+  and the stage engine: ordered stages, per-stage timeout and duration, stop at the first failure
+  with its evidence, skip-if-already-true, and the three summary durations. Verify: unit tests for
+  ordering, stop, skip and timing with fake stages.
 - [ ] 4.2 Implement the `run-golden-path` recipe with `[arg(… long=…, pattern="yes|no")]` and the
   `preflight` stage: `osp doctor`, the owner's token scopes (`read:packages` only with
   `--relay=yes`, with the `gh auth refresh` remedy), ssh reachability, the two tunnels, the
@@ -168,19 +170,38 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   accepted, `confirm=yes` rejected), exit 2 without `--confirm=yes` when the repository is missing
   with only the read call made and no GitHub write, the scope remedy, and that the owner's occ home is
   never touched.
-- [ ] 4.3 Implement `create`, `ci-green` and `registered` (needs the demo app for the live part):
+- [ ] 4.3 Implement the D15 identity fallbacks (issue #8) before the stages that use them; they act
+  only when 1.9 recorded a fallback. One helper builds `osp`'s environment and adds
+  `OSP_APP_OIDC_JWKS_URL` from `oidc_jwks_url` for every `osp app create` call (stages 1 and 10,
+  and the relay re-runs in stages 2 and 11). `oidc_audience` becomes an `OIDC_AUDIENCE` entry in
+  `workloadOverrides.container.env`: on `capstone-api-development` at the start of stage 5, and
+  again at the start of stage 12 if it is missing; on `capstone-api-staging` in stages 7 and 14,
+  right after `occ component deploy` and before the Ready check; and in
+  `releases/team-payments/capstone-api/production.yaml` just before each `release-canary` (stages 8
+  and 15). When that file is missing, the golden path writes the complete record in
+  add-progressive-delivery D8's shape (`environment: production`, `owner`,
+  `componentTypeEnvironmentConfigs: {replicas: 4}` and the entry, no `releaseName`), so
+  `release-canary` takes its update path; when it exists, it adds only the entry. No stage writes an
+  `OIDC_*` variable to the demo repository's `workload.yaml`. Verify: unit tests prove that the
+  helper's environment carries `OSP_APP_OIDC_JWKS_URL` for each of the four calls only when
+  `oidc_jwks_url` is set; that the binding and record edits carry `OIDC_AUDIENCE` only when
+  `oidc_audience` is set; that running `release-canary`'s yq edit of `.spec.releaseName` on the
+  written record keeps the entry, `environment`, `owner` and `replicas: 4`; that an existing record
+  gains only the entry, and a second run changes nothing; and that no stage writes
+  `workload.yaml`. The live part runs with 4.7 and 4.9.
+- [ ] 4.4 Implement `create`, `ci-green` and `registered` (needs the demo app for the live part):
   `osp app create … --format json` with `OSP_OPENCHOREO_TOKEN`, classification of `osp.failed`
   (`package` goes to stage 2; anything else stops with osp's record), the CI evidence including
   `Security / Result` and `Publish`, and the Component and Workload assertions with the remedy text.
   Verify: unit tests for each `osp.failed` step, a failed CI run that stops with its URL, and a
   `deployment/service` registration that fails with the `OSP_COMPONENT_TYPE` remedy.
-- [ ] 4.4 Implement the `image` stage and the `import-image` server recipe with its wrapper and bats
+- [ ] 4.5 Implement the `image` stage and the `import-image` server recipe with its wrapper and bats
   test: the anonymous check from the server, the remedies text, and the opt-in relay (temporary
   `DOCKER_CONFIG`, pull, `docker save | ssh … docker load`, `just import-image`, logout, `osp` re-run
   with `OSP_PULL_CHECK=warn`). Verify: unit tests for public, private-without-relay and relay paths
   (fake HTTP and processes) prove no credential is passed to the server and the temporary config is
   removed; live (needs the demo app), the stage passes on the chosen path.
-- [ ] 4.5 Implement `record-policy-data` and the `verify-image-admission` server recipe with its
+- [ ] 4.6 Implement `record-policy-data` and the `verify-image-admission` server recipe with its
   wrapper and bats test: artefact download, counts from the normalised findings document, coverage,
   input validation, yq edits of the two constraint files, `just apply-policies`, the admission dry
   run, and the printed `git` lines; the S6 fallback when artefacts are missing. Verify: unit tests
@@ -188,21 +209,23 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   `ghcr.io/u-ways/capstone-api`), an in-place update of an existing key, and a denied dry run that
   stops before staging; `just check-policies` passes with the edited files; live (needs the demo
   app), the dry run is admitted.
-- [ ] 4.6 Implement `development`, `staging` and `production` (needs the demo app for the live
+- [ ] 4.7 Implement `development`, `staging` and `production` (needs the demo app for the live
   part): binding readiness from `occ`, endpoint checks through the `apps` tunnel with the host header,
   `occ component deploy --to staging`, `just release-canary capstone-api <release> team-payments` on
   a fresh platform, and settling an existing production (promote a paused canary, or apply the
   recorded release). Verify: unit tests with recorded `occ` output for both production cases; live,
   the first run ends with production Healthy 4/4 and `releases/team-payments/capstone-api/` changed
-  in the working tree.
-- [ ] 4.7 Implement `release-commit` (contents API, or a pull request squash-merged per 1.10).
+  in the working tree, and when 1.9 took a fallback (4.3), the protected route answers 200 with the
+  token in development and the demo repository's latest `CI.yml` run is green.
+- [ ] 4.8 Implement `release-commit` (contents API, or a pull request squash-merged per 1.10).
   Verify: unit tests for both commit paths and for the patch bump of `.project-version`.
-- [ ] 4.8 Implement the second-release stages and `production-canary` (needs the demo app for the
+- [ ] 4.9 Implement the second-release stages and `production-canary` (needs the demo app for the
   live part): paused at step 1, 1 canary and 3 stable pods Ready, background AnalysisRun Running, no
   denial event newer than the canary ReplicaSet, `just list-violations` totals 0. Verify: live,
   `just run-golden-path --confirm=yes` ends with exit 0, every stage PASS and the three durations
-  printed.
-- [ ] 4.9 Write the golden-path section of `docs/capstone-demo.md`: prerequisites, the owner's
+  printed, and when 1.9 took a fallback (4.3), the protected route answers 200 with the token in
+  production.
+- [ ] 4.10 Write the golden-path section of `docs/capstone-demo.md`: prerequisites, the owner's
   go-ahead, the confirmation and relay options, making the package public as the primary path, each
   stage with its evidence, timings from the live run, and how to commit the release record with the
   policy data. Verify: the documented commands match `just --list` (the docs check in `check-lint`).
@@ -219,7 +242,9 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   aborted, `promote --full` if paused with the recorded release as canary, wait Healthy) that also
   runs on SIGINT and SIGTERM. Verify: unit tests with a fake cluster prove the restore after a failure
   at step 2 ends Healthy on the recorded release, after an interrupt during step 5 exits 130, and
-  that the auto-abort step fails before starting the canary when no token can be fetched.
+  that the auto-abort step fails before starting the canary when no token can be fetched; and that,
+  for a production record carrying D15's `OIDC_AUDIENCE` entry, the binding the fault step applies
+  keeps that entry beside `FAULT_EVERY=2`, and the restore leaves it in place.
 - [ ] 5.3 Add the `drill-capstone` server recipe, `scripts/drill-capstone.sh` and its bats test, and
   the marker-delimited JSON output. Verify (needs the demo app): live, starting from the golden
   path's paused canary, all six `drill.*` rows pass, the auto-abort time is recorded, production ends

@@ -146,7 +146,7 @@ Pods rendered by the type SHALL run with `runAsNonRoot: true`, an explicit `runA
 `runAsGroup` (default 65534), seccomp `RuntimeDefault`, no privilege escalation, all
 capabilities dropped, a read-only root filesystem with a writable `/tmp`, resource requests
 and limits, no mounted service account token, and readiness and liveness probes on port
-`http`.
+`http`. The readiness probe MUST have `timeoutSeconds: 3`.
 
 #### Scenario: Defaults applied
 - **WHEN** a component sets no security parameters
@@ -156,6 +156,11 @@ and limits, no mounted service account token, and readiness and liveness probes 
 #### Scenario: Image user overridden
 - **WHEN** a component sets parameter `runAsUser: 65532`
 - **THEN** the rendered pod template runs as UID 65532
+
+#### Scenario: Readiness probe allows a slow health check
+- **WHEN** a component is rendered in any environment
+- **THEN** the container's readiness probe is an `httpGet` of `readinessPath` on port `http` with `timeoutSeconds: 3`
+- **AND** in `production` the Rollout has no pod template of its own and takes the Deployment's, with that probe, through `workloadRef`
 
 ### Requirement: commit-sha annotation for the coverage policy
 The type SHALL annotate the Deployment and the Rollout with `commit-sha` from the `commitSha`
@@ -213,6 +218,21 @@ analysis can tell canary from stable series.
 #### Scenario: Series per hash
 - **WHEN** a production canary is paused at 25% and receiving traffic
 - **THEN** Prometheus holds request series for the component's namespace under two distinct `rollouts_pod_template_hash` values
+
+### Requirement: External routes do not forward metrics
+The type SHALL render, in every external HTTPRoute, a rule for the path that reaches the app's
+`/metrics` (`/<component>-<endpoint>/metrics`) with no backend, so that the gateway never
+forwards a metrics request to the pods. Every other path MUST still reach the Service, and
+Prometheus MUST keep scraping `/metrics` on port `http` from the pods directly.
+
+#### Scenario: Metrics not served through the gateway
+- **WHEN** a client sends `GET /<component>-http/metrics` to the data-plane gateway for a component whose `http` endpoint has `external` visibility
+- **THEN** the response is not HTTP 200 and its body has no Prometheus `# HELP` line
+- **AND** `GET /<component>-http/health` through the same gateway returns HTTP 200
+
+#### Scenario: Encoded metrics path not served
+- **WHEN** the same client sends `GET /<component>-http/%6Detrics`
+- **THEN** the response body has no Prometheus `# HELP` line
 
 ### Requirement: Automatic rollback on a failing canary
 Every production Rollout SHALL run background analysis from step 1 with the `success-rate`
