@@ -38,6 +38,11 @@ check-lint *steps:
 check-tests:
     bats --recursive tests
 
+# Copy this working tree to the server (ignored files such as .env never leave)
+[group('server')]
+sync-server:
+    scripts/sync-server.sh
+
 # Rewrite the justfile and every imported *.just file in just's canonical format
 [group('check')]
 format-justfile:

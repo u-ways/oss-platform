@@ -110,7 +110,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 4. Server delegation
 
-- [ ] 4.1 Add `scripts/lib/delegate.sh` (D3, D4), `scripts/sync-server.sh`, the
+- [x] 4.1 Add `scripts/lib/delegate.sh` (D3, D4), `scripts/sync-server.sh`, the
   `sync-server` recipe, `tests/lib/delegate.bats` and `tests/sync-server.bats` (D9 rows,
   with a real local rsync). Verify that the bats tests pass and that `just sync-server`
   from the workstation leaves no `.env`, `.claude/settings.local.json` or
