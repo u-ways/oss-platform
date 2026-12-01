@@ -224,6 +224,20 @@ class ComponentTypeTest(unittest.TestCase):
             self.assertIn(rid, self.resources)
 
 
+class NoticeTest(unittest.TestCase):
+    """The type is derived from OpenChoreo's sample service type (Apache-2.0): NOTICE says so."""
+
+    def test_notice_names_the_type_and_its_upstream(self):
+        notice = (ROOT / "NOTICE").read_text()
+        rel = "platform/progressive-delivery/component-types/rollout-service.yaml"
+        self.assertIn(rel, notice)
+        self.assertIn("Modified from samples/getting-started/component-types/service.yaml at tag v1.3.3", notice)
+        self.assertTrue((ROOT / rel).is_file())
+        self.assertIn("Modified from samples/getting-started/component-types/service.yaml of OpenChoreo v1.3.3",
+                      " ".join(TYPE.read_text().split()))
+        self.assertTrue((ROOT / "LICENSES" / "Apache-2.0.txt").is_file())
+
+
 class OwnershipTest(unittest.TestCase):
     """No second Argo Rollouts monitor or Grafana dashboard (add-observability owns both)."""
 
