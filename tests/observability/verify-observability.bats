@@ -60,6 +60,18 @@ verify() {
   [[ "$output" == *"Service openchoreo-observability-plane/openchoreo-observability-prometheus is NodePort"* ]]
 }
 
+@test "a LoadBalancer Service in monitoring fails objects-and-exposure" {
+  FAKE_LB_SERVICE=grafana-public verify objects-and-exposure
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"monitoring has a LoadBalancer Service: service/grafana-public"* ]]
+}
+
+@test "an HTTPRoute lookup that fails is reported, not read as none" {
+  FAKE_NO_HTTPROUTES=1 verify objects-and-exposure
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"cannot list httproutes.gateway.networking.k8s.io in monitoring: error: the server doesn't have a resource type"* ]]
+}
+
 @test "a container without a memory limit fails memory-limits" {
   FAKE_NO_LIMITS=1 verify memory-limits
   [ "$status" -eq 1 ]
@@ -74,6 +86,8 @@ verify() {
 }
 
 @test "with Grafana down its items fail and the PromQL item runs through the API server" {
+  # Grafana scaled to zero has no scrape target, so grafana-scraped has no data
+  answer 'job="grafana"' none
   FAKE_GRAFANA_DOWN=1 verify
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL grafana-health"* ]]
@@ -82,7 +96,9 @@ verify() {
   [[ "$output" == *"FAIL dashboards"* ]]
   [[ "$output" == *"FAIL workloads-ready: deployment monitoring/grafana has /0 available replicas"* ]]
   [[ "$output" == *"NOTE promql-platform: through the API server"* ]]
-  [[ "$output" == *"PASS promql-platform"* ]]
+  [[ "$output" == *"FAIL promql-platform: through apiserver: FAIL  grafana-scraped  "* ]]
+  # every other platform check passes
+  [ "$(grep 'through apiserver: FAIL' <<<"$output" | grep -vc 'grafana-scraped')" -eq 0 ]
   [[ "$output" == *"PASS module-release"* && "$output" == *"PASS adapter"* ]]
   grep -q 'get --raw /api/v1/namespaces/openchoreo-observability-plane/services/http:openchoreo-observability-prometheus:9091/proxy/api/v1/query' "$CALLS"
 }

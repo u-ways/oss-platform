@@ -206,7 +206,7 @@ item_adapter() {
 }
 
 item_objects_and_exposure() {
-  local problems=() got node names name exposed
+  local problems=() got node names name exposed kind
   kubectl -n "$OBS_NS" get networkpolicy allow-prometheus-api >/dev/null 2>&1 || problems+=("NetworkPolicy $OBS_NS/allow-prometheus-api is missing")
   kubectl -n "$OBS_GRAFANA_NS" get servicemonitor argo-rollouts >/dev/null 2>&1 || problems+=("ServiceMonitor $OBS_GRAFANA_NS/argo-rollouts is missing")
   node="$(obs_registry node)" || return 1
@@ -218,8 +218,17 @@ item_objects_and_exposure() {
     got="$(kubectl -n "$OBS_NS" get service "$name" -o 'jsonpath={.spec.type}' 2>/dev/null)" || continue
     [[ "$got" != NodePort && "$got" != LoadBalancer ]] || problems+=("Service $OBS_NS/$name is $got; Prometheus and Alertmanager are not published")
   done
-  exposed="$(kubectl -n "$OBS_GRAFANA_NS" get ingresses,httproutes -o name 2>/dev/null || true)"
-  [[ -z "$exposed" ]] || problems+=("$OBS_GRAFANA_NS has other exposure: ${exposed//$'\n'/, }")
+  # Each kind on its own, so a lookup that fails is reported rather than read as "none found"
+  for kind in ingresses.networking.k8s.io httproutes.gateway.networking.k8s.io; do
+    exposed="$(kubectl -n "$OBS_GRAFANA_NS" get "$kind" -o name 2>&1)" ||
+      { problems+=("cannot list $kind in $OBS_GRAFANA_NS: ${exposed%%$'\n'*}"); continue; }
+    [[ -z "$exposed" ]] || problems+=("$OBS_GRAFANA_NS has other exposure: ${exposed//$'\n'/, }")
+  done
+  got="$(kubectl -n "$OBS_GRAFANA_NS" get services -o json 2>&1)" ||
+    { problems+=("cannot list the Services in $OBS_GRAFANA_NS: ${got%%$'\n'*}"); got='{"items":[]}'; }
+  exposed="$(jq -r '.items[] | select(.spec.type == "LoadBalancer") | "service/\(.metadata.name)"' <<<"$got" 2>&1)" ||
+    { problems+=("cannot read the Services in $OBS_GRAFANA_NS: ${exposed%%$'\n'*}"); exposed=""; }
+  [[ -z "$exposed" ]] || problems+=("$OBS_GRAFANA_NS has a LoadBalancer Service: ${exposed//$'\n'/, }")
   ((${#problems[@]} == 0)) || { printf '%s\n' "${problems[@]}"; return 1; }
 }
 

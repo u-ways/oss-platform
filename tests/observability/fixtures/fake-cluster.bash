@@ -16,6 +16,8 @@
 #   FAKE_NO_STS             a StatefulSet the operator never creates (its resource never reports
 #                           Reconciled, as on a real cluster)
 #   FAKE_PLANE              a ClusterObservabilityPlane exists (uninstall tests)
+#   FAKE_LB_SERVICE         a Service of that name and type LoadBalancer in monitoring
+#   FAKE_NO_HTTPROUTES      listing HTTPRoutes fails (no such resource type)
 # Every curl call also appends "stdin <first line>" to $CALLS when curl reads its config from
 # stdin, so tests can order a login against other calls.
 
@@ -137,7 +139,12 @@ do_kubectl() {
     *"get service grafana -o jsonpath="*) echo "NodePort 30030" ;;
     *"get service "*"-o jsonpath={.spec.type}"*)
       if [[ -n "${FAKE_MODULE_NODEPORT:-}" && "$all" == *"service $FAKE_MODULE_NODEPORT "* ]]; then echo NodePort; else echo ClusterIP; fi ;;
-    *"get ingresses,httproutes -o name"*) exit 0 ;;
+    "-n monitoring get ingresses.networking.k8s.io -o name") exit 0 ;;
+    "-n monitoring get httproutes.gateway.networking.k8s.io -o name")
+      [[ -z "${FAKE_NO_HTTPROUTES:-}" ]] || { echo "error: the server doesn't have a resource type \"httproutes\"" >&2; exit 1; } ;;
+    "-n monitoring get services -o json")
+      jq -n -c --arg lb "${FAKE_LB_SERVICE:-}" '{items: ([{metadata: {name: "grafana"}, spec: {type: "NodePort"}}]
+        + (if $lb != "" then [{metadata: {name: $lb}, spec: {type: "LoadBalancer"}}] else [] end))}' ;;
     "api-resources --api-group=constraints.gatekeeper.sh -o name")
       [[ "${FAKE_GATEKEEPER:-}" == absent ]] || echo k8srequiredlabels.constraints.gatekeeper.sh ;;
     "get constraints -o json")
