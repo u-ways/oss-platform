@@ -157,10 +157,10 @@ and limits, no mounted service account token, and readiness and liveness probes 
 - **WHEN** a component sets parameter `runAsUser: 65532`
 - **THEN** the rendered pod template runs as UID 65532
 
-#### Scenario: Readiness waits for a slow health check
+#### Scenario: Readiness probe allows a slow health check
 - **WHEN** a component is rendered in any environment
 - **THEN** the container's readiness probe is an `httpGet` of `readinessPath` on port `http` with `timeoutSeconds: 3`
-- **AND** a pod whose `/health` answers 200 after about 2 seconds, because a dependency check is slow, stays Ready
+- **AND** in `production` the Rollout has no pod template of its own and takes the Deployment's, with that probe, through `workloadRef`
 
 ### Requirement: commit-sha annotation for the coverage policy
 The type SHALL annotate the Deployment and the Rollout with `commit-sha` from the `commitSha`

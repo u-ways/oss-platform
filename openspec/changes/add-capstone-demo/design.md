@@ -333,6 +333,10 @@ How the drill works:
 
 - A canary starts by changing the live production ReleaseBinding: binding another existing release of
   the component, or adding a `workloadOverrides` env entry; data-plane objects are never edited.
+  As in add-progressive-delivery D12, the drill builds the binding in memory from the committed
+  record, appends its entry to the record's `workloadOverrides.container.env` list and applies the
+  whole binding. It never sends a patch holding only its own entry, because a JSON merge patch
+  replaces the list and would drop entries the record carries, such as D15's `OIDC_AUDIENCE`.
 - Promote and abort use `just promote-rollout capstone-api team-payments` and `just abort-rollout
   capstone-api team-payments`.
 - The traffic split is measured on `/health`, which is anonymous, never counted and never faulted:
@@ -453,18 +457,34 @@ so the golden path and the drill depend on identity being right:
 - Fallbacks never touch the demo repository's `workload.yaml` (issue #8). The template's descriptor
   checks (template design D2) require `OIDC_AUDIENCE` to equal the app name and reject any URL or
   host and port, so such a commit would turn `Validate` red, and with it `Publish`, `osp` and
-  stage 3. If the hairpin URL is blocked, `verify/capstone.toml` sets `oidc_jwks_url` to
-  ThunderID's in-cluster Service, and the golden path passes it as `OSP_APP_OIDC_JWKS_URL` to every
-  `osp app create` call (`osp` appends it because `workload.yaml` does not set `OIDC_JWKS_URL`). If
-  that is blocked too, the gap is recorded in the ADR and handed to team tenancy as an egress rule
-  for team cells, and the auth checks and the automatic abort report FAIL with that reason. If the
-  token's `aud` cannot be `capstone-api`, `verify/capstone.toml` sets `oidc_audience` to the
-  audience ThunderID issues. The golden path then sets it as a `workloadOverrides.container.env`
-  entry on `capstone-api-development` and `capstone-api-staging`, and in
-  `releases/team-payments/capstone-api/production.yaml` before the first `release-canary`.
-  `release-canary` only sets `spec.releaseName`, and `apply-release` re-applies the whole file, so
-  the production entry survives every release, the drill's override and its restore. The Workload
-  keeps `OIDC_AUDIENCE=capstone-api` either way.
+  stage 3. Both fallbacks are optional keys of `verify/capstone.toml`, empty by default:
+  - Key set: if the hairpin URL is blocked, `oidc_jwks_url` names ThunderID's in-cluster Service.
+    The one helper that builds `osp`'s environment passes it as `OSP_APP_OIDC_JWKS_URL` to every
+    `osp app create` call (stages 1 and 10, and the relay re-runs in stages 2 and 11); `osp`
+    appends it because `workload.yaml` does not set `OIDC_JWKS_URL`. If that is blocked too, the
+    gap is recorded in the ADR and handed to team tenancy as an egress rule for team cells, and the
+    auth checks and the automatic abort report FAIL with that reason.
+  - Audience: if the token's `aud` cannot be `capstone-api`, `oidc_audience` names the audience
+    ThunderID issues, and the golden path sets it as an `OIDC_AUDIENCE` entry in
+    `workloadOverrides.container.env`. The Workload keeps `OIDC_AUDIENCE=capstone-api` either way.
+    On `capstone-api-development` the entry is set at the start of stage 5, once stage 1 has
+    created the binding and before the auth check, and set again at the start of stage 12 if the
+    `osp` re-run in stage 10 dropped it. On `capstone-api-staging` it is set in stages 7 and 14,
+    right after `occ component deploy` and before the Ready check.
+  - Production audience: the entry goes into `releases/team-payments/capstone-api/production.yaml`
+    just before each `release-canary` call (stages 8 and 15). That apply starts a canary anyway,
+    so the entry never starts an unplanned one: applied on its own, it would change the production
+    pod template, which starts a canary paused at 25% (add-progressive-delivery D3), and stage 8
+    would never reach Healthy 4/4. On a fresh platform the file does not exist yet, so the golden
+    path writes the complete record in add-progressive-delivery D8's shape: ReleaseBinding
+    `capstone-api-production` in `team-payments` with `environment: production`, `owner`,
+    `componentTypeEnvironmentConfigs: {replicas: 4}` and the entry, and no `releaseName`.
+    `release-canary` then takes its update path and only sets `spec.releaseName`; a file holding
+    only the entry would lose the environment, owner and replicas, and fail to render with "at
+    least 4 replicas". When the file exists, the golden path adds the entry if it is missing and
+    changes nothing else. `apply-release` re-applies the whole file, and the drill adds its
+    overrides to the record's env list rather than replacing it (D10), so the entry survives every
+    release, the drill's override and its restore.
 - The forged token for `capstone.rejects-forged-token` is an RS256 JWT with the expected issuer and
   audience, signed on the server with a throwaway key from `openssl genpkey` (the standard library
   has no RSA), so it proves the signature is checked against the key set, not just parsed.
@@ -649,6 +669,10 @@ also runs the `registered` assertions before exiting, so a wrong component type 
 missing identity setting (the usual cause of a crash-looping template pod), is named with its
 remedy rather than left as a timeout. When production already runs the head commit,
 stages 1 to 8 are verified and skipped, so a re-run costs one release.
+
+When spike S11 recorded an identity fallback, the stages above also apply it, as D15 lists:
+`OSP_APP_OIDC_JWKS_URL` on the `osp` calls in stages 1, 2, 10 and 11, and the `OIDC_AUDIENCE`
+override in stages 5, 7, 8, 12, 14 and 15.
 
 ## Capstone drill
 
