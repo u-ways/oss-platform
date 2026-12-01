@@ -1,0 +1,80 @@
+# oss-platform
+
+[![CI](https://github.com/u-ways/oss-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/u-ways/oss-platform/actions/workflows/ci.yml)
+
+An open-source internal developer platform for one server, built on
+[OpenChoreo](https://github.com/openchoreo/openchoreo). A developer creates a service from a
+template with one command, and the platform takes it from pull request to a canary release in
+production, with policy guardrails, runtime security and observability on the way. It is built
+in public, one OpenSpec change at a time, and doubles as a platform-engineering capstone (see
+the [capstone coverage](docs/capstone.md)).
+
+![The golden path: from a template to a canary release in production](docs/masterplan-1-golden-path.png)
+
+The masterplan has two more pages: [the platform by plane](docs/masterplan-2-platform-by-plane.png)
+and [the build roadmap](docs/masterplan-3-build-roadmap.png). Its source is
+[`docs/masterplan.drawio`](docs/masterplan.drawio). To change the diagram, edit the `.drawio`
+file in draw.io and run `just export-diagrams`.
+
+## Quick start
+
+You need a Linux x86-64 server with Docker, and a workstation with just 1.53 or later, ssh,
+rsync and git. They can be the same machine.
+
+```bash
+just                  # list every recipe, grouped by where it runs
+just install-tools    # install the pinned check tools into .tools/bin (checksum-verified, no sudo)
+just check            # run every offline check, exactly as CI does
+just setup-server     # sync this tree to the server and install its tools there
+```
+
+Recipes in the `server` group run where the platform lives. From a workstation they sync this
+working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
+never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERVER` (default
+`u-server`): copy [`.env.example`](.env.example) to `.env` and set your own host, or set it to
+`local` to run server recipes on the machine you are on.
+
+## Layout
+
+```text
+.
+├── AGENTS.md          binding rules for agents and contributors (CLAUDE.md imports it)
+├── justfile           the only command surface; imports just/<capability>.just
+├── just/              capability recipes (added by later changes)
+├── versions.env       every tool pin, with its checksum
+├── .project-version   the release major version
+├── .github/           CI and security workflows, rulesets and repository settings as code
+├── docs/              masterplan, capstone coverage, releasing guide and ADRs (docs/adr/)
+├── openspec/          specs (openspec/specs/) and changes (openspec/changes/)
+├── scripts/           one script per recipe with logic; shared helpers in scripts/lib/
+├── tests/             bats tests mirroring scripts/
+└── tools/             Python tools the checks use (a uv project)
+```
+
+## Roadmap
+
+Each row is an OpenSpec change under [`openspec/changes/`](openspec/changes/). A row reads
+Done once its change is archived.
+
+| Change | Delivers | Status |
+| --- | --- | --- |
+| `bootstrap-repository` | Repository skeleton: command surface, server delegation, pinned tools, checks, CI, protection as code | Planned |
+| `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Planned |
+| `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Planned |
+| `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Planned |
+| `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
+| `add-observability` | Prometheus and Grafana with dashboards as code and Rollouts monitoring | Planned |
+| `add-progressive-delivery` | Argo Rollouts canary delivery with Prometheus analysis and auto-rollback | Planned |
+| `add-team-tenancy` | Teams as code, reconciled into OpenChoreo tenancy | Planned |
+| `add-osp-cli` | The `osp` developer CLI: create, own and register apps | Planned |
+| `add-capstone-demo` | End-to-end capstone proof, demo script and retrospective | Planned |
+
+## Contributing
+
+Read [`AGENTS.md`](AGENTS.md) first: its rules bind people and agents alike. Releases are
+described in [`docs/RELEASING.md`](docs/RELEASING.md), and decisions in
+[`docs/adr/README.md`](docs/adr/README.md).
+
+## Licence
+
+MIT, see [`LICENSE`](LICENSE).

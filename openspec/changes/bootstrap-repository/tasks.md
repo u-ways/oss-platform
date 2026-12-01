@@ -236,7 +236,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   and it fails with a clear message when `drawio` is missing, or when no display and no
   `xvfb-run` exist. Verify on the workstation that `just export-diagrams` re-creates the
   three PNG names from 1.1.
-- [ ] 9.8 Write `README.md` (D15), with every roadmap row Planned. Verify that the
+- [x] 9.8 Write `README.md` (D15), with every roadmap row Planned. Verify that the
   `docs` step passes (every relative link resolves, every `just` recipe shown exists, the
   roadmap matches the archive) and that `just check` passes.
 
