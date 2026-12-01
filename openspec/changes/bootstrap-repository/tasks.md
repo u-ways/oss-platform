@@ -265,10 +265,18 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   with no co-author or "generated" trailers.
 - [ ] 10.3 Push the branch and open the pull request using the template. Verify that
   `Check`, `Result` and `Security / Result` pass on GitHub.
-  Status (2026-12-01): pull request #2 is open; `Check` and `Result` pass on the first run.
-  The Security workflow fails at start-up ("workflow file issue") because the pinned
-  commit of `u-ways/oss-security-workflows` has no `security.yml` yet, so
-  `Security / Result` never reports. Done once task 6.4 repins it to v1.0.0.
+  Status (2026-12-01): pull request #2 is open; `Check` and `Result` pass. With the caller
+  repinned to v1.0.0 (task 6.4) the Security workflow starts and `Security / Result`
+  reports. Plan, SAST, IaC, Workflow lint and Dependency review pass; Container scan and
+  Scorecard are skipped by default. `Security / Result` fails on two findings that need
+  the owner's decision before this task can be ticked:
+  - Secrets: gitleaks `generic-api-key` flags
+    `openspec/changes/add-osp-cli/design.md:404`, the example image reference
+    `ghcr.io/u-ways/orders-api:3f9c2a1b7d4e` in a sample plan. It is not a secret.
+  - SCA (licences): grant denies yamllint 1.38.0 (`GPL-3.0-or-later`) from `tools/uv.lock`
+    under the default policy. yamllint is a development-only lint tool and is never
+    distributed. check-jsonschema, pathspec and the `oss-platform-tools` project itself
+    have no detected licence (LOW, not blocking).
 - [x] 10.4 With the owner's token, run `just apply-repo-settings`, then
   `just apply-rulesets` twice (the first creates, the second updates), then
   `just diff-rulesets`. Verify that:
@@ -326,8 +334,9 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   shared workflow's gitleaks flags. Verify that `Security / Result` fails and
   `just merge-pr <n>` refuses. If push protection blocks the push first, record that and
   use another generic form. Close the pull request and delete its branch.
-  Status (2026-12-01): blocked on task 6.4 (no released shared security workflow, so no
-  `Security / Result` and no gitleaks scan yet).
+  Status (2026-12-01): task 6.4 is done and gitleaks now runs, but the drill waits until
+  `Security / Result` is green on pull request #2 (task 10.3); until then a throwaway pull
+  request would fail on the same two findings whatever it adds.
 - [ ] 10.8 Archive the change in the pull request (`openspec archive bootstrap-repository -y`),
   flip this change's README roadmap row to Done, and check that
   `openspec/specs/repository-workflow/spec.md` exists with this Purpose. Verify that
