@@ -339,7 +339,7 @@ Rules for every task:
   cell of row `AREA-1` to `just verify-foundation` for the cluster half (Grafana's half follows in
   `add-observability`; the document has no status column). Verify that
   `just check-lint` (links, recipe names, ADR index) passes.
-- [ ] 8.2 Run the end-to-end sequence on the server from the workstation, in this order:
+- [x] 8.2 Run the end-to-end sequence on the server from the workstation, in this order:
   1. `just setup-server`
   2. `just verify-host`
   3. `just create-cluster`, twice (the second run changes nothing)
@@ -356,7 +356,7 @@ Rules for every task:
 
   Paste the condensed outputs into the PR's Test section. Done when every step exits 0 and every
   check line reads PASS.
-- [ ] 8.3 Run `openspec validate add-platform-foundation --strict --no-interactive`, the
+- [x] 8.3 Run `openspec validate add-platform-foundation --strict --no-interactive`, the
   repository scrub check and `just check`. All pass with no finding.
 
 ## Workflow follow-up
