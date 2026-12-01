@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # Tests for scripts/foundation/create-cluster.sh, run from a scratch checkout with a stub
 # verify-host and fake docker, k3d and kubectl. FAKE_CLUSTER picks the Docker state: none,
-# running or stopped; FAKE_NETWORK=1 adds a leftover k3d-oss-platform network.
+# running or stopped; FAKE_NETWORK=1 adds a leftover k3d-oss-platform network; FAKE_NODE_HOSTS
+# replaces CoreDNS's NodeHosts until a k3d start (always, with FAKE_NODE_HOSTS_STUCK=1).
 
 load ../helpers
 
@@ -49,8 +50,10 @@ exit 0'
   "get --raw /apis/metrics.k8s.io/v1beta1/nodes")
     [[ -n "${FAKE_NO_METRICS:-}" ]] || echo "{\"items\":[{\"metadata\":{\"name\":\"k3d-oss-platform-server-0\"}}]}" ;;
   "-n kube-system get configmap coredns -o go-template="*)
-    if [[ -z "${FAKE_NO_NODE_HOSTS:-}" ]] || grep -q "^k3d cluster start" "$CALLS"; then
-      printf "172.19.0.1 host.k3d.internal\n172.19.0.2 k3d-oss-platform-server-0\n"
+    if [[ -n "${FAKE_NODE_HOSTS+set}" ]] && { [[ -n "${FAKE_NODE_HOSTS_STUCK:-}" ]] || ! grep -q "^k3d cluster start" "$CALLS"; }; then
+      printf "%b" "$FAKE_NODE_HOSTS"
+    else
+      printf "172.19.0.1 host.k3d.internal\n172.19.0.3 k3d-oss-platform-serverlb\n172.19.0.2 k3d-oss-platform-server-0\n"
     fi ;;
   "diff -f "*) exit "${FAKE_DIFF_STATUS:-0}" ;;
 esac
@@ -154,11 +157,35 @@ create_cluster() {
 }
 
 @test "missing NodeHosts entries are restored by a k3d stop and start" {
-  export FAKE_CLUSTER=running FAKE_NO_NODE_HOSTS=1 CREATE_CLUSTER_HOSTS_TIMEOUT=0
+  export FAKE_CLUSTER=running FAKE_NODE_HOSTS="" CREATE_CLUSTER_HOSTS_TIMEOUT=0
   run create_cluster
   [ "$status" -eq 0 ]
-  [[ "$output" == *"CoreDNS lost its NodeHosts entries"* ]]
+  [[ "$output" == *"CoreDNS's NodeHosts lacks host.k3d.internal k3d-oss-platform-serverlb k3d-oss-platform-server-0"* ]]
   [ "$(grep -E '^k3d cluster' "$CALLS")" = "$(printf 'k3d cluster stop oss-platform\nk3d cluster start oss-platform')" ]
+}
+
+@test "NodeHosts with only the node's own line, as k3s restores it, still gets the k3d restart" {
+  export FAKE_CLUSTER=running FAKE_NODE_HOSTS="172.19.0.2 k3d-oss-platform-server-0\n" CREATE_CLUSTER_HOSTS_TIMEOUT=0
+  run create_cluster
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"CoreDNS's NodeHosts lacks host.k3d.internal k3d-oss-platform-serverlb (the node restarted outside k3d)"* ]]
+  [ "$(grep -E '^k3d cluster' "$CALLS")" = "$(printf 'k3d cluster stop oss-platform\nk3d cluster start oss-platform')" ]
+}
+
+@test "NodeHosts that a k3d restart does not repair fails and names the missing entries" {
+  export FAKE_CLUSTER=running FAKE_NODE_HOSTS="172.19.0.2 k3d-oss-platform-server-0\n" FAKE_NODE_HOSTS_STUCK=1
+  export CREATE_CLUSTER_HOSTS_TIMEOUT=0
+  run create_cluster
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"CoreDNS's NodeHosts still lacks host.k3d.internal k3d-oss-platform-serverlb after a k3d restart"* ]]
+}
+
+@test "a similar name does not count as a NodeHosts entry" {
+  export FAKE_CLUSTER=running CREATE_CLUSTER_HOSTS_TIMEOUT=0
+  export FAKE_NODE_HOSTS="172.19.0.1 host.k3d.internal.example\n172.19.0.3 k3d-oss-platform-serverlb\n172.19.0.2 k3d-oss-platform-server-0\n"
+  run create_cluster
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"CoreDNS's NodeHosts lacks host.k3d.internal (the node restarted outside k3d)"* ]]
 }
 
 @test "an unchanged hairpin override restarts nothing; a changed one is applied and rolled out" {

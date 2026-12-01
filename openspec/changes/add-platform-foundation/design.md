@@ -258,7 +258,9 @@ which has no `NodeHosts`. New CoreDNS pods then cannot mount their configuration
 hairpin names fail until k3s re-adds only the node's own line, about six minutes later.
 `k3d cluster start` on a running cluster does not re-inject the entries, but `k3d cluster stop`
 followed by `k3d cluster start` does. `create-cluster` therefore checks `NodeHosts` on every
-run and, when the server node is missing from it, restarts the cluster through k3d (D13), and
+run and, when any of the three entries k3d injects (`host.k3d.internal`, the load balancer and
+the server node) is missing, restarts the cluster through k3d (D13). Checking the server node
+alone is not enough, because the line k3s restores after six minutes is exactly that one.
 `verify-foundation`'s hairpin checks name `just create-cluster` as the fix.
 
 ### D5. A dedicated kubeconfig; the workstation gets none
@@ -521,10 +523,11 @@ and `on-server.sh` finds `scripts/foundation/<recipe>.sh`. The recipes with argu
 3. Write the kubeconfig as in D5.
 4. Write the machine ID: `docker exec k3d-oss-platform-server-0 sh -c '[ -s /etc/machine-id ] || cat /proc/sys/kernel/random/uuid | tr -d - > /etc/machine-id'`.
 5. Wait: run `kubectl wait --for=condition=Ready node --all --timeout=180s`. Then check that
-   the `NodeHosts` key of `kube-system/coredns` lists `k3d-oss-platform-server-0` (D4). If it
-   does not, which happens after the node restarted outside k3d, run
-   `k3d cluster stop oss-platform` and `k3d cluster start oss-platform` once so k3d re-injects
-   the entries, wait for the node again, and fail if the entry is still missing. A healthy
+   the `NodeHosts` key of `kube-system/coredns` lists `host.k3d.internal`,
+   `k3d-oss-platform-serverlb` and `k3d-oss-platform-server-0` (D4). If any is missing, which
+   happens after the node restarted outside k3d, run `k3d cluster stop oss-platform` and
+   `k3d cluster start oss-platform` once so k3d re-injects the entries, wait for the node again,
+   and fail naming the entries that are still missing. A healthy
    cluster only reads the ConfigMap. Then run
    `wait_for_deployments kube-system coredns local-path-provisioner metrics-server`, then poll
    `kubectl get --raw /apis/metrics.k8s.io/v1beta1/nodes` until it lists the node (at most
@@ -885,8 +888,8 @@ New checksum keys follow bootstrap's platform suffix, so on this server and in C
 - **[The hairpin target becomes stale after a Docker restart]** The server node's IP is static
   and survived a restart in Spike S2, but `NodeHosts` did not: k3s re-applies its CoreDNS
   manifest without it, and only the node's own line returns, about six minutes later. →
-  `create-cluster` detects the missing entry and restarts the cluster through k3d, which
-  re-injects it (D4, D13). `verify-foundation` catches any regression. The fallbacks for the
+  `create-cluster` detects any missing k3d entry and restarts the cluster through k3d, which
+  re-injects them (D4, D13). `verify-foundation` catches any regression. The fallbacks for the
   target itself are listed in D4.
 - **[Clients that resolve `*.localhost` themselves]** curl and browsers do today, and Go 1.28
   will. → Live checks use `wget` and `getent`. In-cluster callers use Service URLs or

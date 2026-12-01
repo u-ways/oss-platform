@@ -171,10 +171,18 @@ differs from the digest in `K3S_IMAGE`.
 #### Scenario: Node restarted outside k3d
 
 - **GIVEN** the server node container was restarted by Docker rather than by k3d, so the CoreDNS
-  `NodeHosts` entries no longer list `k3d-oss-platform-server-0`
+  `NodeHosts` entries lack `host.k3d.internal`, `k3d-oss-platform-serverlb` or
+  `k3d-oss-platform-server-0`
 - **WHEN** `just create-cluster` runs
-- **THEN** it restarts the cluster through k3d, `NodeHosts` lists the server node again, and it
-  exits 0
+- **THEN** it restarts the cluster through k3d, `NodeHosts` lists all three again, and it exits 0
+
+#### Scenario: Only the node's own entry came back
+
+- **GIVEN** the node restarted outside k3d long enough ago that k3s has put back only the line for
+  `k3d-oss-platform-server-0`
+- **WHEN** `just create-cluster` runs
+- **THEN** it still restarts the cluster through k3d, because `host.k3d.internal` and the load
+  balancer are missing, and exits 0 with all three entries in `NodeHosts`
 
 #### Scenario: Stale node image
 

@@ -6,7 +6,8 @@
 # Steps: run verify-host; refuse a node whose image digest differs from K3S_IMAGE; start a
 #   stopped cluster, or sweep leftovers and create one from platform/foundation/k3d-config.yaml;
 #   write the dedicated kubeconfig (mode 0600); wait for the node; repair CoreDNS's NodeHosts
-#   after a restart outside k3d (k3d cluster stop and start); write /etc/machine-id in the
+#   when any entry k3d injects (host.k3d.internal, the load balancer, the server node) is
+#   missing after a restart outside k3d (k3d cluster stop and start); write /etc/machine-id in the
 #   node; wait for CoreDNS, the local-path provisioner and metrics-server, and until the
 #   metrics API lists the node; apply the CoreDNS hairpin override when it differs.
 #
@@ -74,12 +75,27 @@ wait_for_node() {
     die "the node did not become Ready within ${KUBE_WAIT_TIMEOUT}s"
 }
 
-# node_hosts_ok [seconds]: CoreDNS's NodeHosts lists the server node, within the time given
+# The NodeHosts entries k3d injects. After a restart outside k3d, k3s restores only the node's
+# own line (after about six minutes), so the server node alone does not prove the repair.
+NODE_HOSTS=(host.k3d.internal "$LB_NODE" "$SERVER_NODE")
+
+# node_hosts_missing: print the k3d entries that CoreDNS's NodeHosts lacks, one per line
+node_hosts_missing() {
+  local hosts name
+  hosts="$(kubectl -n kube-system get configmap coredns -o 'go-template={{index .data "NodeHosts"}}' 2>/dev/null || true)"
+  for name in "${NODE_HOSTS[@]}"; do
+    awk -v name="$name" '{ for (i = 2; i <= NF; i++) if ($i == name) found = 1 } END { exit !found }' <<<"$hosts" ||
+      printf '%s\n' "$name"
+  done
+}
+
+# node_hosts_ok [seconds]: NodeHosts lists every k3d entry within the time given; otherwise
+# MISSING_HOSTS names the entries still missing
 node_hosts_ok() {
-  local deadline=$((SECONDS + ${1:-0})) hosts
+  local deadline=$((SECONDS + ${1:-0}))
   while :; do
-    hosts="$(kubectl -n kube-system get configmap coredns -o 'go-template={{index .data "NodeHosts"}}' 2>/dev/null || true)"
-    grep -qE "[[:space:]]$SERVER_NODE\$" <<<"$hosts" && return 0
+    MISSING_HOSTS="$(node_hosts_missing | paste -sd' ' -)"
+    [[ -z "$MISSING_HOSTS" ]] && return 0
     ((SECONDS < deadline)) || return 1
     sleep "$KUBE_POLL_INTERVAL"
   done
@@ -88,12 +104,12 @@ node_hosts_ok() {
 # 3. Node, CoreDNS host entries and machine ID
 wait_for_node
 if ! node_hosts_ok "$HOSTS_TIMEOUT"; then
-  log "== CoreDNS lost its NodeHosts entries (the node restarted outside k3d); restarting the cluster through k3d to restore them"
+  log "== CoreDNS's NodeHosts lacks $MISSING_HOSTS (the node restarted outside k3d); restarting the cluster through k3d to restore the entries"
   k3d cluster stop "$CLUSTER_NAME" >&2
   k3d cluster start "$CLUSTER_NAME" >&2
   wait_for_node
   node_hosts_ok "$HOSTS_TIMEOUT" ||
-    die "CoreDNS's NodeHosts still lacks $SERVER_NODE after a k3d restart; run \`just delete-cluster\`, then \`just create-cluster\`"
+    die "CoreDNS's NodeHosts still lacks $MISSING_HOSTS after a k3d restart; run \`just delete-cluster\`, then \`just create-cluster\`"
 fi
 docker exec "$SERVER_NODE" sh -c '[ -s /etc/machine-id ] || cat /proc/sys/kernel/random/uuid | tr -d - > /etc/machine-id'
 

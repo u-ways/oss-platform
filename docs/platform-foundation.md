@@ -68,7 +68,7 @@ also writes one JSON row per check for an aggregate report.
 | `non-loopback-refused` | the same URL on the server's first global IPv4 address fails | `just delete-cluster`, then `just create-cluster` |
 | `hairpin-dns` | `getent hosts` in the probe answers `probe.openchoreo.localhost` and `probe.openchoreoapis.localhost` with the server node's IP | `just create-cluster` (it restores CoreDNS's host entries and the override) |
 | `hairpin` | busybox `wget` in the probe fetches `/healthz` through both names on port 30000 | `just create-cluster` |
-| `docker-gateway-closed` | `host.k3d.internal` resolves in the probe, but nothing answers on it | `just delete-cluster`, then `just create-cluster` |
+| `docker-gateway-closed` | `host.k3d.internal` resolves in the probe, but nothing answers on it | `just create-cluster` when the name does not resolve (it restores CoreDNS's host entries); `just delete-cluster`, then `just create-cluster` when something answers |
 | `secret-helper` | `ensure_secret` creates a random Secret once, then keeps it with the same `resourceVersion` | see `scripts/lib/kube.sh` |
 
 ## Clients that bypass the hairpin
@@ -129,11 +129,14 @@ To rebuild from nothing: `just setup-server` (when the tools were removed), then
 The k3d containers use Docker's `unless-stopped` restart policy, so after a server reboot the
 cluster comes back by itself, but not quite whole: k3s re-applies its own CoreDNS manifest when
 it starts outside k3d, and that drops the `NodeHosts` entries k3d injected (see the restart
-finding below). Run `just create-cluster` after every reboot. It notices the missing entries,
-restarts the cluster through k3d (`k3d cluster stop` and `k3d cluster start`), which injects
-them again, and returns once everything is ready, about 100 seconds in all. Then run
-`just verify-foundation` to confirm the layer is healthy. A plain `docker restart` of the node
-has the same effect and the same fix.
+finding below). About six minutes later k3s puts back the node's own line, but never
+`host.k3d.internal` or the load balancer's. Run `just create-cluster` after every reboot, however
+long after it. It checks that `NodeHosts` holds all three entries k3d injects
+(`host.k3d.internal`, `k3d-oss-platform-serverlb` and `k3d-oss-platform-server-0`), and when any
+is missing it restarts the cluster through k3d (`k3d cluster stop` and `k3d cluster start`),
+which injects them again, and returns once everything is ready, about 100 seconds in all. Then
+run `just verify-foundation` to confirm the layer is healthy. A plain `docker restart` of the
+node has the same effect and the same fix.
 
 ## Spike results (2026-12-01)
 
