@@ -21,3 +21,15 @@ spec:
                   - /bin/sh
                   - -c
                   - "set -e\nbao policy write openchoreo-secret-writer-policy - <<POLICY\nPOLICY\nbao token revoke -self >/dev/null\n"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers: []

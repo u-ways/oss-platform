@@ -19,3 +19,14 @@ spec:
       containers:
         - name: agent
           image: ghcr.io/openchoreo/cluster-agent:v1.3.3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault

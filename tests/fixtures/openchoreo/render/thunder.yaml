@@ -69,3 +69,14 @@ spec:
                 secretKeyRef:
                   name: thunder-bootstrap-secrets
                   key: OC_AUTOMATION_CLIENT_SECRET
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault

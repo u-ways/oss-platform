@@ -31,6 +31,17 @@ spec:
               value: "http://openchoreo.localhost:8180"
             - name: OPENCHOREO_FEATURES_WORKFLOWS_ENABLED
               value: "false"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
