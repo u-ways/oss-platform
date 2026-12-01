@@ -201,7 +201,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   protection enabled, `immutable_releases` true. Verify that the bats tests pass.
 - [x] 8.3 Add `scripts/apply-rulesets.sh`, its recipe and `tests/apply-rulesets.bats`
   (D9 row). Verify that the bats tests pass.
-- [ ] 8.4 Add `scripts/diff-rulesets.sh` (drift and bypasses), its recipe and
+- [x] 8.4 Add `scripts/diff-rulesets.sh` (drift and bypasses), its recipe and
   `tests/diff-rulesets.bats` (D9 row). Verify that the bats tests pass.
 - [ ] 8.5 Add `scripts/apply-repo-settings.sh`, its recipe and
   `tests/apply-repo-settings.bats` (D9 row). Verify that the bats tests pass.

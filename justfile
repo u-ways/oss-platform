@@ -54,6 +54,11 @@ sync-server:
 apply-rulesets:
     scripts/apply-rulesets.sh
 
+# Show drift between GitHub and .github/rulesets/, and any recent bypass on main (non-zero if either)
+[group('github')]
+diff-rulesets:
+    scripts/diff-rulesets.sh
+
 # Replace the draft release with one for the next version (CI runs this on main)
 [group('release')]
 draft-release:
