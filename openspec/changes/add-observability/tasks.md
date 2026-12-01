@@ -252,7 +252,7 @@ the k3d cluster `oss-platform`. Section numbers such as D10 point to `design.md`
 
 ## 10. Platform integration
 
-- [ ] 10.1 Append `install-observability` to the bring-up recipe `create-platform`. As built,
+- [x] 10.1 Append `install-observability` to the bring-up recipe `create-platform`. As built,
   `add-runtime-security` has not landed, so it follows `apply-policies`, and a comment marks where
   `add-runtime-security` inserts `install-falco` before it and again after it (D16); that change
   proves Falco's dashboard in Grafana and `just query-prometheus 'up{namespace="falco-system"}'`.
@@ -275,7 +275,7 @@ the k3d cluster `oss-platform`. Section numbers such as D10 point to `design.md`
   (monitoring, dashboards as code)", and mark Prometheus and Alertmanager as not published. Run
   `just export-diagrams` and commit the PNG. Verify that both labels appear in the exported page
   and that `just check-lint` passes.
-- [ ] 10.5 Final gate: `just check` is green, `openspec validate add-observability --strict`
+- [x] 10.5 Final gate: `just check` is green, `openspec validate add-observability --strict`
   passes, the repository scrub check reports no hits, and `just verify-observability` and
   `just test-observability` are green on the server.
 

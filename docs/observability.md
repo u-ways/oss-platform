@@ -282,3 +282,53 @@ well under the 70 % at which the overlay would raise it.
 - The dashboard loader's ClusterRole can read ConfigMaps in every namespace, although it watches
   only two; it can read no Secret.
 - Alert routing, long-term storage and Grafana single sign-on through ThunderID are out of scope.
+
+## Verified on
+
+### 2026-12-01: spikes (tasks 1.2 to 1.7)
+
+- Both chart archives pulled with Helm 4.3.2 on the workstation and on the server match their pins
+  (`916446da…3d56858`, `1b6922e3…77b38f62`).
+- The registry's `grafana` row is published on `127.0.0.1:3000` only (`docker port`:
+  `30030/tcp -> 127.0.0.1:3000`); a throwaway probe on node port 30030 answered on loopback and not
+  on the LAN address.
+- The module installed with upstream defaults (revision 1), then the overlay upgrade took the same
+  release to revision 2 with the same Prometheus claim (uid unchanged). With OpenChoreo's
+  observability-plane policy and `allow-prometheus-api`: the API server proxy answers, the adapter
+  stays Ready, both `reloader-web` targets are up, and the admission webhook rejected a
+  PrometheusRule with a parse error while accepting a valid one.
+- Grafana with these values: the loader started without `falco-system` and without a 403; a
+  `grafana_folder` annotation created its folder; no plugin download in the logs; the distroless
+  image runs with a read-only root filesystem; a data source proxy query returned `success`; five
+  wrong passwords made the right one fail with 401, and deleting the pod cleared it.
+- A development component's namespace and pods carry `openchoreo.dev/environment`, and
+  `kube_namespace_labels` exposes it. With OpenChoreo's component policy in place, a ServiceMonitor
+  target of that component reported `up` 0; 9 s after `allow-prometheus-scrape` was applied, `up` 1.
+- The operator's config-reloader containers had no resources (now set by the overlay); the
+  metrics adapter's pods carry only `app: metrics-adapter-prometheus` (now a layer selector).
+
+### 2026-12-01: live verification (tasks 3 to 9)
+
+- `PROMQL_VIA=apiserver just query-prometheus 'count by (namespace) (kube_pod_info)'` printed one
+  line per namespace; `'sum(('` printed `invalid parameter "query": 1:6: parse error: unclosed left
+  parenthesis` and exited 1; `just verify-promql nope` listed the sets and exited 2.
+- Through the workstation tunnel: `/api/health` reported database `ok` and version `13.3.2`;
+  anonymous `/api/search` got 401 and the generated password 200 from `/api/user`; both dashboards
+  are in their folders; the dashboard's environment `development` lists exactly the two
+  development namespaces.
+- With Grafana scaled to zero (and 90 s for Prometheus to drop its target): FAIL for
+  `workloads-ready`, `grafana-health`, `grafana-login`, `datasource`, `dashboards`,
+  `dashboard-queries` and, through the API server, for `grafana-scraped` only; exit 1. Scaled back:
+  15 passed.
+- `just uninstall-observability` refused while the `ClusterObservabilityPlane` exists;
+  `--force` removed the layer and kept both claims and the CRDs; `just install-observability`
+  reused the same Prometheus claim and `just verify-observability` passed (after the `up` checks
+  were relaxed, see [Removal and rollback](#removal-and-rollback)).
+
+### 2026-12-01: bring-up from an empty cluster (tasks 10.1 and 10.5)
+
+`just delete-cluster`, then `just create-platform` (cluster, OpenChoreo, Gatekeeper, policies,
+observability) exited 0 in 24 minutes. Then `just verify-observability`: 15 passed, 0 failed;
+`just verify-openchoreo`: 14 passed, 0 failed (its footprint item leaves this layer's pods to
+`stack-memory-gib`); `just test-observability`: 8 passed, 0 failed, with no `obs-selftest`
+namespace or dashboard left behind.
