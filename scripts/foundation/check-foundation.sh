@@ -17,7 +17,7 @@ source "$ROOT/scripts/lib/report.sh"
 # shellcheck source=scripts/lib/ports.sh
 source "$ROOT/scripts/lib/ports.sh"
 
-CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners)
+CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs)
 
 # Contract C0: every foundation pin, the bare versions among them, and the image pins.
 FOUNDATION_KEYS=(
@@ -312,6 +312,28 @@ check_owners() {
     fi
   done < <(ports_rows)
   return "$status"
+}
+
+check_access_docs() {
+  local doc="$root/docs/access.md" want got
+  if [[ ! -f "$doc" ]]; then
+    printf 'docs/access.md is missing\n'
+    return 1
+  fi
+  if ! grep -qxF '<!-- ports:start -->' "$doc" || ! grep -qxF '<!-- ports:end -->' "$doc"; then
+    printf 'docs/access.md needs the lines <!-- ports:start --> and <!-- ports:end --> around the ports table\n'
+    return 1
+  fi
+  want="$("$ROOT/scripts/foundation/show-ports.sh" --markdown 2>&1)" || {
+    printf '%s\n' "$want"
+    return 1
+  }
+  got="$(sed -n '/^<!-- ports:start -->$/,/^<!-- ports:end -->$/p' "$doc" | sed '1d;$d')"
+  if [[ "$got" != "$want" ]]; then
+    printf 'docs/access.md: the ports table differs from platform/foundation/ports.tsv; run just show-ports --update-docs\n'
+    diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed -n 's/^[<>]/&/p' || true
+    return 1
+  fi
 }
 
 for c in "${selected[@]}"; do

@@ -247,3 +247,27 @@ set_key() {
   run check_foundation --root "$FIX" owners
   [ "$status" -eq 0 ]
 }
+
+@test "access-docs: the generated table matches the registry" {
+  mkdir -p "$FIX/docs"
+  cp "$REPO_ROOT/docs/access.md" "$FIX/docs/"
+  run check_foundation --root "$FIX" access-docs
+  [ "$status" -eq 0 ]
+}
+
+@test "access-docs: a row edited without regenerating fails and names the fix" {
+  mkdir -p "$FIX/docs"
+  cp "$REPO_ROOT/docs/access.md" "$FIX/docs/"
+  set_field rollouts 5 3101
+  run check_foundation --root "$FIX" access-docs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL access-docs: docs/access.md: the ports table differs from platform/foundation/ports.tsv; run just show-ports --update-docs"* ]]
+}
+
+@test "access-docs: a document without the markers fails" {
+  mkdir -p "$FIX/docs"
+  printf '# Access\n' >"$FIX/docs/access.md"
+  run check_foundation --root "$FIX" access-docs
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"needs the lines <!-- ports:start --> and <!-- ports:end -->"* ]]
+}

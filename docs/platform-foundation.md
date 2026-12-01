@@ -3,7 +3,8 @@
 The foundation is the layer every other part of oss-platform runs on: one single-node k3d
 cluster on the server, its pinned tools, a dedicated kubeconfig, loopback-only host ports
 listed in one registry, an in-cluster hairpin to the published gateways, and tunnels from the
-workstation. The OpenSpec change `add-platform-foundation` describes it.
+workstation. The OpenSpec change `add-platform-foundation` describes it; ports and tunnels are
+covered in [`access.md`](access.md).
 
 ## Spike results (2026-12-01)
 
