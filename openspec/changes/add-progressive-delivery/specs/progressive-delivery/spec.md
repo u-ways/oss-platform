@@ -92,7 +92,7 @@ allow autoscaler traits, which would scale the replicas-zero Deployment.
 
 #### Scenario: Autoscaler trait refused
 - **WHEN** a `rollout-service` component attaches the `horizontal-pod-autoscaler` trait
-- **THEN** the component reports `Ready=False` with reason `InvalidConfiguration` naming the disallowed trait
+- **THEN** the component reports `Ready=False` with reason `InvalidConfiguration` stating that the type allows no traits
 - **AND** no new release is created for it
 
 ### Requirement: Canary steps
