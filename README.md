@@ -22,17 +22,27 @@ You need a Linux x86-64 server with Docker, and a workstation with just 1.53 or 
 rsync and git. They can be the same machine.
 
 ```bash
-just                  # list every recipe, grouped by where it runs
-just install-tools    # install the pinned check tools into .tools/bin (checksum-verified, no sudo)
-just check            # run every offline check, exactly as CI does
-just setup-server     # sync this tree to the server and install its tools there
+just                    # list every recipe, grouped by where it runs
+just install-tools      # install the pinned check tools into .tools/bin (checksum-verified, no sudo)
+just check              # run every offline check, exactly as CI does
+just setup-server       # sync this tree to the server, install its tools there and check the host
+just create-cluster     # create the single-node k3d cluster on the server (idempotent)
+just verify-foundation  # check the cluster layer end to end, one PASS or FAIL line per check
+just open-tunnels       # forward the platform's UIs to this workstation; Ctrl+C closes them
 ```
+
+Every host port binds `127.0.0.1` on the server, and UIs are reached through ssh tunnels on the
+same port: see [`docs/access.md`](docs/access.md). The cluster layer, its health check, teardown
+and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platform-foundation.md).
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
 never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERVER` (default
 `u-server`): copy [`.env.example`](.env.example) to `.env` and set your own host, or set it to
-`local` to run server recipes on the machine you are on.
+`local` to run server recipes on the machine you are on. Recipes in the `info` group, such as
+`just show-ports`, print repository facts and run anywhere; the one exception that writes is
+`just show-ports --update-docs`, which regenerates the ports table in `docs/access.md`. Recipes in
+the `workstation` group, such as `just open-tunnels`, run only on the workstation.
 
 ## Layout
 
@@ -40,14 +50,18 @@ never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERV
 .
 ├── AGENTS.md          binding rules for agents and contributors (CLAUDE.md imports it)
 ├── justfile           the only command surface; imports just/<capability>.just
-├── just/              capability recipes (added by later changes)
-├── versions.env       every tool pin, with its checksum
+├── just/              capability recipes, e.g. foundation.just (cluster, ports, tunnels)
+├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
-├── docs/              masterplan, capstone coverage, releasing guide and ADRs (docs/adr/)
+├── docs/              masterplan, capstone coverage, access, the foundation's operator guide,
+│                      releasing guide and ADRs (docs/adr/)
 ├── openspec/          specs (openspec/specs/) and changes (openspec/changes/)
-├── scripts/           one script per recipe with logic; shared helpers in scripts/lib/
-├── tests/             bats tests mirroring scripts/
+├── platform/          what the server runs, per layer
+│   └── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
+├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
+│   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
+├── tests/             bats tests mirroring scripts/, with fixtures in tests/fixtures/
 └── tools/             Python tools the checks use (a uv project)
 ```
 
@@ -59,7 +73,7 @@ Done once its change is archived.
 | Change | Delivers | Status |
 | --- | --- | --- |
 | `bootstrap-repository` | Repository skeleton: command surface, server delegation, pinned tools, checks, CI, protection as code | Done |
-| `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Planned |
+| `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Done |
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Planned |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Planned |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |

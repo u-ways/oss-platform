@@ -28,8 +28,10 @@ builds on, and their rules bind this change:
 - Server delegation. Every `server` recipe other than `sync-server` has `[positional-arguments]`
   and exactly the body `@scripts/on-server.sh {{ recipe_name() }} "$@"`. `on-server.sh` resolves
   `scripts/<recipe>.sh`, else the single `scripts/*/<recipe>.sh`, and fails if neither exists.
-  `scripts/check-justfile.sh` enforces both rules in `just check-lint`. This change keeps its
-  entry scripts at the top level (`scripts/<recipe>.sh`).
+  `scripts/check-justfile.sh` enforces both rules in `just check-lint`. Following bootstrap's
+  extension points (`scripts/<capability>/` with `tests/<capability>/`), this change keeps its
+  entry scripts in `scripts/foundation/<recipe>.sh`, tested by `tests/foundation/<recipe>.bats`;
+  shared helpers go to `scripts/lib/`.
 - `versions.env`. A version is written as upstream tags it (a leading `v` is optional; the
   foundation's own keys are bare), and URL templates add a `v` where upstream tags need one.
   Checksums are `<TOOL>_SHA256_LINUX_AMD64` (the installer maps `uname -m` `x86_64` to `AMD64`),
@@ -138,7 +140,8 @@ pinned kubectl is 1.36.6, the same version as the node (D7).
 - kind: dropped by the user's decision. OpenChoreo's local guide targets k3d, whose built-in
   servicelb gives LoadBalancer Services real ports.
 
-**Spike S1** confirms that k3d accepts a `tag@digest` image. If it does not, the pin in
+**Spike S1** confirms that k3d accepts a `tag@digest` image (it did, on 2026-12-01, so the
+fallback below is not used). If it does not, the pin in
 `versions.env` stays `tag@digest`. `create-cluster` then pulls `rancher/k3s@<digest>`, tags it
 with the tag part, and passes the tag in `K3S_IMAGE`'s place for the `k3d cluster create` call
 only. k3d uses a local image without pulling it again.
@@ -148,7 +151,19 @@ only. k3d uses a local image without pulling it again.
 compare it with the `@sha256:` part of `K3S_IMAGE`. If S1 shows otherwise, they fall back to
 checking that `docker image inspect` of the container's image lists `rancher/k3s@<digest>` in
 `RepoDigests`. Both work for the tag-only fallback, because the local tag points at the same
-image. A string comparison of `.Config.Image` is not used.
+image. A string comparison of `.Config.Image` is not used. S1 showed `.Image` equal to the
+index digest, so the primary comparison applies; the `RepoDigests` fallback stays for other
+image stores.
+
+**k3d's helper images are pinned by digest too.** k3d builds the references of its load
+balancer (`ghcr.io/k3d-io/k3d-proxy`) and tools node (`ghcr.io/k3d-io/k3d-tools`) from its own
+version, so by default they run by tag. The load balancer is the nginx that receives every
+published port, the Kubernetes API included, and the tools node gets the Docker socket during
+`cluster create`. `versions.env` therefore pins both as `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE`
+(`repo:<K3D_VERSION>@sha256:<index digest>`), and `create-cluster` hands them to k3d through
+`K3D_IMAGE_LOADBALANCER` and `K3D_IMAGE_TOOLS`, which the k3d 5.9.0 binary reads.
+`verify-foundation` compares the load balancer's image with its pin in the same way as the
+node's, and `check-foundation` fails when either tag differs from `K3D_VERSION`.
 
 ### D2. Loopback-only host ports, with the k3d config checked against a port registry
 
@@ -242,7 +257,21 @@ browsers answer `*.localhost` with loopback themselves, and so will Go programs 
   re-opens a non-loopback listener.
 
 **Spike S2** proves the primary path with `wget` and `getent`, checks that the DNS answer is the
-server node's IP, records what curl does, and records which option is in use.
+server node's IP, records what curl does, and records which option is in use. On 2026-12-01 the
+primary target worked, so no fallback is used.
+
+**`NodeHosts` does not survive a restart outside k3d (S2 finding).** The rewrite target is
+resolved by CoreDNS's `hosts` plugin from the `NodeHosts` key that k3d injects into the
+`kube-system/coredns` ConfigMap. When the node container restarts without k3d (`docker restart`,
+or Docker's restart policy after a server reboot), k3s re-applies its packaged CoreDNS manifest,
+which has no `NodeHosts`. New CoreDNS pods then cannot mount their configuration, and the
+hairpin names fail until k3s re-adds only the node's own line, about six minutes later.
+`k3d cluster start` on a running cluster does not re-inject the entries, but `k3d cluster stop`
+followed by `k3d cluster start` does. `create-cluster` therefore checks `NodeHosts` on every
+run and, when any of the three entries k3d injects (`host.k3d.internal`, the load balancer and
+the server node) is missing, restarts the cluster through k3d (D13). Checking the server node
+alone is not enough, because the line k3s restores after six minutes is exactly that one.
+`verify-foundation`'s hairpin checks name `just create-cluster` as the fix.
 
 ### D5. A dedicated kubeconfig; the workstation gets none
 
@@ -253,6 +282,11 @@ current context to `k3d-oss-platform`. `scripts/lib/kube.sh`, which only Kuberne
 scripts source, exports `KUBECONFIG` to that file and `HELM_KUBECONTEXT=k3d-oss-platform`
 unconditionally, so the caller's environment cannot redirect a recipe. Scripts that do not touch
 Kubernetes are unaffected.
+
+Spike S5 showed that `k3d cluster delete` rewrites the default kubeconfig ("Removing cluster
+details from default kubeconfig") even when the cluster never wrote to it, and that k3d takes
+that path from `KUBECONFIG`. Because `delete-cluster` sources `kube.sh`, k3d edits the dedicated
+kubeconfig, which the recipe then removes, and `~/.kube/config` is never touched.
 
 **Alternatives:**
 
@@ -363,7 +397,7 @@ symbol requirement, without any shell-quoting risk.
 
 ### D9. Tunnels: one ssh session with one `-L` per UI and no remote command
 
-`scripts/open-tunnels.sh` builds the command
+`scripts/foundation/open-tunnels.sh` builds the command
 `ssh -N -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ControlMaster=no -o ControlPath=none -L 127.0.0.1:P:127.0.0.1:P … "$OSS_PLATFORM_SERVER"`.
 
 - `ControlMaster=no` and `ControlPath=none` stop a user's multiplexing set-up from keeping the
@@ -394,7 +428,7 @@ symbol requirement, without any shell-quoting risk.
 Later layers add `open-<ui>` recipes as one-line calls, for example
 `open-portal: just open-tunnels openchoreo observer apps`, `open-grafana: just open-tunnels
 grafana` and `open-rollouts: just open-tunnels rollouts`. `check-foundation` fails if any file
-other than `scripts/open-tunnels.sh` runs ssh with `-L`.
+other than `scripts/foundation/open-tunnels.sh` runs ssh with `-L`.
 
 **Alternatives:**
 
@@ -439,6 +473,11 @@ Each file is short, passes ShellCheck and has a test file.
   - the namespace and secret helpers from D8;
   - `wait_for_deployments <ns> <name...>`, which first polls until the objects exist and then
     runs `kubectl wait`.
+- `scripts/lib/tools.sh`: `pinned_tool_check <tool>`, which `verify-host` (three tools) and
+  `verify-foundation` (six tools) share: the tool resolves into the store at its pinned version
+  and its version command reports that version, otherwise it names both versions and
+  "run `just setup-server`". It was added during implementation, so both checks match the
+  version output from Spike S4 in one place.
 - `scripts/lib/ports.sh`: the registry parser. It reads `ports.tsv` (skipping `#` lines), checks
   that every row has nine fields, and offers `ports_rows [kind…]`, `ports_field <name> <column>`
   and `ports_default_names`.
@@ -451,6 +490,15 @@ Each file is short, passes ShellCheck and has a test file.
     With the variable unset nothing is written and the printed output is unchanged. Layers that
     report from Python (runtime security, team tenancy) write the same rows themselves.
     `add-capstone-demo`'s aggregate `just verify` reads them (and may add `manual`).
+  - the rows belong to the script that was asked for them: a script that runs another script
+    reporting through `report.sh` clears the variable for that call (`VERIFY_ROWS=''`), so
+    nested checks never appear as rows (`verify-tunnels` runs `open-tunnels`,
+    `destroy-foundation` runs `delete-cluster`, `create-cluster` and `setup-server` run
+    `verify-host`);
+  - `VERIFY_ROWS` does not travel with delegation (`on-server.sh` sends only the recipe and its
+    arguments), so a `server` recipe writes rows only when it runs on the server, to a path
+    there; `on-server.sh` warns when the variable is set on the workstation.
+    `add-capstone-demo` collects server rows through its own server-side hop (its D3).
 
 ### D12. Recipes and groups
 
@@ -458,26 +506,28 @@ This change adds two groups and declares them in `AGENTS.md` and the README next
 
 - `workstation`: runs on the workstation only; its scripts refuse to run where the platform
   lives (D9).
-- `info`: read-only recipes that print repository facts; they run anywhere.
+- `info`: recipes that print repository facts; they run anywhere. They are read-only, apart from
+  `show-ports --update-docs`, which regenerates the generated block in `docs/access.md` (the fix
+  that the `access-docs` check names), so the table and its regeneration stay in one recipe.
 
 | Recipe | Group | Body | Script |
 |---|---|---|---|
-| `verify-host` | server | delegation one-liner | `scripts/verify-host.sh` |
-| `create-cluster` | server | delegation one-liner | `scripts/create-cluster.sh` |
-| `delete-cluster` | server | delegation one-liner | `scripts/delete-cluster.sh` |
-| `destroy-foundation` | server | delegation one-liner | `scripts/destroy-foundation.sh [--tools]` |
-| `verify-foundation` | server | delegation one-liner | `scripts/verify-foundation.sh` |
-| `deploy-probe` | server | delegation one-liner | `scripts/deploy-probe.sh` |
-| `delete-probe` | server | delegation one-liner | `scripts/delete-probe.sh` |
-| `run-kubectl` | server | delegation one-liner | `scripts/run-kubectl.sh`: sources the libraries, calls `require_cluster`, then `exec kubectl "$@"` |
-| `show-ports` | info | `scripts/show-ports.sh "$@"` | table, `--markdown`, or `--update-docs` to rewrite the block in `docs/access.md` |
-| `open-tunnels` | workstation | `scripts/open-tunnels.sh "$@"` | D9 |
-| `verify-tunnels` | workstation | `scripts/verify-tunnels.sh` | `on-server.sh deploy-probe`, `open-tunnels.sh --check --strict probe`, `on-server.sh delete-probe`, all under a trap |
-| `check-foundation` | check | `scripts/check-foundation.sh` | D14; added to `check`'s dependencies |
+| `verify-host` | server | delegation one-liner | `scripts/foundation/verify-host.sh` |
+| `create-cluster` | server | delegation one-liner | `scripts/foundation/create-cluster.sh` |
+| `delete-cluster` | server | delegation one-liner | `scripts/foundation/delete-cluster.sh` |
+| `destroy-foundation` | server | delegation one-liner | `scripts/foundation/destroy-foundation.sh [--tools]` |
+| `verify-foundation` | server | delegation one-liner | `scripts/foundation/verify-foundation.sh` |
+| `deploy-probe` | server | delegation one-liner | `scripts/foundation/deploy-probe.sh` |
+| `delete-probe` | server | delegation one-liner | `scripts/foundation/delete-probe.sh` |
+| `run-kubectl` | server | delegation one-liner | `scripts/foundation/run-kubectl.sh`: sources the libraries, calls `require_cluster`, then `exec kubectl "$@"` |
+| `show-ports` | info | `scripts/foundation/show-ports.sh "$@"` | table, `--markdown`, or `--update-docs` to rewrite the block in `docs/access.md` |
+| `open-tunnels` | workstation | `scripts/foundation/open-tunnels.sh "$@"` | D9 |
+| `verify-tunnels` | workstation | `scripts/foundation/verify-tunnels.sh` | `on-server.sh deploy-probe`, `open-tunnels.sh --check --strict probe`, `on-server.sh delete-probe`, all under a trap |
+| `check-foundation` | check | `scripts/foundation/check-foundation.sh` | D14; added to `check`'s dependencies |
 
 Every `server` recipe has `[positional-arguments]` and exactly the body
 `@scripts/on-server.sh {{ recipe_name() }} "$@"`, so bootstrap's `check-justfile.sh` accepts it
-and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`show-ports`,
+and `on-server.sh` finds `scripts/foundation/<recipe>.sh`. The recipes with arguments (`show-ports`,
 `open-tunnels`) also have `[positional-arguments]`. The aggregate `verify` recipe (from
 `add-capstone-demo`) calls `verify-foundation` first.
 
@@ -485,7 +535,7 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 
 **`create-cluster`:**
 
-1. Run `load_versions` with the foundation keys, then `scripts/verify-host.sh`.
+1. Run `load_versions` with the foundation keys, then `scripts/foundation/verify-host.sh`.
 2. If the cluster exists, compare the node image by digest (D1). On a mismatch, fail with both
    values and "run `just delete-cluster`". If the cluster is stopped, run
    `k3d cluster start oss-platform`. If no cluster exists, first run the leftover sweep from
@@ -493,7 +543,13 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
    `k3d cluster create --config platform/foundation/k3d-config.yaml` with `K3S_IMAGE` exported.
 3. Write the kubeconfig as in D5.
 4. Write the machine ID: `docker exec k3d-oss-platform-server-0 sh -c '[ -s /etc/machine-id ] || cat /proc/sys/kernel/random/uuid | tr -d - > /etc/machine-id'`.
-5. Wait: run `kubectl wait --for=condition=Ready node --all --timeout=180s`, then
+5. Wait: run `kubectl wait --for=condition=Ready node --all --timeout=180s`. Then check that
+   the `NodeHosts` key of `kube-system/coredns` lists `host.k3d.internal`,
+   `k3d-oss-platform-serverlb` and `k3d-oss-platform-server-0` (D4). If any is missing, which
+   happens after the node restarted outside k3d, run `k3d cluster stop oss-platform` and
+   `k3d cluster start oss-platform` once so k3d re-injects the entries, wait for the node again,
+   and fail naming the entries that are still missing. A healthy
+   cluster only reads the ConfigMap. Then run
    `wait_for_deployments kube-system coredns local-path-provisioner metrics-server`, then poll
    `kubectl get --raw /apis/metrics.k8s.io/v1beta1/nodes` until it lists the node (at most
    120 s), so `kubectl top node` works as soon as the recipe returns.
@@ -504,7 +560,9 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 
 **`delete-cluster`:**
 
-1. Run `k3d cluster delete oss-platform` if `k3d cluster list` finds it.
+1. Run `k3d cluster delete oss-platform` if any container carries `k3d.cluster=oss-platform`.
+   `KUBECONFIG` points at the dedicated kubeconfig (D5), so k3d's kubeconfig clean-up never
+   reaches `~/.kube/config`.
 2. Sweep leftovers, touching nothing else:
    - containers labelled `k3d.cluster=oss-platform` (`docker rm -f`);
    - the network named exactly `k3d-oss-platform` that carries `app=k3d`
@@ -519,19 +577,23 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 **`destroy-foundation [--tools]`:**
 
 1. Run `delete-cluster`.
-2. Images: `K3S_IMAGE`, `ghcr.io/k3d-io/k3d-proxy:${K3D_VERSION}` and
-   `ghcr.io/k3d-io/k3d-tools:${K3D_VERSION}`. Resolve each with `docker image inspect`. "No such
+2. Images: `K3S_IMAGE`, `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE` (D1). Resolve each with
+   `docker image inspect`. "No such
    image" counts as PASS. An image that any container, running or stopped, still uses is
-   reported as kept with the container names. Otherwise remove every reference
-   (`docker rmi <repo:tag>` and `<repo@digest>`). Spike S5 records which form works on the
-   containerd image store.
-3. Remove `OSS_STATE_DIR`.
+   reported as kept with the container names. Otherwise remove every reference of the pinned
+   repository that `docker image inspect` lists in `RepoTags` and `RepoDigests`
+   (`docker rmi <repo:tag>` and `<repo@digest>`). Spike S5 showed that the k3s image, pulled
+   by digest, has no tag, and that `<repo@digest>` removes it on the containerd image store.
+3. Remove the foundation's files from `OSS_STATE_DIR` (the kubeconfig and anything else but
+   `server.lock`), then the directory itself if it is empty. `server.lock` belongs to
+   bootstrap's server lock (capability `repository-workflow`), which the running recipe holds;
+   deleting it would let a second sync start while the destroy runs, so it stays.
 4. Without `--tools`, list the six foundation tools as kept, with "rerun with `--tools` to
    remove them". With `--tools`, remove each tool's store directory
-   `$OSS_PLATFORM_HOME/tools/<tool>/` and its links in `$OSS_PLATFORM_HOME/bin` and
-   `~/.local/bin`. A `~/.local/bin` entry is removed only when it is a symlink into
-   `$OSS_PLATFORM_HOME`. just is bootstrap's and is never removed. `just setup-server`
-   reinstalls the tools.
+   `$OSS_PLATFORM_HOME/tools/<tool>/` and its links in the checkout's `.tools/bin` (where
+   bootstrap's installer links them) and in `~/.local/bin`. A link is removed only when it is a
+   symlink into `$OSS_PLATFORM_HOME`, so a regular file in `~/.local/bin` is kept and reported.
+   just is bootstrap's and is never removed. `just setup-server` reinstalls the tools.
 5. Print PASS/FAIL for each item.
 
 ### D14. Checks
@@ -540,7 +602,7 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 
 | Check | Rule |
 |---|---|
-| docker | `docker info` works, server version ≥ 26 |
+| docker | `docker info` works, server version ≥ 28: before Engine 28.0, hosts on the same network segment can reach ports published on `127.0.0.1`, which would break D2 |
 | tools | k3d, kubectl and helm resolve from the pinned tool directory and report `K3D_VERSION`, `KUBECTL_VERSION` and `HELM_VERSION`; otherwise FAIL with "run `just setup-server`" |
 | inotify | `max_user_instances` ≥ 512, `max_user_watches` ≥ 524288 |
 | ports | each registry server port is free (`ss -ltnH`) or published by an `oss-platform` container; otherwise FAIL naming the Docker container that publishes it (`docker ps`) or the process, when visible |
@@ -551,14 +613,16 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 `setup-server.sh` prints the same table at the end of its readiness report. A failing row is
 shown with "run `just verify-host`" but does not change `setup-server`'s exit status.
 
-**`verify-foundation`.** The probe is deployed at the start and deleted by an `EXIT`/`INT` trap.
+**`verify-foundation`.** The probe is deleted and deployed afresh at the start, so a probe
+Secret or a terminating namespace left by an earlier run's failed clean-up cannot skew the
+checks, and it is deleted again by an `EXIT`/`INT` trap.
 
 | Check | How |
 |---|---|
 | tools | all six foundation tools resolve from the pinned tool directory and report the pinned versions |
 | cluster-shape | 1 server, 0 agents and 1 load balancer container carry `k3d.cluster=oss-platform`; the network `k3d-oss-platform` exists |
 | node-version | the kubelet version equals the `K3S_IMAGE` tag with `-k3s1` changed to `+k3s1` |
-| node-image | the server container's image matches the `K3S_IMAGE` digest (D1) |
+| node-image | the server container's image matches the `K3S_IMAGE` digest, and the load balancer's the `K3D_PROXY_IMAGE` digest (D1) |
 | kubeconfig | mode 0600, context `k3d-oss-platform`, server `https://127.0.0.1:6550`, `~/.kube/config` has no `oss-platform` entry |
 | loopback-ports | every `HostIp` from `docker inspect` is `127.0.0.1`; the set of host ports equals the registry; no non-loopback listener on a registry port |
 | traefik-absent | no Traefik HelmChart, Deployment, Service or IngressClass |
@@ -579,7 +643,7 @@ any FAIL). It reads only files in the repository and the output of
 
 | Check | Rule |
 |---|---|
-| pins | every foundation key in C0 is present; the foundation's `_VERSION` values are bare `N.N.N`; image pins end in `@sha256:` and 64 hex characters; every SHA-256 is 64 lower-case hex characters; no key ends in `_LINUX_X86_64` |
+| pins | every foundation key in C0 is present; the foundation's `_VERSION` values are bare `N.N.N`; image pins end in `@sha256:` and 64 hex characters; the tags of `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE` equal `K3D_VERSION`; every SHA-256 is 64 lower-case hex characters; no key ends in `_LINUX_X86_64` |
 | installer-keys | for every `TOOLS_SERVER` tool, the version variable and checksum key printed by `--print-keys` exist in `versions.env`; kubectl-argo-rollouts, gator and occ name `ARGO_ROLLOUTS_VERSION`, `GATEKEEPER_VERSION` and `OPENCHOREO_VERSION`; no `OCC_VERSION`, `GATOR_VERSION` or `KUBECTL_ARGO_ROLLOUTS_VERSION` key exists |
 | kubectl-skew | `KUBECTL_VERSION` has the same minor as the `K3S_IMAGE` tag |
 | registry | nine fields per row; unique names and server ports; unique workstation ports, ignoring `-`; no reserved workstation port (`OSS_WORKSTATION_RESERVED_PORTS` overrides the list); NodePorts within 30000-30085; no column uses 8080 |
@@ -590,9 +654,9 @@ any FAIL). It reads only files in the repository and the output of
 | coredns | the rewrite target is `k3d-oss-platform-server-0` and both domains are covered |
 | probe | the image token is present, no image literal appears, and the NodePort equals the `probe` row |
 | node-ports | every `nodePort` value in tracked YAML under `platform/` is the node port of a `nodeport` registry row |
-| tunnels-only | no tracked file in `justfile`, `just/` or `scripts/` other than `scripts/open-tunnels.sh` runs `ssh` with `-L` |
+| tunnels-only | no tracked file in `justfile`, `just/` or `scripts/` other than `scripts/foundation/open-tunnels.sh` has, on a non-comment line, `ssh` with `-L`, a `-L` flag whose value is a forward spec (wherever the arguments are built: an array, a continued line), or a `LocalForward`, `RemoteForward` or `DynamicForward` option |
 | no-8080-urls | no tracked file outside `openspec/` and `docs/adr/` contains `localhost:8080` |
-| access-docs | the block between `<!-- ports:start -->` and `<!-- ports:end -->` in `docs/access.md` equals `scripts/show-ports.sh --markdown`; on drift it prints `just show-ports --update-docs` |
+| access-docs | the block between `<!-- ports:start -->` and `<!-- ports:end -->` in `docs/access.md` equals `scripts/foundation/show-ports.sh --markdown`; on drift it prints `just show-ports --update-docs` |
 
 ### D15. Files
 
@@ -605,17 +669,19 @@ platform/foundation/
 scripts/
   lib/kube.sh            cluster constants and exports, guard, namespace and secret helpers
   lib/ports.sh           registry parser
+  lib/tools.sh           pinned tool check shared by verify-host and verify-foundation
   lib/report.sh          bootstrap's; gains skip_check and VERIFY_ROWS rows (D11)
-  verify-host.sh  create-cluster.sh  delete-cluster.sh  destroy-foundation.sh
-  verify-foundation.sh  deploy-probe.sh  delete-probe.sh  run-kubectl.sh
-  show-ports.sh  open-tunnels.sh  verify-tunnels.sh  check-foundation.sh
+  foundation/            one entry script per recipe (bootstrap's scripts/<capability>/):
+    verify-host.sh  create-cluster.sh  delete-cluster.sh  destroy-foundation.sh
+    verify-foundation.sh  deploy-probe.sh  delete-probe.sh  run-kubectl.sh
+    show-ports.sh  open-tunnels.sh  verify-tunnels.sh  check-foundation.sh
   install-tools.sh       bootstrap's; gains D7's four features and six rows
   setup-server.sh        bootstrap's; its report gains the verify-host table
 just/foundation.just     this change's recipes (D12), imported by the root justfile
 tests/
   helpers.bash           bootstrap's; gains fake docker, k3d, kubectl, helm, ss and sysctl
-  <script>.bats          one per new script above
-  lib/kube.bats  lib/ports.bats  (new)  lib/report.bats  (bootstrap's; gains skip and row cases)
+  foundation/<script>.bats  one per script in scripts/foundation/
+  lib/kube.bats  lib/ports.bats  lib/tools.bats  (new)  lib/report.bats  (bootstrap's; gains skip and row cases)
   install-tools.bats     bootstrap's; gains the D7 cases
   fixtures/foundation/   broken registries, k3d configs, versions files, manifests and docs
 docs/access.md           ports table (generated block), tunnels, kubeconfig, run-kubectl
@@ -736,6 +802,9 @@ Linux x86-64. The values are binding.
 # Versions are bare; URL templates and image tags add the leading v where upstream needs it.
 K3D_VERSION=5.9.0
 K3D_SHA256_LINUX_AMD64=06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+# k3d's helper images (the load balancer and the tools node), tagged with K3D_VERSION.
+K3D_PROXY_IMAGE=ghcr.io/k3d-io/k3d-proxy:5.9.0@sha256:7be40abfeb6ac9a81d0d4157a7cbf3aacc68a64a1780ca2efb160f1aea915177
+K3D_TOOLS_IMAGE=ghcr.io/k3d-io/k3d-tools:5.9.0@sha256:c57abce697e66feeb826922718738fe186b47779312d49d4e51e6fb9b8a6f34d
 # kubectl matches the Kubernetes version of K3S_IMAGE.
 KUBECTL_VERSION=1.36.6
 KUBECTL_SHA256_LINUX_AMD64=29818b6729dc9262b692307470d0558d027725e738be5dd47c760261868a2634
@@ -766,6 +835,7 @@ add a second key for the same tool or a key with another platform suffix.
 | Key | Value format | Used by |
 |---|---|---|
 | `K3D_VERSION`, `K3D_SHA256_LINUX_AMD64` | `5.9.0`, 64 hex | this change |
+| `K3D_PROXY_IMAGE`, `K3D_TOOLS_IMAGE` | `repo:<K3D_VERSION>@sha256:<64 hex>` | this change (k3d's load balancer and tools node) |
 | `KUBECTL_VERSION`, `KUBECTL_SHA256_LINUX_AMD64` | `1.36.6`, 64 hex | every layer |
 | `HELM_VERSION`, `HELM_SHA256_LINUX_AMD64` | `4.3.2`, 64 hex | every layer that installs charts; a change that needs helm in another group adds `helm` to that group only |
 | `ARGO_ROLLOUTS_VERSION`, `KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64` | `1.10.2`, 64 hex | `add-progressive-delivery` (image tags `v${ARGO_ROLLOUTS_VERSION}`) |
@@ -816,6 +886,14 @@ New checksum keys follow bootstrap's platform suffix, so on this server and in C
     a layer that reports from Python writes the same rows.
   - Server recipes follow bootstrap's delegation shape, with their script at
     `scripts/<recipe>.sh` or `scripts/<capability>/<recipe>.sh`.
+  - The foundation's entry scripts live in `scripts/foundation/`, and later layers call them by
+    those paths: `scripts/foundation/create-cluster.sh` (a bring-up recipe runs it first),
+    `scripts/foundation/open-tunnels.sh` (the only script that opens an ssh forward; an
+    `open-<ui>` recipe calls `just open-tunnels <name>`), `scripts/foundation/deploy-probe.sh`
+    and `scripts/foundation/delete-probe.sh` (smoke tests that need a workload), and
+    `scripts/foundation/verify-foundation.sh` (the first layer of the aggregate verify).
+  - A script that runs another script reporting through `report.sh` clears `VERIFY_ROWS` for
+    that call, and a `server` recipe writes rows only when it runs on the server (D11).
   - The registry is binding. A reserved row is never renumbered or re-mapped by another change,
     and no change other than this one runs `ssh -L`. Every `nodePort` under `platform/` equals
     its registry row.
@@ -843,8 +921,11 @@ New checksum keys follow bootstrap's platform suffix, so on this server and in C
   `RepoDigests` fallback, and S1 records both fields, so the idempotent path cannot be broken by
   a string format.
 - **[The hairpin target becomes stale after a Docker restart]** The server node's IP is static
-  and `NodeHosts` is persisted in the node's manifests directory. → Spike S2 restarts the node
-  and re-tests. `verify-foundation` catches any regression. The fallbacks are listed in D4.
+  and survived a restart in Spike S2, but `NodeHosts` did not: k3s re-applies its CoreDNS
+  manifest without it, and only the node's own line returns, about six minutes later. →
+  `create-cluster` detects any missing k3d entry and restarts the cluster through k3d, which
+  re-injects them (D4, D13). `verify-foundation` catches any regression. The fallbacks for the
+  target itself are listed in D4.
 - **[Clients that resolve `*.localhost` themselves]** curl and browsers do today, and Go 1.28
   will. → Live checks use `wget` and `getent`. In-cluster callers use Service URLs or
   `hostAliases` (D4, C1), and the OpenChoreo pin is re-checked on every upgrade.
@@ -869,9 +950,9 @@ New checksum keys follow bootstrap's platform suffix, so on this server and in C
   nothing. The registry keeps them owned and documented, and `open-tunnels --check` reports such
   rows as "not installed".
 - **[Server reboot]** k3d containers use Docker's `unless-stopped` policy, so the cluster comes
-  back by itself. `just create-cluster` (idempotent) starts a stopped cluster, and
-  `just verify-foundation` confirms its health. This is documented in
-  `docs/platform-foundation.md`.
+  back by itself, but without CoreDNS's `NodeHosts` (Spike S2). `just create-cluster`
+  (idempotent) starts a stopped cluster and repairs `NodeHosts`, and `just verify-foundation`
+  confirms its health. This is documented in `docs/platform-foundation.md`.
 
 ## Migration Plan
 

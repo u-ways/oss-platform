@@ -12,10 +12,10 @@ layer's own offline checks, health check and teardown.
 ### Requirement: Foundation pins live in versions.env
 
 Every version and SHA-256 that this layer downloads or runs SHALL live in `versions.env`. That
-covers the server tools, the k3s node image and the probe image. Versions SHALL be bare
-(`5.9.0`, not `v5.9.0`), and checksum keys SHALL use the suffix that bootstrap's installer looks
-up on the platform (`_SHA256_LINUX_AMD64` on Linux x86-64). Foundation scripts, manifests and
-the k3d config MUST NOT carry their own version literals.
+covers the server tools, the k3s node image, k3d's load balancer and tools images, and the probe
+image. Versions SHALL be bare (`5.9.0`, not `v5.9.0`), and checksum keys SHALL use the suffix
+that bootstrap's installer looks up on the platform (`_SHA256_LINUX_AMD64` on Linux x86-64).
+Foundation scripts, manifests and the k3d config MUST NOT carry their own version literals.
 
 #### Scenario: Pins are complete and well formed
 
@@ -23,6 +23,13 @@ the k3d config MUST NOT carry their own version literals.
 - **THEN** it fails if any foundation pin is missing from `versions.env`, if a foundation
   version carries a leading `v`, if any image pin lacks an `@sha256:` digest, if any SHA-256
   value is not 64 lower-case hexadecimal characters, or if any key ends in `_LINUX_X86_64`
+
+#### Scenario: k3d's helper images come from versions.env
+
+- **WHEN** `just create-cluster` runs k3d
+- **THEN** k3d's load balancer and tools images are the `K3D_PROXY_IMAGE` and `K3D_TOOLS_IMAGE`
+  pins, each a `repo:tag@sha256:` reference whose tag equals `K3D_VERSION`, and `just check`
+  fails if either tag differs from `K3D_VERSION`
 
 #### Scenario: The node image comes from versions.env
 
@@ -73,20 +80,36 @@ image.
 
 Every foundation recipe in the `server` group SHALL have `[positional-arguments]`, exactly the
 delegation body `@scripts/on-server.sh {{ recipe_name() }} "$@"`, and an executable
-`scripts/<recipe>.sh`. Recipes in the `workstation` group SHALL run only on the workstation, and
-recipes in the `info` group SHALL be read-only and run anywhere. `just check` SHALL include the
-offline recipe `check-foundation`.
+`scripts/foundation/<recipe>.sh`. `just check` SHALL include the offline recipe
+`check-foundation`.
 
 #### Scenario: Server recipe shape
 
 - **WHEN** `just check-lint` runs bootstrap's justfile check
 - **THEN** every foundation server recipe passes it, and `scripts/on-server.sh <recipe>` finds
-  `scripts/<recipe>.sh` for each one
+  `scripts/foundation/<recipe>.sh` for each one
 
 #### Scenario: Offline checks in the gate
 
 - **WHEN** `just check` runs
 - **THEN** it runs `check-foundation` and fails when any foundation check fails
+
+### Requirement: Workstation and info recipe groups
+
+Recipes in the `workstation` group SHALL run only on the workstation. Recipes in the `info` group
+SHALL run anywhere and SHALL be read-only, apart from `show-ports --update-docs`, which
+regenerates the generated block in `docs/access.md`.
+
+#### Scenario: show-ports only reads by default
+
+- **WHEN** `just show-ports` runs with no option or with `--markdown`
+- **THEN** it prints the registry and changes no file
+
+#### Scenario: Regenerating the access docs
+
+- **WHEN** `just show-ports --update-docs` runs
+- **THEN** only the block between the markers in `docs/access.md` changes, and the file keeps its
+  mode
 
 ### Requirement: Host preflight
 
@@ -102,11 +125,17 @@ checks at the end of its readiness report.
 - **THEN** it fails and names the port, and names the container or process holding it when the
   user can see it
 
+#### Scenario: Docker older than 28
+
+- **WHEN** the Docker server is older than 28.0, where other hosts on the same network segment
+  can reach ports published on `127.0.0.1`
+- **THEN** `just verify-host` fails, names the version and says why
+
 #### Scenario: A healthy server
 
-- **WHEN** Docker is reachable, the pinned k3d, kubectl and helm are installed, inotify allows at
-  least 512 instances and 524288 watches, and every registry port is free or held by
-  `oss-platform`
+- **WHEN** Docker 28 or later is reachable, the pinned k3d, kubectl and helm are installed,
+  inotify allows at least 512 instances and 524288 watches, and every registry port is free or
+  held by `oss-platform`
 - **THEN** `just verify-host` exits 0 and prints one PASS line per check
 
 #### Scenario: An unpinned tool version
@@ -167,6 +196,22 @@ differs from the digest in `K3S_IMAGE`.
 - **GIVEN** the `oss-platform` cluster was stopped with `k3d cluster stop`
 - **WHEN** `just create-cluster` runs
 - **THEN** it starts the existing cluster, waits until the node is Ready, and exits 0
+
+#### Scenario: Node restarted outside k3d
+
+- **GIVEN** the server node container was restarted by Docker rather than by k3d, so the CoreDNS
+  `NodeHosts` entries lack `host.k3d.internal`, `k3d-oss-platform-serverlb` or
+  `k3d-oss-platform-server-0`
+- **WHEN** `just create-cluster` runs
+- **THEN** it restarts the cluster through k3d, `NodeHosts` lists all three again, and it exits 0
+
+#### Scenario: Only the node's own entry came back
+
+- **GIVEN** the node restarted outside k3d long enough ago that k3s has put back only the line for
+  `k3d-oss-platform-server-0`
+- **WHEN** `just create-cluster` runs
+- **THEN** it still restarts the cluster through k3d, because `host.k3d.internal` and the load
+  balancer are missing, and exits 0 with all three entries in `NodeHosts`
 
 #### Scenario: Stale node image
 
@@ -332,6 +377,12 @@ Cluster creation SHALL write a kubeconfig at
   server `https://127.0.0.1:6550`
 - **AND** `~/.kube/config` has the same content as before the recipe ran
 
+#### Scenario: Kubeconfig after deletion
+
+- **WHEN** `just delete-cluster` completes
+- **THEN** the dedicated kubeconfig is gone and `~/.kube/config` has the same content as before
+  the recipe ran
+
 ### Requirement: Recipes target only the platform cluster
 
 Every recipe and script that talks to Kubernetes SHALL use the dedicated kubeconfig and the
@@ -465,7 +516,9 @@ on the server, and no other recipe or script SHALL open an ssh forward.
 
 #### Scenario: A second ssh forward appears
 
-- **WHEN** a recipe or script other than `scripts/open-tunnels.sh` runs `ssh` with `-L`
+- **WHEN** a recipe or script other than `scripts/foundation/open-tunnels.sh` runs `ssh` with `-L`,
+  whether the flag sits on the same line, in an array, on a continued line or in a copy of
+  `open-tunnels.sh`, or sets a `LocalForward` option
 - **THEN** `just check` fails and names the file
 
 ### Requirement: Tunnels fail fast on port conflicts
@@ -572,17 +625,30 @@ while any container is attached to it.
 ### Requirement: Full teardown leaves nothing behind
 
 `just destroy-foundation` SHALL remove everything this layer created on the server: the
-cluster, the state directory and the images pulled for the pinned k3s and k3d versions. With
-`--tools` it SHALL also remove the six foundation tools from the tool store and their links,
-removing a `~/.local/bin` entry only when it is a symlink into the tool store. It SHALL then
-check and report that none of them remain.
+cluster, its files in the state directory and the images pulled for the pinned k3s and k3d
+versions, and SHALL then check and report that none of them remain. It MUST keep the server
+lock that `repository-workflow` keeps in the same directory, because the running recipe holds
+it.
 
 #### Scenario: Destroy and prove it
 
 - **WHEN** `just destroy-foundation` runs
 - **THEN** it reports PASS for: no `oss-platform` cluster objects, no listener on any registry
-  port, no state directory, and no pinned k3s or k3d images
+  port, no foundation file left in the state directory, and no pinned k3s or k3d images
+- **AND** the state directory holds at most the server lock
 - **AND** it lists the foundation tools as kept and says that `--tools` removes them
+
+#### Scenario: Rebuild after destroy
+
+- **WHEN** `just setup-server`, `just create-cluster` and `just verify-foundation` run after
+  `just destroy-foundation --tools`
+- **THEN** the layer is rebuilt from scratch and every check passes
+
+### Requirement: Teardown can remove the foundation tools
+
+With `--tools`, `just destroy-foundation` SHALL also remove the six foundation tools from the
+tool store and their links, removing a `~/.local/bin` entry only when it is a symlink into the
+tool store, and MUST NOT remove just.
 
 #### Scenario: Destroy including the tools
 
@@ -591,12 +657,6 @@ check and report that none of them remain.
 - **THEN** the store directories and links of k3d, kubectl, helm, kubectl-argo-rollouts, gator
   and occ are gone, just is still installed, and `~/.local/bin/kubectl` is unchanged and
   reported as kept
-
-#### Scenario: Rebuild after destroy
-
-- **WHEN** `just setup-server`, `just create-cluster` and `just verify-foundation` run after
-  `just destroy-foundation --tools`
-- **THEN** the layer is rebuilt from scratch and every check passes
 
 ### Requirement: Ports and access are documented from the registry
 

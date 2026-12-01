@@ -10,3 +10,6 @@ indent_size = 2
 
 [{justfile,*.just}]
 indent_size = 4
+
+[*.tsv]
+indent_style = tab

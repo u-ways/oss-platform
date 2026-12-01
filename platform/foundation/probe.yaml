@@ -1,0 +1,88 @@
+# Probe workload for the foundation's live checks (design D10): it proves the anonymous GHCR
+# pull, the host path, the in-cluster hairpin and the workstation tunnel. deploy-probe replaces
+# the image token with PROBE_IMAGE from versions.env; no image is written here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: oss-platform-probe
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/managed-by: oss-platform
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: probe
+  namespace: oss-platform-probe
+  labels:
+    app.kubernetes.io/name: probe
+    app.kubernetes.io/part-of: oss-platform
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: probe
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: probe
+        app.kubernetes.io/part-of: oss-platform
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: "@@PROBE_IMAGE@@"
+          args: ["./podinfo", "--port=9898"]
+          ports:
+            - name: http
+              containerPort: 9898
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: probe
+  namespace: oss-platform-probe
+  labels:
+    app.kubernetes.io/name: probe
+    app.kubernetes.io/part-of: oss-platform
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: probe
+  ports:
+    - name: http
+      port: 9898
+      targetPort: http
+      nodePort: 30000

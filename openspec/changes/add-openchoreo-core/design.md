@@ -695,7 +695,7 @@ tools in `scripts/openchoreo/`. Workstation recipes refuse to run where the plat
 
 | Recipe | Group | Body | Script |
 |---|---|---|---|
-| `create-platform` | server | delegation one-liner | `scripts/create-platform.sh`: `scripts/create-cluster.sh`, then `scripts/install-openchoreo.sh`; the platform's bring-up, which later layers extend by appending their install scripts in the order their designs give |
+| `create-platform` | server | delegation one-liner | `scripts/create-platform.sh`: `scripts/foundation/create-cluster.sh`, then `scripts/install-openchoreo.sh`; the platform's bring-up, which later layers extend by appending their install scripts in the order their designs give |
 | `install-openchoreo *args` | server | delegation one-liner | `scripts/install-openchoreo.sh` → `scripts/openchoreo/install.sh "$@"` (phases) |
 | `verify-openchoreo *args` | server | delegation one-liner | `scripts/verify-openchoreo.sh` → `scripts/openchoreo/verify.sh "$@"` (checks) |
 | `show-openchoreo-credentials *args` | server | delegation one-liner | `scripts/show-openchoreo-credentials.sh` → `scripts/openchoreo/credentials.py show "$@"` |
@@ -965,7 +965,7 @@ the pod checks skip `excludedPods`.
 | `smoke` | D11 |
 | `footprint` | `kubectl top pods` over this layer's namespaces minus `excludedPods`; total and top five printed; FAIL above 6144 MiB |
 
-**Workstation (`just verify-portal-access`).** Starts `scripts/open-tunnels.sh openchoreo observer`
+**Workstation (`just verify-portal-access`).** Starts `scripts/foundation/open-tunnels.sh openchoreo observer`
 in the background (the only script allowed to run `ssh -L`), waits up to 15 s for both ports, and
 asserts: the portal answers 200; Backstage's sign-in start endpoint for the `openchoreo-auth`
 provider (path confirmed in spike 1.4) answers with a redirect to

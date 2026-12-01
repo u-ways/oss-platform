@@ -17,7 +17,7 @@ Rules for every task:
 
 ## 1. Spikes on the server (run first, before any recipe is written)
 
-- [ ] 1.1 Spike S1: cluster, ports, kubeconfig, image and Docker 29.
+- [x] 1.1 Spike S1: cluster, ports, kubeconfig, image and Docker 29.
   - Download k3d 5.9.0 into a new temporary directory on the server and check it against
     `06d8f25b…800a0` from design D7.
   - Create a throwaway cluster `oss-platform-spike` from a draft of the D15 config, holding only
@@ -39,7 +39,9 @@ Rules for every task:
     - the field names in `k3d cluster list -o json`.
   - If anything fails, apply the D1/D2 fallback and update `design.md` in the same commit. Done
     when the results table is committed.
-- [ ] 1.2 Spike S2: hairpin.
+  - Result: no fallback needed. The metrics timing is measured by `create-cluster` itself and
+    recorded with task 4.6.
+- [x] 1.2 Spike S2: hairpin.
   - On the spike cluster, deploy the probe from D10 (NodePort 30000), plus a LoadBalancer Service
     on port 8180 that targets it.
   - Apply the D15 CoreDNS override with the target `k3d-oss-platform-spike-server-0`, then restart
@@ -58,7 +60,10 @@ Rules for every task:
     and confirm `/etc/machine-id` is unchanged.
   - If the server-node target fails, try the fallbacks from D4 in order, and record which one
     works in `design.md`. Done when the results are committed.
-- [ ] 1.3 Spike S3: workstation tunnel.
+  - Result: the server-node target works, but `docker restart` drops CoreDNS's `NodeHosts`
+    (k3s re-applies its manifest); `k3d cluster stop` and `start` restore it. D4, D13 and the
+    spec ("Node restarted outside k3d") now cover the repair.
+- [x] 1.3 Spike S3: workstation tunnel.
   - Run
     `ssh -N -T -o ExitOnForwardFailure=yes -o ControlMaster=no -o ControlPath=none -L 127.0.0.1:8180:127.0.0.1:8180 -L 127.0.0.1:30000:127.0.0.1:30000 u-server`.
   - Record:
@@ -70,13 +75,13 @@ Rules for every task:
     - that after Ctrl+C no ssh process remains on the workstation and no new process remains on
       the server.
   - Done when the results are committed.
-- [ ] 1.4 Spike S4: tool smoke.
+- [x] 1.4 Spike S4: tool smoke.
   - Download kubectl, helm, kubectl-argo-rollouts, gator and occ at the D7 pins into the
     temporary directory and check each against its SHA-256.
   - Record each version command's exact output, which `verify-host` and `verify-foundation`
     match on, and the mode of each archive member as unpacked.
   - Done when the outputs are in `docs/platform-foundation.md`.
-- [ ] 1.5 Spike S5: teardown.
+- [x] 1.5 Spike S5: teardown.
   - Run `k3d cluster delete oss-platform-spike`.
   - Record any containers and volumes still labelled `k3d.cluster=oss-platform-spike`, whether
     the network `k3d-oss-platform-spike` remains, and the k3d images left in Docker.
@@ -93,7 +98,7 @@ Rules for every task:
 
 ## 2. Installer, pins, offline checks and the port registry
 
-- [ ] 2.1 Extend bootstrap's `scripts/install-tools.sh` (D7) before any pin uses it:
+- [x] 2.1 Extend bootstrap's `scripts/install-tools.sh` (D7) before any pin uses it:
   - a test that bootstrap's `<TOOL>_VERSION_KEY` and `-` to `_` key lookup resolve the three
     shared versions (no new column);
   - mode 0755 for every installed member and plain binary;
@@ -105,27 +110,29 @@ Rules for every task:
   looks up `KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64`; a member archived with mode 0777 is
   installed with 0755; `--print-keys` prints the expected keys and makes no download. Verify with
   `just check-tests`.
-- [ ] 2.2 Add the D15 foundation block to `versions.env`, the six rows from D7 to the
+  The six installer table rows land here too, because the cases above need them; 2.2 adds the
+  pins and the group.
+- [x] 2.2 Add the D15 foundation block to `versions.env`, the six rows from D7 to the
   `install-tools.sh` table, and the six tools to `TOOLS_SERVER`. Verify by running
   `just setup-server` from the workstation: each tool resolves from the pinned tool directory
   with mode 0755 and prints the version recorded in 1.4, and a second run downloads nothing.
-- [ ] 2.3 Add `scripts/check-foundation.sh` with the `pins`, `installer-keys` and `kubectl-skew`
+- [x] 2.3 Add `scripts/foundation/check-foundation.sh` with the `pins`, `installer-keys` and `kubectl-skew`
   checks from D14, the `check-foundation` recipe in the `check` group, and add it to `check`'s
-  dependencies. Add `tests/check-foundation.bats` with fixtures under `tests/fixtures/foundation/`:
+  dependencies. Add `tests/foundation/check-foundation.bats` with fixtures under `tests/fixtures/foundation/`:
   each check fails on a broken copy of `versions.env` (missing key, `v` prefix, tag-only image,
   short checksum, `_LINUX_X86_64` key, an `OCC_VERSION` key, a kubectl minor that differs from
   `K3S_IMAGE`) and passes on the real file.
-- [ ] 2.4 Add `platform/foundation/ports.tsv` with the D15 rows, `scripts/lib/ports.sh`,
-  `scripts/show-ports.sh` (table, `--markdown`, `--update-docs`) and the `show-ports` recipe in a
+- [x] 2.4 Add `platform/foundation/ports.tsv` with the D15 rows, `scripts/lib/ports.sh`,
+  `scripts/foundation/show-ports.sh` (table, `--markdown`, `--update-docs`) and the `show-ports` recipe in a
   new `info` group. Declare the `info` group in `AGENTS.md` and the README next to bootstrap's
   groups; if `check-justfile.sh` keeps a list of known groups, add it there. Extend
   `check-foundation` with the `registry`, `gateway-rows`, `hairpin-rows` and `owners` checks.
-  Add `tests/lib/ports.bats`, `tests/show-ports.bats` and fixtures that prove each check against
+  Add `tests/lib/ports.bats`, `tests/foundation/show-ports.bats` and fixtures that prove each check against
   a broken registry: duplicate names and ports, a reserved workstation port, an
   `OSS_WORKSTATION_RESERVED_PORTS` override, a NodePort of 30086, an asymmetric row on
   `openchoreo.localhost`, an `openchoreo` row on 8080, an unknown owner, and duplicate `-`
   workstation ports that must pass.
-- [ ] 2.5 Create `docs/access.md`:
+- [x] 2.5 Create `docs/access.md`:
   - the ports table, generated by `just show-ports --update-docs` between
     `<!-- ports:start -->` and `<!-- ports:end -->`;
   - the rule that the same port is used everywhere, and why the control plane uses 8180 (written
@@ -136,13 +143,13 @@ Rules for every task:
 
   Extend `check-foundation` with the `access-docs` check and prove it with a fixture: one row
   edited without regenerating fails and prints `just show-ports --update-docs`.
-- [ ] 2.6 Extend `check-foundation` with the repository-wide checks from D14: `no-8080-urls`
+- [x] 2.6 Extend `check-foundation` with the repository-wide checks from D14: `no-8080-urls`
   (tracked files outside `openspec/` and `docs/adr/`), `tunnels-only` (no `ssh` with `-L` in
-  `justfile`, `just/` or `scripts/` other than `scripts/open-tunnels.sh`) and `node-ports`
+  `justfile`, `just/` or `scripts/` other than `scripts/foundation/open-tunnels.sh`) and `node-ports`
   (every `nodePort` in YAML under `platform/` is a `nodeport` row). Prove each with fixture
   trees: a file with `http://api.openchoreo.localhost:8080`, a script with `ssh -L`, and a
   manifest with `nodePort: 31100`.
-- [ ] 2.7 Write `docs/adr/NNN-bind-platform-ports-to-loopback.md` (the next free number after
+- [x] 2.7 Write `docs/adr/NNN-bind-platform-ports-to-loopback.md` (the next free number after
   bootstrap's ADRs): one decision, bind every platform port to `127.0.0.1` and reach UIs through
   same-port ssh tunnels, with the alternatives from D2 and D9. Record the 8180 move as a
   consequence. Keep it under about 100 lines and leave the contracts in `design.md` and
@@ -150,13 +157,13 @@ Rules for every task:
 
 ## 3. Shared shell library
 
-- [ ] 3.1 Extend bootstrap's `scripts/lib/report.sh` (D11) with `skip_check` and the
+- [x] 3.1 Extend bootstrap's `scripts/lib/report.sh` (D11) with `skip_check` and the
   `VERIFY_ROWS` rows, without changing its printed output. Extend bootstrap's
   `tests/lib/report.bats`: `report_exit` returns 1 after any FAIL and 0 after only PASS, WARN and
   SKIP lines; with `VERIFY_ROWS` set, two checks append exactly two valid JSON lines with `"v":1`,
   their names and statuses; without it, no file is written and the output is byte-identical.
   Verify with `just check-tests`.
-- [ ] 3.2 Add `scripts/lib/kube.sh` with the cluster constants, the forced `KUBECONFIG` and
+- [x] 3.2 Add `scripts/lib/kube.sh` with the cluster constants, the forced `KUBECONFIG` and
   `HELM_KUBECONTEXT` exports, `require_cluster` and `wait_for_deployments`. Add fake `docker`,
   `k3d`, `kubectl`, `helm`, `ss` and `sysctl` commands to `tests/helpers.bash`, in the same style
   as bootstrap's fakes (argv to `calls.log`, behaviour from `FAKE_*`), with kubectl and helm also
@@ -168,7 +175,7 @@ Rules for every task:
     "run `just create-cluster`", and no mutating kubectl call follows.
 
   Verify with `just check-tests`.
-- [ ] 3.3 Add `ensure_namespace`, `ensure_secret` and `secret_value` (D8) to `kube.sh`. Extend
+- [x] 3.3 Add `ensure_namespace`, `ensure_secret` and `secret_value` (D8) to `kube.sh`. Extend
   `tests/lib/kube.bats`, with the fake `kubectl` recording argv and stdin:
   - the namespace is created before the Secret, with the managed-by label;
   - an existing Secret is reported as kept, with no create call;
@@ -182,19 +189,19 @@ Rules for every task:
 
 ## 4. Cluster lifecycle
 
-- [ ] 4.1 Add `platform/foundation/k3d-config.yaml` exactly as in D15, adjusted by the spike
+- [x] 4.1 Add `platform/foundation/k3d-config.yaml` exactly as in D15, adjusted by the spike
   results. Extend `check-foundation` with the `k3d-config` check and prove each rule against a
   broken fixture: a `0.0.0.0:` port, a missing registry row, a kubeAPI on another port, no
   `--disable=traefik`, a `registries:` key, a second `$` expansion, and
   `updateDefaultKubeconfig: true`.
-- [ ] 4.2 Add `platform/foundation/coredns-custom.yaml` (D15, with the target chosen in 1.2).
+- [x] 4.2 Add `platform/foundation/coredns-custom.yaml` (D15, with the target chosen in 1.2).
   Extend `check-foundation` with the `coredns` check and prove it against a fixture whose target
   is `host.k3d.internal`.
-- [ ] 4.3 Write `docs/adr/NNN-pull-images-from-public-registries.md` (D6): no local or in-cluster
+- [x] 4.3 Write `docs/adr/NNN-pull-images-from-public-registries.md` (D6): no local or in-cluster
   registry, applications from GHCR, the measured Docker Hub limit, and the pull-through cache as
   a fallback that needs a new change. Add it to the index and verify with `just check-lint`.
-- [ ] 4.4 Add `scripts/verify-host.sh` (the D14 table) and the `verify-host` recipe in the
-  `server` group with the delegation body. Add `tests/verify-host.bats`, using the fakes:
+- [x] 4.4 Add `scripts/foundation/verify-host.sh` (the D14 table) and the `verify-host` recipe in the
+  `server` group with the delegation body. Add `tests/foundation/verify-host.bats`, using the fakes:
   - a healthy host gives only PASS lines and exit 0;
   - a port held by another container fails and names it;
   - a helm or kubectl that reports another version fails, names both versions and says
@@ -205,13 +212,13 @@ Rules for every task:
   Verify that `scripts/check-justfile.sh` accepts the recipe and that
   `scripts/on-server.sh verify-host` finds the script. Verify live: `just verify-host` from the
   workstation exits 0.
-- [ ] 4.5 Extend bootstrap's `scripts/setup-server.sh` so that its readiness report lists the six
+- [x] 4.5 Extend bootstrap's `scripts/setup-server.sh` so that its readiness report lists the six
   foundation tools in its tool table and ends with the `verify-host` table, without changing its
   exit status. Add or extend `tests/setup-server.bats`: a failing `verify-host` row is printed
   with "run `just verify-host`" and the exit status stays 0. Verify live with
   `just setup-server`.
-- [ ] 4.6 Add `scripts/create-cluster.sh` (D13 steps 1-7) and the `create-cluster` recipe. Add
-  `tests/create-cluster.bats`:
+- [x] 4.6 Add `scripts/foundation/create-cluster.sh` (D13 steps 1-7) and the `create-cluster` recipe. Add
+  `tests/foundation/create-cluster.bats`:
   - a node image with another digest fails, names both images and never calls
     `k3d cluster create`;
   - a node image whose digest matches (by `.Image`, and by `RepoDigests` in the fallback) leads
@@ -226,8 +233,8 @@ Rules for every task:
   after creation" (with `~/.kube/config` checksummed before and after) and "Cluster already
   exists" (second run, no CoreDNS restart) all hold. Document creation and reboot behaviour in
   `docs/platform-foundation.md`, naming only `just create-cluster` for now.
-- [ ] 4.7 Add `scripts/delete-cluster.sh` (D13) and the `delete-cluster` recipe. Add
-  `tests/delete-cluster.bats`:
+- [x] 4.7 Add `scripts/foundation/delete-cluster.sh` (D13) and the `delete-cluster` recipe. Add
+  `tests/foundation/delete-cluster.bats`:
   - a missing cluster gives exit 0 and "nothing to delete";
   - container and volume removals carry the `k3d.cluster=oss-platform` label filter, the network
     removal uses the exact name `^k3d-oss-platform$` with `label=app=k3d`, and no other docker
@@ -243,9 +250,9 @@ Rules for every task:
   - a sentinel network created for the test (`docker network create --label app=k3d
     k3d-oss-platform-sentinel`) survives, and is then removed by hand;
   - `just create-cluster` rebuilds the cluster.
-- [ ] 4.8 Add `scripts/run-kubectl.sh` (sources the libraries, calls `require_cluster`, then
+- [x] 4.8 Add `scripts/foundation/run-kubectl.sh` (sources the libraries, calls `require_cluster`, then
   `exec kubectl "$@"`) and the `run-kubectl` recipe with the delegation body. Add
-  `tests/run-kubectl.bats`: arguments with spaces reach kubectl unchanged, and kubectl's exit
+  `tests/foundation/run-kubectl.bats`: arguments with spaces reach kubectl unchanged, and kubectl's exit
   code is returned. Verify from the workstation:
   - `just run-kubectl get nodes -o name` prints `node/k3d-oss-platform-server-0`;
   - `just run-kubectl get pod does-not-exist` exits with kubectl's non-zero code;
@@ -255,17 +262,17 @@ Rules for every task:
 
 ## 5. Probe and foundation verification
 
-- [ ] 5.1 Add `platform/foundation/probe.yaml` (D10), `scripts/deploy-probe.sh`,
-  `scripts/delete-probe.sh` and the `deploy-probe` and `delete-probe` recipes. Add
-  `tests/deploy-probe.bats` (the token is replaced from `versions.env` and the manifest goes to
-  `kubectl apply -f -`) and `tests/delete-probe.bats` (a missing namespace is not an error).
+- [x] 5.1 Add `platform/foundation/probe.yaml` (D10), `scripts/foundation/deploy-probe.sh`,
+  `scripts/foundation/delete-probe.sh` and the `deploy-probe` and `delete-probe` recipes. Add
+  `tests/foundation/deploy-probe.bats` (the token is replaced from `versions.env` and the manifest goes to
+  `kubectl apply -f -`) and `tests/foundation/delete-probe.bats` (a missing namespace is not an error).
   Extend `check-foundation` with the `probe` check. Verify live:
   - `just deploy-probe` makes the pod Ready with no `imagePullSecrets`;
   - `curl http://127.0.0.1:30000/healthz` on the server returns 200;
   - `just delete-probe` removes the namespace.
-- [ ] 5.2 Add `scripts/verify-foundation.sh` with every D14 check, an `EXIT`/`INT` trap that runs
-  `scripts/delete-probe.sh`, and the `verify-foundation` recipe. The hairpin checks use busybox
-  `wget` and `getent` in the probe, never curl. Add `tests/verify-foundation.bats`:
+- [x] 5.2 Add `scripts/foundation/verify-foundation.sh` with every D14 check, an `EXIT`/`INT` trap that runs
+  `scripts/foundation/delete-probe.sh`, and the `verify-foundation` recipe. The hairpin checks use busybox
+  `wget` and `getent` in the probe, never curl. Add `tests/foundation/verify-foundation.bats`:
   - a fake `docker inspect` returning a `0.0.0.0` binding makes the loopback check FAIL with the
     port and the exit status non-zero;
   - a `getent` answer other than the server node's IP makes `hairpin-dns` FAIL;
@@ -282,9 +289,9 @@ Rules for every task:
 
 ## 6. Workstation tunnels
 
-- [ ] 6.1 Add `scripts/open-tunnels.sh` (D9) and the `open-tunnels` recipe in a new
+- [x] 6.1 Add `scripts/foundation/open-tunnels.sh` (D9) and the `open-tunnels` recipe in a new
   `workstation` group. Declare the `workstation` group in `AGENTS.md` and the README; if
-  `check-justfile.sh` keeps a list of known groups, add it there. Add `tests/open-tunnels.bats`,
+  `check-justfile.sh` keeps a list of known groups, add it there. Add `tests/foundation/open-tunnels.bats`,
   with the fake `ssh` and `CI` unset where a test needs the non-refusing path:
   - with no names, the default rows are forwarded, each as `-L 127.0.0.1:P:127.0.0.1:P`;
   - names select rows, and an unknown name fails;
@@ -298,9 +305,9 @@ Rules for every task:
 
   Verify with `just check-tests`. Document usage and the `open-<ui>` convention in
   `docs/access.md`.
-- [ ] 6.2 Add `scripts/verify-tunnels.sh` and the `verify-tunnels` recipe (workstation group):
-  `scripts/on-server.sh deploy-probe`, then `scripts/open-tunnels.sh --check --strict probe`,
-  then `scripts/on-server.sh delete-probe`, all under a trap. Add `tests/verify-tunnels.bats`: the
+- [x] 6.2 Add `scripts/foundation/verify-tunnels.sh` and the `verify-tunnels` recipe (workstation group):
+  `scripts/on-server.sh deploy-probe`, then `scripts/foundation/open-tunnels.sh --check --strict probe`,
+  then `scripts/on-server.sh delete-probe`, all under a trap. Add `tests/foundation/verify-tunnels.bats`: the
   probe is deleted and the ssh process is stopped when the check fails. Verify live from the
   workstation:
   - it reports PASS for `http://127.0.0.1:30000/healthz`;
@@ -309,8 +316,8 @@ Rules for every task:
 
 ## 7. Teardown
 
-- [ ] 7.1 Add `scripts/destroy-foundation.sh` (D13, with `--tools`) and the `destroy-foundation`
-  recipe. Add `tests/destroy-foundation.bats`:
+- [x] 7.1 Add `scripts/foundation/destroy-foundation.sh` (D13, with `--tools`) and the `destroy-foundation`
+  recipe. Add `tests/foundation/destroy-foundation.bats`:
   - an image still used by a stopped container is reported as kept with the container's name;
   - "No such image" counts as PASS;
   - without `--tools`, the six tools are listed as kept;
@@ -327,12 +334,14 @@ Rules for every task:
 
 ## 8. Integration and hand-over
 
-- [ ] 8.1 Update the README Quick start, the annotated Layout (`platform/foundation/`,
-  `scripts/lib/`, the new docs) and this change's Roadmap row. In `docs/capstone.md`, set the Proof
+- [x] 8.1 Update the README Quick start and the annotated Layout (`platform/foundation/`,
+  `scripts/lib/`, the new docs). This change's Roadmap row flips to Done in the commit that
+  archives the change, because `just check-lint` (`scripts/check-docs.sh`) requires Done exactly
+  when the change is archived (see the follow-up below). In `docs/capstone.md`, set the Proof
   cell of row `AREA-1` to `just verify-foundation` for the cluster half (Grafana's half follows in
   `add-observability`; the document has no status column). Verify that
   `just check-lint` (links, recipe names, ADR index) passes.
-- [ ] 8.2 Run the end-to-end sequence on the server from the workstation, in this order:
+- [x] 8.2 Run the end-to-end sequence on the server from the workstation, in this order:
   1. `just setup-server`
   2. `just verify-host`
   3. `just create-cluster`, twice (the second run changes nothing)
@@ -349,17 +358,27 @@ Rules for every task:
 
   Paste the condensed outputs into the PR's Test section. Done when every step exits 0 and every
   check line reads PASS.
-- [ ] 8.3 Run `openspec validate add-platform-foundation --strict --no-interactive`, the
+- [x] 8.3 Run `openspec validate add-platform-foundation --strict --no-interactive`, the
   repository scrub check and `just check`. All pass with no finding.
 
 ## Workflow follow-up
 
 - Archive the change with `openspec archive add-platform-foundation -y` in the implementing
   pull request, after CI and review are green, as `bootstrap-repository`'s spec-driven rule
-  requires.
+  requires, and set this change's README Roadmap row to Done in the same commit.
 - After merge, leave the cluster running for `add-openchoreo-core`. Its first spike reads C0 and
   C1 in `design.md`.
 - Before their own implementation, the owners of `add-openchoreo-core`, `add-observability`,
   `add-progressive-delivery`, `add-team-tenancy` and `add-osp-cli` align with contracts C0-C7:
   checksum keys ending `_LINUX_AMD64`, bare shared versions, NodePorts 30030 and 30031, no own
   `ssh -L` or k3d port edits, and 8180 in every OpenChoreo URL.
+- Later changes call the foundation's scripts at their paths under `scripts/foundation/`, not at
+  the top of `scripts/`: `create-cluster.sh` (first step of `add-openchoreo-core`'s
+  `create-platform`), `open-tunnels.sh` (its `verify-portal-access` and every `open-<ui>`
+  recipe, through `just open-tunnels`), `deploy-probe.sh` and `delete-probe.sh`, and
+  `verify-foundation.sh`. The two references in `add-openchoreo-core`'s design were corrected in
+  this change's pull request.
+- `add-capstone-demo` must not rely on `VERIFY_ROWS` reaching a delegated `server` recipe:
+  `scripts/on-server.sh` does not send it (and warns when it is set). Its server-side hop (its D3)
+  runs the server layers on the server, where each layer gets a row file on the server; a
+  workstation layer such as `verify-tunnels` writes its rows on the workstation.

@@ -37,6 +37,9 @@ if run_here; then
   exec "${IMPL[@]}" "$@"
 fi
 
+if [[ -n "${VERIFY_ROWS:-}" ]]; then
+  warn "VERIFY_ROWS is not sent to the server, so \`just $recipe\` writes no rows; run it on the server with a path there to collect them"
+fi
 take_workstation_lock
 "$ROOT/scripts/sync-server.sh"
 

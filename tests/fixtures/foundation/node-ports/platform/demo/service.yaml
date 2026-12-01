@@ -1,0 +1,15 @@
+# Fixture for check-foundation's node-ports check: a NodePort that no registry row has.
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo
+  namespace: demo
+spec:
+  type: NodePort
+  selector:
+    app: demo
+  ports:
+    - name: http
+      port: 3100
+      targetPort: 3100
+      nodePort: 31100

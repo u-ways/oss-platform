@@ -8,7 +8,7 @@ landed is recorded by its archive folder and the README roadmap.
 
 | ID | Capstone item | Source | Delivered by | Proof |
 | --- | --- | --- | --- | --- |
-| AREA-1 | Cluster up with every platform pod healthy, Grafana reachable | M7 area: foundation | `add-platform-foundation`, `add-observability` | added by the delivering change |
+| AREA-1 | Cluster up with every platform pod healthy, Grafana reachable | M7 area: foundation | `add-platform-foundation`, `add-observability` | Cluster: `just verify-foundation` (every check PASS). Grafana: added by `add-observability` |
 | AREA-2 | Gatekeeper blocks a non-compliant workload; Falco watches at runtime | M7 area: security | `add-policy-guardrails`, `add-runtime-security` | added by the delivering change |
 | AREA-3 | Platform API answers; at least three teams, each with its namespaces | M7 area: platform services | `add-openchoreo-core`, `add-team-tenancy` | added by the delivering change |
 | AREA-4 | A team's namespace appears within 30 s of creating the team and goes when the team is deleted | M7 area: automation | `add-team-tenancy` | added by the delivering change |
