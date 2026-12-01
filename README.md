@@ -99,7 +99,7 @@ Done once its change is archived.
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Done |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
-| `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Planned |
+| `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Done |
 | `add-progressive-delivery` | Argo Rollouts canary delivery with Prometheus analysis and auto-rollback | Planned |
 | `add-team-tenancy` | Teams as code, reconciled into OpenChoreo tenancy | Planned |
 | `add-osp-cli` | The `osp` developer CLI: create, own and register apps | Planned |
