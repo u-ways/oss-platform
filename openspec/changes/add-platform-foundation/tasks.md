@@ -175,7 +175,7 @@ Rules for every task:
     "run `just create-cluster`", and no mutating kubectl call follows.
 
   Verify with `just check-tests`.
-- [ ] 3.3 Add `ensure_namespace`, `ensure_secret` and `secret_value` (D8) to `kube.sh`. Extend
+- [x] 3.3 Add `ensure_namespace`, `ensure_secret` and `secret_value` (D8) to `kube.sh`. Extend
   `tests/lib/kube.bats`, with the fake `kubectl` recording argv and stdin:
   - the namespace is created before the Secret, with the managed-by label;
   - an existing Secret is reported as kept, with no create call;
