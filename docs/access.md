@@ -80,3 +80,19 @@ OSS_WORKSTATION_RESERVED_PORTS="8080 8085 18080"
 ```
 
 `just check-foundation` checks the registry against the list in effect.
+
+## Kubernetes from the workstation
+
+The workstation holds no kubeconfig, and the Kubernetes API is never tunnelled. kubectl runs on
+the server, where the dedicated kubeconfig lives:
+
+```bash
+just run-kubectl get nodes -o name               # node/k3d-oss-platform-server-0
+just run-kubectl -n kube-system get pods
+```
+
+`just run-kubectl` is a `server` recipe, so from the workstation it syncs the tree and runs
+there through ssh. Arguments arrive unchanged, and kubectl's output and exit code come back.
+On the server, the kubeconfig is `~/.local/state/oss-platform/kubeconfig` (context
+`k3d-oss-platform`, API `https://127.0.0.1:6550`); every recipe uses it whatever `KUBECONFIG`
+says, and `~/.kube/config` is left alone.

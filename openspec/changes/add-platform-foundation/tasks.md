@@ -250,7 +250,7 @@ Rules for every task:
   - a sentinel network created for the test (`docker network create --label app=k3d
     k3d-oss-platform-sentinel`) survives, and is then removed by hand;
   - `just create-cluster` rebuilds the cluster.
-- [ ] 4.8 Add `scripts/foundation/run-kubectl.sh` (sources the libraries, calls `require_cluster`, then
+- [x] 4.8 Add `scripts/foundation/run-kubectl.sh` (sources the libraries, calls `require_cluster`, then
   `exec kubectl "$@"`) and the `run-kubectl` recipe with the delegation body. Add
   `tests/foundation/run-kubectl.bats`: arguments with spaces reach kubectl unchanged, and kubectl's exit
   code is returned. Verify from the workstation:

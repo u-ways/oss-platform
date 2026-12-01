@@ -29,3 +29,9 @@ create-cluster *args:
 [positional-arguments]
 delete-cluster *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Run kubectl against the platform cluster, on the server (the workstation holds no kubeconfig)
+[group('server')]
+[positional-arguments]
+run-kubectl *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
