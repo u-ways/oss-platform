@@ -10,8 +10,9 @@
 # again changes no long-running workload and keeps the Grafana admin Secret.
 #
 # Usage: scripts/observability/install-observability.sh
-# Environment: OBS_POLL_SECONDS (StatefulSet poll, default 300), OBS_PVC_SECONDS (default 120),
-#   OBS_HEALTH_SECONDS (Grafana health, default 120) — tests shorten them
+# Environment: OBS_POLL_SECONDS (one deadline for the reconcile and StatefulSet waits, default 300),
+#   OBS_PVC_SECONDS (default 120), OBS_HEALTH_SECONDS (Grafana health, default 120); tests
+#   shorten them
 # Exit codes: 0 installed and healthy; 1 a step failed (the message names it).
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
@@ -45,9 +46,10 @@ wait_crds() {
     die "the monitoring.coreos.com CRDs were not established within $ROLLOUT_TIMEOUT"
 }
 
-# wait_statefulset <name>: the operator creates it after Helm returns, so poll for it first
+# wait_statefulset <name> <deadline>: the operator creates it after Helm returns, so poll for it
+# first, until the deadline the reconcile waits share
 wait_statefulset() {
-  local name=$1 deadline=$((SECONDS + POLL_SECONDS))
+  local name=$1 deadline=$2
   until kubectl -n "$OBS_NS" get statefulset "$name" >/dev/null 2>&1; do
     ((SECONDS < deadline)) ||
       die "statefulset/$name did not appear in $OBS_NS within ${POLL_SECONDS}s (the Prometheus Operator creates it)"
@@ -56,16 +58,21 @@ wait_statefulset() {
   rollout "statefulset/$name" "$OBS_NS"
 }
 
-# wait_reconciled <kind>: poll until the operator reports Reconciled for the current generation
+# wait_reconciled <kind> <statefulset> <deadline>: poll until the operator reports Reconciled for
+# the current generation. It sets that only once its sync has created the StatefulSet, so a
+# timeout names the StatefulSet: missing, or there but not reconciled.
 wait_reconciled() {
-  local kind=$1 deadline=$((SECONDS + POLL_SECONDS)) state=""
+  local kind=$1 sts=$2 deadline=$3 state=""
   while :; do
     state="$(kubectl -n "$OBS_NS" get "$kind" "$OBS_PROMETHEUS_NAME" -o json 2>/dev/null | jq -r '
       .metadata.generation as $g | [.status.conditions[]? | select(.type == "Reconciled")][0] as $c
       | if $c.status == "True" and $c.observedGeneration == $g then "yes" else "no" end' 2>/dev/null)" || state=""
     [[ "$state" != yes ]] || return 0
-    ((SECONDS < deadline)) ||
-      die "the Prometheus Operator did not reconcile $kind/$OBS_PROMETHEUS_NAME within ${POLL_SECONDS}s"
+    if ((SECONDS >= deadline)); then
+      kubectl -n "$OBS_NS" get statefulset "$sts" >/dev/null 2>&1 ||
+        die "statefulset/$sts did not appear in $OBS_NS within ${POLL_SECONDS}s (the Prometheus Operator creates it; $kind/$OBS_PROMETHEUS_NAME is not reconciled)"
+      die "the Prometheus Operator did not reconcile $kind/$OBS_PROMETHEUS_NAME within ${POLL_SECONDS}s (statefulset/$sts not reconciled)"
+    fi
     sleep "$KUBE_POLL_INTERVAL"
   done
 }
@@ -91,7 +98,7 @@ wait_grafana_health() {
 }
 
 main() {
-  local module_archive grafana_archive sts
+  local module_archive grafana_archive sts deadline
   load_versions "${KEYS[@]}"
   require_cmd helm kubectl jq yq sha256sum
   log "==> charts"
@@ -114,11 +121,13 @@ main() {
     rollout "deployment/$sts" "$OBS_NS"
   done
   # The operator applies a changed Prometheus or Alertmanager spec after Helm returns; wait until
-  # it has reconciled both resources, so the rollout waits below see the new StatefulSets.
-  wait_reconciled prometheus
-  wait_reconciled alertmanager
+  # it has reconciled both resources, so the rollout waits below see the new StatefulSets. The
+  # reconcile and appearance waits share one deadline (OBS_POLL_SECONDS, 5 minutes).
+  deadline=$((SECONDS + POLL_SECONDS))
+  wait_reconciled prometheus "${OBS_STATEFULSETS[0]}" "$deadline"
+  wait_reconciled alertmanager "${OBS_STATEFULSETS[1]}" "$deadline"
   for sts in "${OBS_STATEFULSETS[@]}"; do
-    wait_statefulset "$sts"
+    wait_statefulset "$sts" "$deadline"
   done
   for sts in "${OBS_STATEFULSETS[@]}"; do
     wait_pvc_bound "$sts-db-$sts-0"

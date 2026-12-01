@@ -13,7 +13,8 @@
 #   FAKE_EXTRA_DASHBOARD    a dashboard model JSON served (with a ConfigMap in falco-system)
 #   FAKE_BAD_QUERY          a fixed string: queries containing it answer a parse error
 #   FAKE_SECRET_MISSING     the Grafana admin Secret does not exist (install tests)
-#   FAKE_NO_STS             a StatefulSet the operator never creates
+#   FAKE_NO_STS             a StatefulSet the operator never creates (its resource never reports
+#                           Reconciled, as on a real cluster)
 #   FAKE_PLANE              a ClusterObservabilityPlane exists (uninstall tests)
 # Every curl call also appends "stdin <first line>" to $CALLS when curl reads its config from
 # stdin, so tests can order a login against other calls.
@@ -116,7 +117,12 @@ do_kubectl() {
       if [[ -n "${FAKE_NO_STS:-}" && "$all" == *"statefulset $FAKE_NO_STS"* ]]; then exit 1; fi ;;
     *"get pvc "*) echo Bound ;;
     *"get prometheus openchoreo-observability -o json"* | *"get alertmanager openchoreo-observability -o json"*)
-      printf '{"metadata":{"generation":3},"status":{"conditions":[{"type":"Reconciled","status":"True","observedGeneration":3}]}}\n' ;;
+      # Like the real operator: no Reconciled condition while its StatefulSet does not exist
+      if [[ -n "${FAKE_NO_STS:-}" && "$all" == *"get ${FAKE_NO_STS%%-*} openchoreo-observability"* ]]; then
+        printf '{"metadata":{"generation":3},"status":{}}\n'
+      else
+        printf '{"metadata":{"generation":3},"status":{"conditions":[{"type":"Reconciled","status":"True","observedGeneration":3}]}}\n'
+      fi ;;
     *"get pods -l app.kubernetes.io/instance in (observability-metrics-prometheus)"*) json_pods module ;;
     *"get pods -l app.kubernetes.io/managed-by=prometheus-operator,app.kubernetes.io/instance=openchoreo-observability"*) json_pods operator ;;
     *"get pods -l app=metrics-adapter-prometheus"*) json_pods adapter ;;

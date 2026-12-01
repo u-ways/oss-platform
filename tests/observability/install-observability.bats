@@ -84,7 +84,7 @@ line_of() {
 @test "a StatefulSet the operator never creates fails the install and is named" {
   FAKE_NO_STS=alertmanager-openchoreo-observability install_obs
   [ "$status" -eq 1 ]
-  [[ "$output" == *"statefulset/alertmanager-openchoreo-observability did not appear in openchoreo-observability-plane within 0s"* ]]
+  [[ "$output" == *"statefulset/alertmanager-openchoreo-observability did not appear in openchoreo-observability-plane within 0s (the Prometheus Operator creates it; alertmanager/openchoreo-observability is not reconciled)"* ]]
   refute grep -q 'helm upgrade --install grafana' "$CALLS"
 }
 
