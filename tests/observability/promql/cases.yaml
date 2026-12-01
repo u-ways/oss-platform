@@ -1,0 +1,124 @@
+# Synthetic series and expected values for promtool (design D12 item 8 of add-observability).
+# `just check-observability` turns this file into a promtool test file that holds the shipped
+# expressions: the checks of platform/observability/promql-checks.yaml (by name, with the case's
+# params over the file's defaults) and the panels of the Workload pods dashboard (by title, with
+# the case's vars; $namespace is the alternation of the matching namespaces below, as Grafana's
+# All option fills it). Series default to "1x20" at a 1m interval, evaluated at 10m.
+#
+# Expectations: value (one sample without labels, or "none" for no data), series (the number of
+# series), within (every series' namespace carries that environment), same_as (equal to a check).
+cases:
+  - name: production pods are counted and staging pods are not
+    vars: {environment: production}
+    series:
+      - series: 'kube_namespace_labels{namespace="dp-shop-api-production-1a2b3c4d",label_openchoreo_dev_environment="production"}'
+      - series: 'kube_namespace_labels{namespace="dp-shop-api-staging-5e6f7a8b",label_openchoreo_dev_environment="staging"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-a",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-b",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-c",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-d",phase="Running"}'
+        values: '0x20'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-d",phase="Pending"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-staging-5e6f7a8b",pod="api-s1",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-staging-5e6f7a8b",pod="api-s2",phase="Running"}'
+    expect:
+      - {check: production-namespaces, value: 1}
+      - {check: production-pods-running, value: 3}
+      - {panel: Running pods, value: 3}
+      - {panel: Running pods, same_as: production-pods-running}
+      - {panel: Namespaces, value: 1}
+      - {panel: Pods by phase, series: 2}
+
+  - name: a production canary is visible
+    vars: {environment: production}
+    series:
+      - series: 'kube_namespace_labels{namespace="dp-shop-api-production-1a2b3c4d",label_openchoreo_dev_environment="production"}'
+      - series: 'kube_namespace_labels{namespace="dp-shop-api-staging-5e6f7a8b",label_openchoreo_dev_environment="staging"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-a",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-b",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-c",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-production-1a2b3c4d",pod="api-5f6e-a",phase="Running"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-staging-5e6f7a8b",pod="api-s1",phase="Running"}'
+      - series: 'kube_pod_info{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-a",created_by_kind="ReplicaSet",created_by_name="api-7c9d",node="n1"}'
+      - series: 'kube_pod_info{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-b",created_by_kind="ReplicaSet",created_by_name="api-7c9d",node="n1"}'
+      - series: 'kube_pod_info{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-c",created_by_kind="ReplicaSet",created_by_name="api-7c9d",node="n1"}'
+      - series: 'kube_pod_info{namespace="dp-shop-api-production-1a2b3c4d",pod="api-5f6e-a",created_by_kind="ReplicaSet",created_by_name="api-5f6e",node="n1"}'
+      - series: 'kube_pod_info{namespace="dp-shop-api-staging-5e6f7a8b",pod="api-s1",created_by_kind="ReplicaSet",created_by_name="api-1a1a",node="n1"}'
+      - series: 'container_cpu_usage_seconds_total{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-a",container="main"}'
+        values: '0+6x20'
+      - series: 'container_cpu_usage_seconds_total{namespace="dp-shop-api-staging-5e6f7a8b",pod="api-s1",container="main"}'
+        values: '0+6x20'
+      - series: 'container_memory_working_set_bytes{namespace="dp-shop-api-production-1a2b3c4d",pod="api-7c9d-a",container="main"}'
+        values: '1048576x20'
+      - series: 'container_memory_working_set_bytes{namespace="dp-shop-api-staging-5e6f7a8b",pod="api-s1",container="main"}'
+        values: '1048576x20'
+      - series: 'rollout_info{namespace="dp-shop-api-production-1a2b3c4d",name="api",strategy="canary",phase="Paused",job="argo-rollouts-metrics"}'
+      - series: 'up{job="argo-rollouts-metrics",namespace="argo-rollouts"}'
+    expect:
+      - {check: production-pods-running, value: 4}
+      - {check: production-rollouts, value: 1}
+      - {check: production-canary-rollouts, value: 1}
+      - {check: rollout-info-own-namespace, value: 1}
+      - {check: argo-rollouts-up, value: 1}
+      - {panel: Running pods, same_as: production-pods-running}
+      - {panel: "Pods by ReplicaSet (stable and canary)", series: 2}
+      - {panel: "Pods by ReplicaSet (stable and canary)", within: production}
+      - {panel: CPU by pod, series: 1}
+      - {panel: CPU by pod, within: production}
+      - {panel: Memory by pod, series: 1}
+      - {panel: Memory by pod, within: production}
+      - {panel: Pods, series: 4}
+      - {panel: Pods, within: production}
+
+  - name: a blue-green Rollout is not a canary
+    series:
+      - series: 'kube_namespace_labels{namespace="dp-shop-api-production-1a2b3c4d",label_openchoreo_dev_environment="production"}'
+      - series: 'rollout_info{namespace="dp-shop-api-production-1a2b3c4d",name="api",strategy="blueGreen",phase="Healthy",job="argo-rollouts-metrics"}'
+    expect:
+      - {check: production-rollouts, value: 1}
+      - {check: production-canary-rollouts, value: none}
+
+  - name: rollout_info scraped without honorLabels carries the controller's namespace
+    series:
+      - series: 'kube_namespace_labels{namespace="dp-shop-api-production-1a2b3c4d",label_openchoreo_dev_environment="production"}'
+      - series: 'rollout_info{namespace="argo-rollouts",name="api",strategy="canary",phase="Healthy",job="argo-rollouts-metrics"}'
+    expect:
+      - {check: rollout-info-own-namespace, value: none}
+      - {check: production-rollouts, value: none}
+
+  - name: no production namespace gives no data
+    series:
+      - series: 'kube_namespace_labels{namespace="dp-shop-api-staging-5e6f7a8b",label_openchoreo_dev_environment="staging"}'
+      - series: 'kube_pod_status_phase{namespace="dp-shop-api-staging-5e6f7a8b",pod="api-s1",phase="Running"}'
+      - series: 'rollout_info{namespace="dp-shop-api-staging-5e6f7a8b",name="api",strategy="canary",phase="Healthy",job="argo-rollouts-metrics"}'
+    expect:
+      - {check: production-namespaces, value: none}
+      - {check: production-pods-running, value: none}
+      - {check: production-rollouts, value: none}
+      - {check: production-canary-rollouts, value: none}
+
+  - name: the namespaces of one team are counted
+    params: {team: payments}
+    vars: {environment: ".*", team: payments}
+    series:
+      - series: 'kube_namespace_labels{namespace="payments",label_oss_platform_dev_team="payments"}'
+      - series: 'kube_namespace_labels{namespace="dp-payments-api-development-0a1b2c3d",label_openchoreo_dev_environment="development"}'
+      - series: 'kube_namespace_labels{namespace="orders",label_oss_platform_dev_team="orders"}'
+    expect:
+      - {check: team-namespaces, value: 1}
+      - {panel: Namespaces, value: 1}
+
+  - name: a target that is down is counted
+    series:
+      - series: 'up{job="kube-state-metrics",namespace="openchoreo-observability-plane"}'
+      - series: 'up{job="obs-selftest/obs-selftest",namespace="obs-selftest"}'
+        values: '0x20'
+    expect:
+      - {check: scrape-targets-down, value: 1}
+      - {check: kube-state-metrics-up, value: 1}
+
+  - name: no target down counts zero
+    series:
+      - series: 'up{job="kube-state-metrics",namespace="openchoreo-observability-plane"}'
+    expect:
+      - {check: scrape-targets-down, value: 0}
