@@ -289,7 +289,7 @@ Rules for every task:
 
 ## 6. Workstation tunnels
 
-- [ ] 6.1 Add `scripts/foundation/open-tunnels.sh` (D9) and the `open-tunnels` recipe in a new
+- [x] 6.1 Add `scripts/foundation/open-tunnels.sh` (D9) and the `open-tunnels` recipe in a new
   `workstation` group. Declare the `workstation` group in `AGENTS.md` and the README; if
   `check-justfile.sh` keeps a list of known groups, add it there. Add `tests/foundation/open-tunnels.bats`,
   with the fake `ssh` and `CI` unset where a test needs the non-refusing path:

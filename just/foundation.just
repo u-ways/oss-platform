@@ -10,7 +10,7 @@ check-foundation:
 [group('info')]
 [positional-arguments]
 show-ports *args:
-    scripts/foundation/show-ports.sh "$@"
+    @scripts/foundation/show-ports.sh "$@"
 
 # Check the server's prerequisites for the cluster: Docker, pinned tools, inotify, ports, disk
 [group('server')]
@@ -53,3 +53,9 @@ delete-probe *args:
 [positional-arguments]
 verify-foundation *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Open ssh tunnels from this workstation to the platform's UIs (default rows, or the names given)
+[group('workstation')]
+[positional-arguments]
+open-tunnels *args:
+    @scripts/foundation/open-tunnels.sh "$@"

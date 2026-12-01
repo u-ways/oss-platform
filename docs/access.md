@@ -41,6 +41,35 @@ The columns:
 - **URL** and **Health check:** what to open on the workstation, and what a tunnel check
   fetches (`-` for none yet; the owning change fills it in).
 
+## Tunnels
+
+`just open-tunnels` opens one ssh session to the server with one forward per UI, from
+`127.0.0.1:<port>` on the workstation to `127.0.0.1:<same port>` on the server, and runs no
+command there. Without names it forwards the rows whose default tunnel is `yes`; names select
+rows:
+
+```bash
+just open-tunnels                 # every default row; Ctrl+C closes them all
+just open-tunnels grafana         # one UI
+just open-tunnels --check         # open, fetch each health-check URL, close again
+```
+
+Before ssh starts it refuses a reserved workstation port and a port that something on the
+workstation already listens on, naming the port, so no partial set of forwards is left open.
+It refuses to run on the server itself (or wherever `OSS_PLATFORM_SERVER` is `local`), where the
+ports are already local. `ControlMaster=no` and `ControlPath=none` keep the forwards out of any
+ssh multiplexing set-up, so Ctrl+C really closes them.
+
+`--check` reports one line per row: PASS for HTTP 2xx or 3xx, FAIL for any other status, a
+warning "not installed" when nothing listens behind the server port yet (the owning change has
+not installed the UI), and SKIP for a row without a health-check URL. `--strict` turns "not
+installed" into FAIL.
+
+This is the only place in the repository that opens an ssh forward; `just check-foundation`
+fails on any other. A layer that adds a UI adds a one-line `open-<ui>` recipe that calls
+`just open-tunnels <name>` with its registry row, for example
+`open-grafana: just open-tunnels grafana`, and never its own `ssh -L` or k3d port.
+
 ## The same port everywhere
 
 A URL works unchanged on the workstation, on the server and, for OpenChoreo's gateways, inside

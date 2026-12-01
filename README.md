@@ -33,7 +33,8 @@ working tree to the server over ssh and run the same recipe there; ignored files
 never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERVER` (default
 `u-server`): copy [`.env.example`](.env.example) to `.env` and set your own host, or set it to
 `local` to run server recipes on the machine you are on. Recipes in the `info` group, such as
-`just show-ports`, only print repository facts and run anywhere.
+`just show-ports`, only print repository facts and run anywhere. Recipes in the `workstation`
+group, such as `just open-tunnels`, run only on the workstation.
 
 ## Layout
 
