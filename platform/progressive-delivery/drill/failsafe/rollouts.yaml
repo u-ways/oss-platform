@@ -1,0 +1,81 @@
+# The drill's fail-safe Rollout (design D12 step 7 of add-progressive-delivery), applied in a
+# throwaway namespace pd-failsafe-<6 hex> that carries oss-platform.dev/verify and no environment
+# label, so no guardrail applies. drill.py sets the namespace and the probe image, updates each
+# Rollout once after it is Healthy, and deletes the namespace afterwards. It applies two copies:
+#   pd-unscraped    as written: pods without the scrape label, judged by the real success-rate
+#                   template, whose canary-scraped metric must fail and abort the Rollout
+#   pd-unreachable  judged by pd-unreachable, a namespaced copy of success-rate that drill.py
+#                   points at http://127.0.0.1:9 (nothing listens) with a 5 s interval and no
+#                   initial delay: the run must end in Error and abort the Rollout
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: pd-unscraped
+  labels:
+    oss-platform.dev/verify: progressive-delivery
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pd-unscraped
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pd-unscraped
+        oss-platform.dev/verify: progressive-delivery
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: main
+          image: probe
+          env:
+            - name: APP_VERSION
+              value: "1.0.0"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+  strategy:
+    canary:
+      steps:
+        - setWeight: 25
+        - pause: {}
+        - setWeight: 50
+        - pause:
+            duration: 30s
+        - setWeight: 75
+        - pause:
+            duration: 30s
+      analysis:
+        templates:
+          - templateName: success-rate
+            clusterScope: true
+        startingStep: 1
+        args:
+          - name: namespace
+            value: pd-failsafe
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest

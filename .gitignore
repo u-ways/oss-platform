@@ -13,6 +13,9 @@ kubeconfig.yaml
 .render/
 build/
 
+# Evidence written by drills and verification runs on the server (kept there across syncs)
+.evidence/
+
 # Python environments and caches
 .venv/
 __pycache__/

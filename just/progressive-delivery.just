@@ -117,3 +117,17 @@ promote-rollout component *args:
 [positional-arguments]
 abort-rollout component *namespace:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Run the canary drill on a component (default rollout-drill): every check, evidence, then restore
+[group('progressive-delivery')]
+[group('server')]
+[positional-arguments]
+drill-canary *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Check the installed progressive-delivery layer on the live cluster, read-only (one row per check)
+[group('progressive-delivery')]
+[group('server')]
+[positional-arguments]
+verify-progressive-delivery *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
