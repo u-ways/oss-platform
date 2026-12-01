@@ -143,7 +143,7 @@ Rules for every task:
 
   Extend `check-foundation` with the `access-docs` check and prove it with a fixture: one row
   edited without regenerating fails and prints `just show-ports --update-docs`.
-- [ ] 2.6 Extend `check-foundation` with the repository-wide checks from D14: `no-8080-urls`
+- [x] 2.6 Extend `check-foundation` with the repository-wide checks from D14: `no-8080-urls`
   (tracked files outside `openspec/` and `docs/adr/`), `tunnels-only` (no `ssh` with `-L` in
   `justfile`, `just/` or `scripts/` other than `scripts/foundation/open-tunnels.sh`) and `node-ports`
   (every `nodePort` in YAML under `platform/` is a `nodeport` row). Prove each with fixture

@@ -17,7 +17,7 @@ source "$ROOT/scripts/lib/report.sh"
 # shellcheck source=scripts/lib/ports.sh
 source "$ROOT/scripts/lib/ports.sh"
 
-CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs)
+CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs no-8080-urls tunnels-only node-ports)
 
 # Contract C0: every foundation pin, the bare versions among them, and the image pins.
 FOUNDATION_KEYS=(
@@ -334,6 +334,65 @@ check_access_docs() {
     diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed -n 's/^[<>]/&/p' || true
     return 1
   fi
+}
+
+# repo_files: the tree's files, relative to its root: tracked plus untracked-but-not-ignored
+# when it is a git work tree, else every file (symbolic links are not followed)
+repo_files() {
+  local f
+  if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git -C "$root" ls-files --cached --others --exclude-standard | while IFS= read -r f; do
+      if [[ -f "$root/$f" && ! -L "$root/$f" ]]; then printf '%s\n' "$f"; fi
+    done
+  else
+    (cd "$root" && find . -type f -not -path '*/.git/*' | sed 's|^\./||')
+  fi | LC_ALL=C sort -u
+}
+
+check_no_8080_urls() {
+  # The needle is assembled at run time so that this file does not contain it.
+  local needle="localhost:$((8000 + 80))" file status=0
+  while IFS= read -r file; do
+    case "$file" in openspec/* | docs/adr/*) continue ;; esac
+    while IFS=: read -r line _; do
+      printf '%s:%s: a URL on %s; OpenChoreo uses port 8180 (docs/access.md)\n' "$file" "$line" "$needle"
+      status=1
+    done < <(grep -nIF -- "$needle" "$root/$file" || true)
+  done < <(repo_files)
+  return "$status"
+}
+
+check_tunnels_only() {
+  local file line text status=0
+  local pattern='(^|[^[:alnum:]_./-])ssh([[:space:]]+[^#]*)?[[:space:]]-[[:alnum:]]*L'
+  while IFS= read -r file; do
+    [[ "$file" == justfile || "$file" == just/* || "$file" == scripts/* ]] || continue
+    [[ "$file" != scripts/foundation/open-tunnels.sh ]] || continue
+    while IFS=: read -r line text; do
+      [[ "$text" =~ ^[[:space:]]*# ]] && continue
+      printf '%s:%s: opens an ssh forward; only scripts/foundation/open-tunnels.sh may (just open-tunnels)\n' "$file" "$line"
+      status=1
+    done < <(grep -nIE -- "$pattern" "$root/$file" || true)
+  done < <(repo_files)
+  return "$status"
+}
+
+check_node_ports() {
+  local file line text port status=0 allowed=()
+  load_registry || return 1
+  mapfile -t allowed < <(ports_rows nodeport | cut -f3)
+  while IFS= read -r file; do
+    [[ "$file" == platform/* && ("$file" == *.yaml || "$file" == *.yml) ]] || continue
+    while IFS=: read -r line text; do
+      [[ "$text" =~ nodePort:[[:space:]]*[\"\']?([0-9]+) ]] || continue
+      port="${BASH_REMATCH[1]}"
+      if [[ " ${allowed[*]} " != *" $port "* ]]; then
+        printf '%s:%s: nodePort %s is not the node port of a nodeport row in platform/foundation/ports.tsv\n' "$file" "$line" "$port"
+        status=1
+      fi
+    done < <(grep -nE -- 'nodePort:' "$root/$file" || true)
+  done < <(repo_files)
+  return "$status"
 }
 
 for c in "${selected[@]}"; do

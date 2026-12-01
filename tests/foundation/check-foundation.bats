@@ -271,3 +271,58 @@ set_key() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"needs the lines <!-- ports:start --> and <!-- ports:end -->"* ]]
 }
+
+@test "no-8080-urls: an OpenChoreo URL on 8080 fails and names the file and line" {
+  mkdir -p "$FIX/docs/adr" "$FIX/cli"
+  url="http://api.openchoreo.localhost:$((8000 + 80))"
+  printf 'first line\napi_url = "%s"\n' "$url" >"$FIX/cli/defaults.toml"
+  printf 'Historical: %s\n' "$url" >"$FIX/docs/adr/009-old.md"
+  run check_foundation --root "$FIX" no-8080-urls
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL no-8080-urls: cli/defaults.toml:2: a URL on localhost:$((8000 + 80)); OpenChoreo uses port 8180"* ]]
+  [[ "$output" != *"docs/adr/009-old.md"* ]]
+}
+
+@test "no-8080-urls: only tracked and unignored files count in a git tree" {
+  url="http://openchoreo.localhost:$((8000 + 80))"
+  printf 'ignored.txt\n' >"$FIX/.gitignore"
+  rm "$FIX/openspec"
+  make_repo "$FIX"
+  printf '%s\n' "$url" >"$FIX/ignored.txt"
+  run check_foundation --root "$FIX" no-8080-urls
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$url" >"$FIX/new.md"
+  run check_foundation --root "$FIX" no-8080-urls
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"new.md:1:"* ]]
+}
+
+@test "tunnels-only: a second script with an ssh forward fails and names it" {
+  cp -R "$REPO_ROOT/tests/fixtures/foundation/tunnels-only/." "$FIX/"
+  run check_foundation --root "$FIX" tunnels-only
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL tunnels-only: scripts/tools/forward.sh:4: opens an ssh forward; only scripts/foundation/open-tunnels.sh may"* ]]
+}
+
+@test "tunnels-only: open-tunnels.sh itself, comments and other folders pass" {
+  mkdir -p "$FIX/scripts/foundation" "$FIX/docs"
+  printf '#!/usr/bin/env bash\nexec ssh -N -L 1:127.0.0.1:1 host\n' >"$FIX/scripts/foundation/open-tunnels.sh"
+  printf '#!/usr/bin/env bash\n# never run ssh -L here\nssh -n host true\n' >"$FIX/scripts/foundation/other.sh"
+  printf 'ssh -L 1:127.0.0.1:1 host\n' >"$FIX/docs/notes.md"
+  run check_foundation --root "$FIX" tunnels-only
+  [ "$status" -eq 0 ]
+}
+
+@test "node-ports: a manifest with an unregistered NodePort fails and names the file and port" {
+  cp -R "$REPO_ROOT/tests/fixtures/foundation/node-ports/." "$FIX/"
+  run check_foundation --root "$FIX" node-ports
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL node-ports: platform/demo/service.yaml:15: nodePort 31100 is not the node port of a nodeport row"* ]]
+}
+
+@test "node-ports: registered NodePorts pass" {
+  mkdir -p "$FIX/platform/demo"
+  printf 'spec:\n  ports:\n    - {port: 80, nodePort: 30031}\n    - nodePort: "30030"\n' >"$FIX/platform/demo/ok.yaml"
+  run check_foundation --root "$FIX" node-ports
+  [ "$status" -eq 0 ]
+}
