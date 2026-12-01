@@ -33,7 +33,8 @@ capstone evidence reads the same.
   `tag@digest` in the single versions file, with a committed values file. Both validating
   webhooks fail open (`Ignore`, 3 s timeout), the mutating webhook is not installed, and
   denials are logged and raised as events in the workload's namespace. The install waits until
-  the webhook has ready endpoints before the next layer starts.
+  the webhook has ready endpoints before the next layer starts, and recovers a release that an
+  interrupted run left pending, which Helm refuses to upgrade.
 - Add six policies, one folder each under `policies/` (`template.yaml`, `constraint.yaml`,
   gator `suite.yaml`, `examples/allowed-*.yaml`, `examples/denied-*.yaml`, and
   `examples/reviews/` for AdmissionReview cases that only gator can run), written as
@@ -49,13 +50,20 @@ capstone evidence reads the same.
   - `K8sRequireArgoRollout` / `production-requires-argo-rollouts`: in production, no running
     Deployment (replicas 0 is allowed for the Rollout `workloadRef` pattern, and the scale
     subresource cannot bring it back), no ReplicaSet that a Rollout or Deployment does not
-    own, no bare Pod, and every Rollout must define `canary` or `blueGreen`; each denial says
-    how to fix it.
+    control, no Pod that a ReplicaSet, StatefulSet, DaemonSet or Job does not control (only the
+    `controller: true` owner reference of the expected apiVersion and kind counts), and every
+    Rollout must define `canary` or `blueGreen`; each denial says how to fix it.
   - `ProtectedCellLabels` / `protect-cell-environment-labels`: a ProjectReleaseBinding may
-    not set namespace labels under `openchoreo.dev/`, so nobody can relabel their production
-    cell out of the guardrails' scope.
+    not set namespace labels under `openchoreo.dev/`, `admission.gatekeeper.sh/` or
+    `oss-platform.dev/`, so nobody can relabel their production cell out of the guardrails'
+    scope, leave a request for Gatekeeper's ignore label that lands at the next outage, or claim
+    a platform label.
   - `K8sRequiredLabels` / `ns-must-have-gk`: the introductory demo, scoped to throwaway
     `gk-demo-*` namespaces so it can stay installed without affecting anything else.
+- Every policy leaves alone an object whose `metadata.deletionTimestamp` is set (a deletion
+  guard found live: OpenChoreo removes a binding's finalizer with an update, which a policy the
+  binding breaks would otherwise deny, so the deletion never finished), proven per policy by an
+  `examples/reviews/allowed-update-while-deleting` AdmissionReview that `gator verify` runs.
 - Scope the workload policies with a `namespaceSelector` on the OpenChoreo label
   `openchoreo.dev/environment` (`staging` and `production`; `production` only for the Rollout
   rule). OpenChoreo, Gatekeeper, Argo Rollouts, Falco and monitoring namespaces carry no
@@ -68,9 +76,9 @@ capstone evidence reads the same.
   them, then constraints with retries, wait for enforcement on every Gatekeeper pod),
   `check-policies` (offline: layout rules, `gator verify`, and a cross-policy check; part of
   `just check` and CI), `verify-policies` (live: replay every example with server-side dry
-  runs in throwaway namespaces, the capstone denials, events, webhook, scope and audit checks,
-  with stable check ids; `--require-rollouts` turns missing Rollout support into a failure) and
-  `list-violations`. Entry points follow the repository's convention
+  runs in throwaway namespaces that it deletes by name, the capstone denials with Gatekeeper's
+  tagged lines, events, webhook, scope and audit checks, with stable check ids;
+  `--require-rollouts` turns missing Rollout support into a failure) and `list-violations`. Entry points follow the repository's convention
   `scripts/<capability>/<recipe>.sh`: `scripts/policies/<recipe>.sh`.
 - Reuse the shared `GATEKEEPER_VERSION` pin in `versions.env` (gator v3.23.1, installed with its
   sha256 by the tool installer) for the chart and images, add the chart repository, chart
@@ -110,7 +118,13 @@ namespaces labelled `oss-platform.dev/verify` (its "Namespace and label contract
 - Known bypasses, accepted for the lab and listed in `policies/README.md`:
   - the CVE and coverage gates read Deployments and Rollouts only, so a bare Pod, a ReplicaSet,
     a StatefulSet, a DaemonSet, a Job or a CronJob in staging escapes them (in production the
-    Rollout rule denies bare Pods and unowned ReplicaSets);
+    Rollout rule requires a controller owner reference of the expected kind on ReplicaSets and
+    Pods);
+  - owner references are written by the client: the Rollout rule checks their kind, not that
+    the owner exists (that needs Gatekeeper's inventory sync);
+  - the root gate judges the effective `runAsUser` and `privileged` only, as the course policy
+    does; `allowPrivilegeEscalation`, added capabilities and host namespaces are left to Pod
+    Security Admission or the runtime layer;
   - the Rollout rule does not cover StatefulSet, DaemonSet, Job or CronJob, which Argo Rollouts
     cannot manage;
   - while every Gatekeeper pod is down, admission fails open (the audit and `verify-policies`
@@ -133,7 +147,7 @@ namespaces labelled `oss-platform.dev/verify` (its "Namespace and label contract
   namespace must carry a `commit-sha` annotation with coverage data, use images that have scan
   data, set a non-zero `runAsUser`, and (in production) be an Argo Rollout with a progressive
   strategy or a Deployment at `replicas: 0` referenced by one; ProjectReleaseBindings must not
-  set `openchoreo.dev/` namespace labels.
+  set `openchoreo.dev/`, `admission.gatekeeper.sh/` or `oss-platform.dev/` namespace labels.
 - Public sources: Gatekeeper v3.23.1 release notes, docs and chart (ConstraintTemplates and
   Rego v1, gator, exempting namespaces, Helm chart values and templates, the chart repository
   index digest), OpenChoreo v1.3.3 source (`api/v1alpha1/projectreleasebinding_types.go`,

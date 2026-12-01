@@ -16,7 +16,7 @@ The platform SHALL install OPA Gatekeeper v3.23.1 into the `gatekeeper-system` n
 `just install-gatekeeper`, from the upstream Helm chart archive whose sha256 is recorded in the
 versions file, with every Gatekeeper image referenced as `tag@digest` from the versions file, two
 webhook replicas and one audit pod. The recipe SHALL return only once the webhook Service has two
-ready endpoints, and SHALL upgrade any release that is not in the `deployed` state.
+ready endpoints, and SHALL bring a release left `failed` or `pending-*` back to `deployed`.
 
 #### Scenario: Fresh install
 
@@ -38,8 +38,14 @@ ready endpoints, and SHALL upgrade any release that is not in the `deployed` sta
 
 #### Scenario: Failed release is repaired
 
-- **WHEN** the release is in the `failed` or a `pending-*` state with the same pins and values
+- **WHEN** the release is in the `failed` state with the same pins and values
 - **THEN** `just install-gatekeeper` runs `helm upgrade` instead of skipping it
+
+#### Scenario: Pending release is recovered
+
+- **WHEN** the release's latest revision is `pending-upgrade` or `pending-rollback` after an interrupted run
+- **THEN** `just install-gatekeeper` rolls the release back to its last deployed revision before it converges the release
+- **AND** a release left `pending-install` with no deployed revision is uninstalled and installed again
 
 #### Scenario: Forced upgrade
 
@@ -156,18 +162,28 @@ mistake, and the stray label SHALL still be reported.
 
 The `ProtectedCellLabels` constraint `protect-cell-environment-labels` SHALL deny a
 ProjectReleaseBinding whose `spec.environmentConfigs.namespaceLabels` contains a key under
-`openchoreo.dev/`, in every namespace, so that no binding can replace the environment label
-OpenChoreo puts on its cell. Every ProjectReleaseBinding's cell namespace SHALL carry
-`openchoreo.dev/environment` equal to the binding's `spec.environment`.
+`openchoreo.dev/`, `admission.gatekeeper.sh/` or `oss-platform.dev/`, in every namespace. Every
+ProjectReleaseBinding's cell namespace SHALL carry `openchoreo.dev/environment` equal to the
+binding's `spec.environment`.
 
 #### Scenario: Environment label override is denied
 
 - **WHEN** a ProjectReleaseBinding sets `namespaceLabels: {openchoreo.dev/environment: none}`
 - **THEN** it is denied with a message that names the label and says to remove it from `spec.environmentConfigs.namespaceLabels`
 
-#### Scenario: Platform labels are allowed
+#### Scenario: Ignore label request is denied
 
-- **WHEN** a ProjectReleaseBinding sets `namespaceLabels: {oss-platform.dev/team: payments}`
+- **WHEN** a ProjectReleaseBinding sets `namespaceLabels: {admission.gatekeeper.sh/ignore: "yes"}`
+- **THEN** it is denied when it is written, so the request can never land on the cell during a later Gatekeeper outage
+
+#### Scenario: Platform label is denied
+
+- **WHEN** a ProjectReleaseBinding sets `namespaceLabels: {oss-platform.dev/verify: policy-guardrails}`
+- **THEN** it is denied with a message that names the label
+
+#### Scenario: Other labels are allowed
+
+- **WHEN** a ProjectReleaseBinding sets `namespaceLabels: {cost-centre: payments}`
 - **THEN** it is admitted
 
 #### Scenario: Unlabelled cell is reported
@@ -318,8 +334,9 @@ privileged.
 The `K8sRequireArgoRollout` constraint `production-requires-argo-rollouts` SHALL, in production
 namespaces, deny a Deployment whose `replicas` is not 0 (unset counts as 1), deny scaling a
 Deployment above 0 through its scale subresource, deny a ReplicaSet that no Rollout or
-Deployment owns, deny a Pod without an owner reference, and deny a Rollout that defines neither
-`spec.strategy.canary` nor `spec.strategy.blueGreen`. Each denial SHALL say how to fix it.
+Deployment controls, deny a Pod that no ReplicaSet, StatefulSet, DaemonSet or Job controls, and
+deny a Rollout that defines neither `spec.strategy.canary` nor `spec.strategy.blueGreen`. Each
+denial SHALL say how to fix it.
 
 #### Scenario: Plain Deployment in production is denied
 
@@ -348,6 +365,11 @@ Deployment owns, deny a Pod without an owner reference, and deny a Rollout that 
 - **WHEN** an otherwise compliant Pod without an owner reference is submitted to a production namespace
 - **THEN** it is denied with a message containing `Only Pods created by a controller are admitted.`
 - **AND** a Pod owned by a ReplicaSet is admitted
+
+#### Scenario: An owner that is not a controller of the right kind is not enough
+
+- **WHEN** a Pod in a production namespace has an owner reference to a ConfigMap, or to a ReplicaSet without `controller: true`, or a ReplicaSet has a Rollout owner without `controller: true` or a `Deployment` owner of another API group
+- **THEN** it is denied by `production-requires-argo-rollouts`, which counts only the owner reference with `controller: true` whose apiVersion and kind are `argoproj.io/v1alpha1` Rollout or `apps/v1` Deployment for a ReplicaSet, and `apps/v1` ReplicaSet, StatefulSet or DaemonSet or `batch/v1` Job for a Pod
 
 #### Scenario: Rollout without a strategy is denied
 
@@ -400,6 +422,11 @@ deletion can finish.
 
 - **WHEN** a Deployment in a policed namespace that breaks the CVE, coverage, root or Rollout rule is being deleted and an update removes its `foregroundDeletion` finalizer
 - **THEN** `gator verify` reports that update admitted by that policy
+
+#### Scenario: Demo namespace being deleted
+
+- **WHEN** an unlabelled `gk-demo-*` Namespace is being deleted and an update removes its last finalizer
+- **THEN** `gator verify` reports that update admitted by `ns-must-have-gk`
 
 ### Requirement: Offline policy tests
 
@@ -463,6 +490,11 @@ timeout.
 - **WHEN** a template fails to compile in Gatekeeper
 - **THEN** `just apply-policies` exits non-zero, prints Gatekeeper's error for that template and applies no constraints
 
+#### Scenario: A fixed template is not judged by its old error
+
+- **WHEN** a template that failed to compile is fixed and applied again, and a pod still reports the old error at the previous generation
+- **THEN** `just apply-policies` keeps waiting for that pod to report the current generation instead of failing with the old error
+
 #### Scenario: A webhook pod has not loaded the template yet
 
 - **WHEN** the audit pod has reported a template but one controller-manager pod has not
@@ -493,7 +525,7 @@ namespaces on exit. Every throwaway namespace SHALL carry the label
 #### Scenario: The capstone denials
 
 - **WHEN** `just verify-policies` runs on a cluster with the policies applied and the Rollout CRD installed
-- **THEN** its report shows a vulnerable image, a missing `commit-sha`, a root container, a plain Deployment in production and a Rollout without a strategy each denied, tagged with the constraint name in square brackets
+- **THEN** its report shows a vulnerable image, a missing `commit-sha`, a root container, a plain Deployment in production and a Rollout without a strategy each denied: a PASS row followed by Gatekeeper's denial lines, each tagged with the constraint name in square brackets
 
 #### Scenario: Throwaway namespaces carry the verify label
 
@@ -503,7 +535,12 @@ namespaces on exit. Every throwaway namespace SHALL carry the label
 #### Scenario: Nothing is left behind
 
 - **WHEN** `just verify-policies` finishes, whether it passes, fails or is interrupted
-- **THEN** no namespace labelled `oss-platform.dev/verify=policy-guardrails` remains and no example object was persisted
+- **THEN** none of its throwaway namespaces remains and no example object was persisted
+
+#### Scenario: A label alone deletes nothing
+
+- **WHEN** a namespace that is not one of the throwaway namespaces `just verify-policies` creates carries `oss-platform.dev/verify=policy-guardrails`
+- **THEN** the run logs that namespace and does not delete it, because it deletes only its own namespaces, by name
 
 #### Scenario: Rollout CRD not installed yet
 
@@ -547,7 +584,8 @@ namespaces labelled `oss-platform.dev/verify`, which every scope check ignores.
 #### Scenario: Audit is clean
 
 - **WHEN** `just verify-policies` waits for an audit run that started after its own start time
-- **THEN** every constraint reports `totalViolations: 0`, otherwise it exits non-zero and lists the violating objects
+- **THEN** every constraint reports `totalViolations: 0`, otherwise it exits non-zero, naming each constraint with its total, and lists the violating objects
+- **AND** a constraint list that cannot be read, or that holds no constraint, fails `audit-clean`
 
 #### Scenario: Unexpected environment label
 

@@ -203,9 +203,15 @@ What still needs the live cluster is listed under "Spikes" and scheduled as the 
 
 - **The label is protected at admission.** `protect-cell-environment-labels` (D6) denies a
   ProjectReleaseBinding whose `spec.environmentConfigs.namespaceLabels` has a key under
-  `openchoreo.dev/`. That closes the override described in Context for every project type that
-  merges the binding's labels, including `team-project`. The teams controller's own key,
-  `oss-platform.dev/team`, is outside the protected prefix.
+  `openchoreo.dev/`, `admission.gatekeeper.sh/` or `oss-platform.dev/`. That closes the override
+  described in Context for every project type that merges the binding's labels, including
+  `team-project`. The other two prefixes close two more requests a binding could make of its cell:
+  `admission.gatekeeper.sh/ignore`, which Gatekeeper's `check-ignore-label` webhook rejects only
+  while it is up, so with that webhook failing open (D10) and OpenChoreo retrying the render, the
+  request would land at the next brief outage and from then on keep the webhook away from the
+  cell; and platform labels such as `oss-platform.dev/verify`, which exempts a namespace from the
+  scope checks. Team cells get `oss-platform.dev/team` from `team-project`'s typed `team` value,
+  not from `namespaceLabels`, so no legitimate binding needs these prefixes.
 - **The label is checked live.** Because admission fails open (D10), `verify-policies` also
   proves the scope from the other side:
   - `scope-cells-labelled`: every ProjectReleaseBinding's `status.namespace` exists and carries
@@ -258,15 +264,23 @@ What still needs the live cluster is listed under "Spikes" and scheduled as the 
 - The Rollout rule also matches `autoscaling/Scale`, `apps/ReplicaSet` and `""/Pod`. The chart's
   validating webhook already sends `deployments/scale` (default `validatingWebhookSubResources`),
   so `kubectl scale` or an HPA cannot revive a parked production Deployment; scaling a Rollout
-  (`rollouts/scale`) or a ReplicaSet is allowed. A ReplicaSet must be owned by a Rollout or a
-  Deployment (Argo Rollouts and the Deployment controller set that owner reference), and a Pod
-  must have an owner reference, so neither a bare ReplicaSet nor a bare Pod can stand in for a
-  Deployment in production. The drill Job of `add-progressive-delivery` is owned by a Job and
-  its Pods by that Job, so it is unaffected.
+  (`rollouts/scale`) or a ReplicaSet is allowed. A ReplicaSet must be controlled by an
+  `argoproj.io/v1alpha1` Rollout or an `apps/v1` Deployment, and a Pod by an `apps/v1`
+  ReplicaSet, StatefulSet or DaemonSet or a `batch/v1` Job: the owner reference with
+  `controller: true` that Argo Rollouts and the Kubernetes controllers set, matched by apiVersion
+  and kind. Another owner reference (a ConfigMap, say, or one without `controller: true`) proves
+  nothing, so neither a bare ReplicaSet nor a bare Pod can stand in for a Deployment in
+  production. Owner references are still written by the client and the rule cannot see whether
+  the owner exists; proving that needs Gatekeeper's sync of the owners into `data.inventory`,
+  which this change does not set up (a known gap; the garbage collector deletes an object whose
+  owner reference names no existing object). The drill Job of `add-progressive-delivery` is
+  owned by a Job and its Pods by that Job, so it is unaffected.
 - Accepted gaps, documented in `policies/README.md`: CVE and coverage checks read Deployments
   and Rollouts only, so a bare Pod, ReplicaSet, StatefulSet, DaemonSet, Job or CronJob in staging
   escapes them (the root check still sees their Pods); the Rollout rule does not cover
-  StatefulSet, DaemonSet, Job or CronJob.
+  StatefulSet, DaemonSet, Job or CronJob; the Rollout rule trusts a controller owner reference of
+  the right kind without checking that the owner exists; and the root check judges the effective
+  `runAsUser` and `privileged` only (see D11).
 
 ### D5. Same names and messages as the course, with deliberate deviations
 
@@ -480,20 +494,23 @@ violation contains {"msg": msg} if {
 #    cannot stand in for a Deployment.
 violation contains {"msg": msg} if {
   input.review.kind.kind == "ReplicaSet"
-  not owned_by({"Rollout", "Deployment"})
+  not controlled_by({"argoproj.io/v1alpha1/Rollout", "apps/v1/Deployment"})
   msg := sprintf("ReplicaSet %v/%v is not allowed: %v Only ReplicaSets owned by a Rollout or a Deployment are admitted.", [input.review.object.metadata.namespace, input.review.object.metadata.name, rollout_rule])
 }
 
-# 5. A Pod must have been created by a controller.
+# 5. A Pod must have been created by a controller: a ReplicaSet, or one of the kinds this rule
+#    leaves alone (StatefulSet, DaemonSet, Job).
 violation contains {"msg": msg} if {
   input.review.kind.kind == "Pod"
-  count(object.get(input.review.object.metadata, "ownerReferences", [])) == 0
+  not controlled_by({"apps/v1/ReplicaSet", "apps/v1/StatefulSet", "apps/v1/DaemonSet", "batch/v1/Job"})
   msg := sprintf("Pod %v/%v is not allowed: %v Only Pods created by a controller are admitted.", [input.review.object.metadata.namespace, input.review.object.metadata.name, rollout_rule])
 }
 
-owned_by(kinds) if {
+# Only the controller reference counts, matched by group, version and kind.
+controlled_by(controllers) if {
   some ref in object.get(input.review.object.metadata, "ownerReferences", [])
-  ref.kind in kinds
+  object.get(ref, "controller", false) == true
+  sprintf("%v/%v", [ref.apiVersion, ref.kind]) in controllers
 }
 ```
 
@@ -504,14 +521,15 @@ package protectedcelllabels
 
 # OpenChoreo merges spec.environmentConfigs.namespaceLabels over its own labels when it
 # renders the cell namespace, so a binding could otherwise replace openchoreo.dev/environment
-# and move its cell out of the guardrails' scope.
+# and move its cell out of the guardrails' scope, request admission.gatekeeper.sh/ignore, or
+# set a platform label under oss-platform.dev/.
 namespace_labels := object.get(input.review.object, ["spec", "environmentConfigs", "namespaceLabels"], {})
 
 violation contains {"msg": msg} if {
   some key, _ in namespace_labels
   some prefix in object.get(input.parameters, "protectedPrefixes", [])
   startswith(key, prefix)
-  msg := sprintf("ProjectReleaseBinding %v/%v must not set the namespace label %v: labels under %v are set by OpenChoreo and decide which guardrails apply. Remove it from spec.environmentConfigs.namespaceLabels.", [input.review.object.metadata.namespace, input.review.object.metadata.name, key, prefix])
+  msg := sprintf("ProjectReleaseBinding %v/%v must not set the namespace label %v: labels under %v are reserved for the platform and decide where the guardrails apply. Remove it from spec.environmentConfigs.namespaceLabels.", [input.review.object.metadata.namespace, input.review.object.metadata.name, key, prefix])
 }
 ```
 
@@ -541,7 +559,7 @@ All constraints set `enforcementAction: deny` and carry the labels
 | `enforce-code-coverage-simple` | apps/Deployment, argoproj.io/Rollout | staging, production | `minimumCoverage: 80`, `coverageData` (below) |
 | `enforce-falco-root-prevention` | ""/Pod, apps/Deployment, argoproj.io/Rollout | staging, production | none |
 | `production-requires-argo-rollouts` | apps/Deployment, argoproj.io/Rollout, autoscaling/Scale, apps/ReplicaSet, ""/Pod | production | none |
-| `protect-cell-environment-labels` | openchoreo.dev/ProjectReleaseBinding | every namespace (bindings live in control-plane namespaces) | `protectedPrefixes: ["openchoreo.dev/"]` |
+| `protect-cell-environment-labels` | openchoreo.dev/ProjectReleaseBinding | every namespace (bindings live in control-plane namespaces) | `protectedPrefixes: ["openchoreo.dev/", "admission.gatekeeper.sh/", "oss-platform.dev/"]` |
 | `ns-must-have-gk` | ""/Namespace, `namespaces: ["gk-demo-*"]` | n/a | `labels: ["admission"]` |
 
 `allowedImages` holds one entry, `registry.k8s.io/pause`, an image with no application code,
@@ -609,17 +627,22 @@ by the changes that deploy those applications (`add-progressive-delivery`, `add-
     `allowed-rollout-workload-ref`, `allowed-replicaset-owned-by-rollout`,
     `allowed-pod-owned-by-replicaset`, `denied-deployment-in-production`,
     `denied-rollout-no-strategy`, `denied-replicaset-in-production`,
-    `denied-bare-pod-in-production`; and under `examples/reviews/`: `denied-scale-deployment`,
-    `allowed-scale-to-zero`, `allowed-scale-rollout`.
-  - `cell-labels`: `allowed-no-namespace-labels`, `allowed-team-label`
-    (`oss-platform.dev/team: payments`), `denied-environment-label-override`
+    `denied-bare-pod-in-production`, `denied-replicaset-non-controller-owner`,
+    `denied-replicaset-owner-of-another-group` (a `Deployment` of `example.test/v1`),
+    `denied-pod-non-controller-owner`, `denied-pod-owned-by-configmap`; and under
+    `examples/reviews/`: `denied-scale-deployment`, `allowed-scale-to-zero`,
+    `allowed-scale-rollout`.
+  - `cell-labels`: `allowed-no-namespace-labels`, `allowed-free-form-label`
+    (`cost-centre: payments`), `denied-environment-label-override`
     (`openchoreo.dev/environment: none`), `denied-other-openchoreo-label`
-    (`openchoreo.dev/project: other`); all in `default`, named `guardrails-example` (a name no
-    real binding uses), owner project `smoke`, environment `staging`.
-  - The deletion guard: `vulnerability-scan`, `code-coverage`, `root-prevention`,
-    `require-rollout` and `cell-labels` each have `examples/reviews/allowed-update-while-deleting`,
+    (`openchoreo.dev/project: other`), `denied-ignore-label`
+    (`admission.gatekeeper.sh/ignore: "yes"`), `denied-platform-label`
+    (`oss-platform.dev/verify: policy-guardrails`); all in `default`, named `guardrails-example`
+    (a name no real binding uses), owner project `smoke`, environment `staging`.
+  - The deletion guard: every policy folder has `examples/reviews/allowed-update-while-deleting`,
     an UPDATE that removes the last finalizer of an object that breaks the policy and has
-    `metadata.deletionTimestamp` set. The API server ignores a client's `deletionTimestamp` on
+    `metadata.deletionTimestamp` set (for `required-labels`, an unlabelled `gk-demo-unlabelled`
+    Namespace, a cluster-scoped review that needs no inventory). The API server ignores a client's `deletionTimestamp` on
     create, so only gator can run these cases.
   - `required-labels`: `allowed-labelled`, `allowed-out-of-scope`, `denied-unlabelled`
     (cluster-scoped Namespaces, no inventory needed).
@@ -715,7 +738,12 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
    gatekeeper-system -o json` reports `status: deployed` and the pinned chart `version` (Helm 4's
    `helm status -o json` no longer carries the chart) **and** `helm get values -o json` equals the
    expected values (values file plus
-   the image values of D1). A release left `failed` or `pending-*` is always upgraded.
+   the image values of D1). A release left `failed` is always upgraded. A release whose latest
+   revision is `pending-*` is recovered first, because Helm 4.3 refuses to upgrade it ("another
+   operation (install/upgrade/rollback) is in progress", checked on the server): the server lock
+   rules out a live operation, so the script rolls back to the last deployed revision, or, when
+   no revision was ever deployed (`pending-install`), uninstalls the release; the CRDs, and with
+   them the templates and constraints, stay (the chart ships them in `crds/`).
 4. Otherwise run the D1 `helm upgrade --install`; then `kubectl rollout status` on both
    deployments (300 s).
 5. Wait up to 120 s until the EndpointSlices of Service `gatekeeper-webhook-service` list two
@@ -737,7 +765,9 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
    90 s until `status.created == true` **and** `status.byPod` has an entry for every running
    controller-manager pod (`gatekeeper.sh/operation=webhook`, recorded in S1) with
    `observedGeneration` equal to `metadata.generation` and no `errors`. Fail fast, printing
-   `status.byPod[].errors`, as soon as any entry has errors. Then `kubectl wait
+   `status.byPod[].errors`, as soon as an entry at the current generation has errors; an entry of
+   an older generation that still holds the error of a template since fixed only means "not
+   loaded yet". Then `kubectl wait
    --for=condition=Established crd/<template>.constraints.gatekeeper.sh --timeout=60s`.
    `created` alone is not enough: Gatekeeper sets it once any one pod (possibly the audit pod)
    has reported, and a webhook replica that has not loaded the template rejects its constraint.
@@ -783,8 +813,10 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
    pod Ready. `policies-enforced`: every constraint enforced by every pod at its generation (the
    apply wait in check-only mode).
 2. `webhooks-fail-open`: both validating webhooks `Ignore` with 3 s; no mutating webhook.
-3. Sweep leftovers: delete namespaces labelled `oss-platform.dev/verify=policy-guardrails` and
-   log each one.
+3. Sweep leftovers: delete, by name, those of the five test namespaces (step 5) that carry
+   `oss-platform.dev/verify=policy-guardrails`, and log each one. Any other namespace with the
+   label is logged and kept: the label finds the namespaces and the name list decides, so a label
+   copied onto a real namespace (a cell, say) can never get it deleted.
 4. `scope-env-labels`, `scope-cells-labelled` (D3), and `scope-ignore-label`: no namespace other
    than `gatekeeper-system` carries `admission.gatekeeper.sh/ignore`.
 5. Create `guardrails-test-development`, `guardrails-test-staging`,
@@ -792,7 +824,7 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
    `guardrails-test-unpoliced` and `oss-platform-guardrails-test` (labelled
    `openchoreo.dev/environment=production`; covered by the `Config` entry `oss-platform-*`),
    all labelled `oss-platform.dev/verify=policy-guardrails`; a `trap` on EXIT, INT and TERM
-   deletes them.
+   deletes them, by name as in step 3.
 6. `demo-required-labels`: server dry-run create of `gk-demo-unlabelled` (denied) and
    `gk-demo-labelled` (admitted). `schema-rejects-bad-parameter`: a server dry run of a copy of
    `enforce-vulnerability-scanning` with `maxHighCVEs: "three"` is rejected by the API server.
@@ -804,7 +836,8 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
    denial of `cell-labels/denied-environment-label-override`), and admission runs before the
    existence check. Allowed: exit 0. Denied: non-zero, the output contains
    `[<own constraint>]` and no other constraint tag. One `example:<folder>/<file>` row per
-   example, plus the named rows of D8. Examples of kind Rollout are `SKIP` when
+   example, plus the named rows of D8; a passing named `deny-…` row is followed by Gatekeeper's
+   denial lines, indented, each tagged `[<constraint>]`, as the capstone evidence. Examples of kind Rollout are `SKIP` when
    `crd/rollouts.argoproj.io` is absent, or `FAIL` with `--require-rollouts`.
 8. `deny-scale-parked-deployment`: create the compliant `replicas: 0` Deployment for real in
    `guardrails-test-production`, then `kubectl scale --replicas=3 --dry-run=server` must be
@@ -817,21 +850,23 @@ yamllint-clean. Every apply of a repository file, other than the dry-run replays
     privileged, unscanned, plain Deployment there is admitted. `scope-config-safety-net`: the
     same object is admitted in `oss-platform-guardrails-test`, whose production label would
     otherwise police it.
-11. Delete the test namespaces and wait (120 s).
+11. Delete the test namespaces, by name as in step 3, and wait (120 s).
 12. `audit-clean`: wait up to 180 s until every constraint's `status.auditTimestamp` is after the
-    start time; every `totalViolations` must be 0, otherwise list them.
+    start time; every `totalViolations` must be 0, otherwise the row names each constraint with
+    its total and lists the reported violations as detail. A constraint list that cannot be read
+    within the wait, or that is empty, fails: no audit seen is no proof.
 13. Print the report. With `VERIFY_ROWS` set, `report.sh` also writes the rows for `just verify`.
 
 Unit tests (`bats`, stubbed `helm`, `kubectl`, `gator` and `ssh` first on `PATH`):
 
 | Test file | Proves |
 |---|---|
-| `policies/install-gatekeeper.bats` | exact helm arguments (local archive, `tag@digest` values); a checksum mismatch stops before any kubectl call; skip only when the release is `deployed` with the same chart and values; `failed` and `--force-upgrade` upgrade; the ignore label and the webhook assertions run on every path |
-| `policies/apply-policies.bats` | a template error is printed and no constraint is applied; phase 1 waits for every webhook pod at the current generation; a template-not-found error is retried and then succeeds; five failures name the constraint; `--server-side --field-manager=policy-guardrails` without `--force-conflicts`; pruning touches only labelled templates missing from the repository |
+| `policies/install-gatekeeper.bats` | exact helm arguments (local archive, `tag@digest` values); a checksum mismatch stops before any kubectl call; skip only when the release is `deployed` with the same chart and values; `failed` and `--force-upgrade` upgrade; a fake Helm that refuses to upgrade a pending release, as Helm 4.3 does: `pending-upgrade` and `pending-rollback` are rolled back to the last deployed revision, `pending-install` is uninstalled and installed again, a failed recovery names the command that repairs it; the ignore label and the webhook assertions run on every path |
+| `policies/apply-policies.bats` | a template error is printed and no constraint is applied; an error left on an older generation is waited out; phase 1 waits for every webhook pod at the current generation; a template-not-found error is retried and then succeeds; five failures name the constraint; `--server-side --field-manager=policy-guardrails` without `--force-conflicts`; pruning touches only labelled templates missing from the repository |
 | `policies/check-policies.bats` | a wrong gator version prints the installer hint; the cross-policy loop skips `examples/reviews/` |
 | `policies/check-layout.bats` | one broken tree per rule and sub-rule (task 3.2), each a copy of `policies/` with one thing broken, made in the test's temporary folder |
 | `policies/lib.bats` | chart pull and checksum, image values, namespace mapping, denial-tag parsing, the D8 id mapping, the reuse of `add-openchoreo-core`'s `stray_environment_namespaces` (a non-`dp-*` namespace such as `falco-system` with a production label is reported; a verify-labelled one is not) |
-| `policies/verify-policies.bats` | Rollout rows `SKIP` without the CRD and `FAIL` with `--require-rollouts`; the trap deletes the namespaces; through bootstrap's delegation (fake `ssh`) the remote command ends with `just verify-policies --require-rollouts` |
+| `policies/verify-policies.bats` | from recorded JSON: Rollout rows `SKIP` without the CRD and `FAIL` with `--require-rollouts`; the trap and the sweep delete the five test namespaces by name and keep any other labelled namespace; `scope-ignore-label`, `webhooks-fail-open` (a `Fail` webhook, a mutating webhook) and `scope-cells-labelled` (a relabelled cell, an unlabelled `dp-*` namespace, input it cannot evaluate) fail and name the cause; `audit-clean` fails on any `totalViolations`, on no constraint and on an unreadable list; a passing named denial prints its tagged lines; through bootstrap's delegation (fake `ssh`) the remote command ends with `just verify-policies --require-rollouts` |
 | `policies/list-violations.bats` | recorded constraint JSON gives the expected lines |
 
 ### D10. Helm values (`platform/gatekeeper/values.yaml`)
@@ -869,7 +904,10 @@ Footprint: three pods at 100m CPU and 512 MiB each (requests = limits for memory
   what slipped through once Gatekeeper is back, and `verify-policies` proves enforcement.
 - **Accepted risk.** While the webhook is down, someone allowed to edit a namespace could add
   `admission.gatekeeper.sh/ignore` and take it out of the admission webhook's view. The audit
-  still evaluates such a namespace, and `scope-ignore-label` names it.
+  still evaluates such a namespace, and `scope-ignore-label` names it. A tenant cannot leave a
+  standing request for the label that lands at the next outage on its own: a binding asking for
+  it in `namespaceLabels` is denied when it is written (`protect-cell-environment-labels`, D3),
+  which does not depend on a race at render time.
 
 ### D11. Data supply and the workload contract
 
@@ -904,13 +942,18 @@ Footprint: three pods at 100m CPU and 512 MiB each (requests = limits for memory
     or more;
   - uses images whose exact reference or repository has scan data within the limits, or whose
     repository is listed in `allowedImages`;
-  - sets a non-zero `runAsUser` on the pod or on every container, and no `privileged`;
+  - sets a non-zero `runAsUser` on the pod or on every container, and no `privileged` (that is all
+    the root check judges: `allowPrivilegeEscalation`, added capabilities, host namespaces and
+    `hostPath` are outside it, so the platform's types set `allowPrivilegeEscalation: false` and
+    drop all capabilities on their own, and Pod Security Admission `restricted` on the cells is
+    the control that would enforce them);
   - in production, is a Rollout with `canary` or `blueGreen`, or a Deployment at `replicas: 0`
     referenced by such a Rollout through `workloadRef`, with ReplicaSets and Pods created only
-    by those controllers;
+    by those controllers (their `controller: true` owner reference);
   - lives in a cell whose namespace keeps the `openchoreo.dev/environment` label: no binding
-    sets `openchoreo.dev/` keys in `namespaceLabels`, and every project type merges
-    `${metadata.labels}` into the cell namespace.
+    sets `openchoreo.dev/`, `admission.gatekeeper.sh/` or `oss-platform.dev/` keys in
+    `namespaceLabels`, and every project type merges `${metadata.labels}` into the cell
+    namespace.
 
 ### D12. Documentation and decision records
 
@@ -939,7 +982,7 @@ Footprint: three pods at 100m CPU and 512 MiB each (requests = limits for memory
 | `bootstrap-repository` | Recipes and scripts follow D2/D3/D16 there and `AGENTS.md` (`scripts/policies/<recipe>.sh`, `tests/policies/<name>.bats`); `gator` joins `TOOLS_CHECK`. |
 | `add-platform-foundation` | C4: `kube-system` and `oss-platform-probe` carry no environment label and are in the `Config` list. C6: rows come from `report.sh`. |
 | `add-openchoreo-core` | Cells carry `openchoreo.dev/environment`; the vendored default `ClusterProjectType` keeps `${metadata.labels}` in the merge. Its `namespaces` check uses `stray_environment_namespaces`, so namespaces labelled `oss-platform.dev/verify` are exempt from both layers' checks. |
-| `add-team-tenancy` | `team-project` keeps `${metadata.labels}` in the merge; the controller's `namespaceLabels` keys stay outside `openchoreo.dev/`; developers may write bindings, which is why the label is protected. |
+| `add-team-tenancy` | `team-project` keeps `${metadata.labels}` in the merge; the controller's `namespaceLabels` keys stay outside the protected prefixes `openchoreo.dev/`, `admission.gatekeeper.sh/` and `oss-platform.dev/` (the team label comes from the typed `team` value); developers may write bindings, which is why the labels are protected. |
 | `add-progressive-delivery` | Runs `just verify-policies --require-rollouts` once the Rollout CRD exists; registers the probe and Argo images under the D11 key rules; its ComponentType meets the workload contract. |
 | `add-capstone-demo` | Check ids of D8/D9 (a superset of the 16 it registers) and the verify label `oss-platform.dev/verify=policy-guardrails`; CVE keys may be the exact reference (its form) or the repository, never a digest; coverage key equals the annotation; `apply-policies` keeps keys owned by `capstone-golden-path` (its spike S10, confirmed live in task 4.2); denials appear as `FailedAdmission` events in the workload namespace. |
 | `add-runtime-security` | `falco-system` and `falco-test` carry no environment label; `falco-system` is also in the `Config` list. |
@@ -965,7 +1008,10 @@ Footprint: three pods at 100m CPU and 512 MiB each (requests = limits for memory
   and `just verify` prove enforcement; the install waits for webhook endpoints before the next
   layer; documented in `docs/policy-guardrails.md`.
 - [The ignore label is added to a namespace during an outage] → Accepted (D10); the audit still
-  evaluates the namespace and `scope-ignore-label` names it.
+  evaluates the namespace and `scope-ignore-label` names it. A binding cannot request it
+  (`protect-cell-environment-labels`, D3).
+- [A namespace that merely carries the verify label] → `verify-policies` deletes only its own
+  five namespaces, by name; any other labelled namespace is logged and kept.
 - [Static data drifts from reality; a repository key approves every tag of an image] → Lab
   simplification stated in the README; exact-reference keys judge one release; real-world path
   keyed by digest.
