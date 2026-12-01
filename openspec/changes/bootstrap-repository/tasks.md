@@ -138,7 +138,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `workflows` steps. Verify that the bats tests pass, and that the pinned actionlint run
   on a fixture workflow with `runs-on: ubuntu-26.04` passes with the config and fails
   without it.
-- [ ] 5.2 Add `scripts/check-docs.sh` (D9), `tests/check-docs.bats` with its fixtures,
+- [x] 5.2 Add `scripts/check-docs.sh` (D9), `tests/check-docs.bats` with its fixtures,
   and the `docs` step. Verify that the bats tests and `just check-lint` pass.
 
 ## 6. CI, security and contribution files

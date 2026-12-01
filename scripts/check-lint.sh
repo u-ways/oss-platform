@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint actionlint workflows versions justfile-format justfile-conventions gitignore script-tests openspec)
+STEPS=(shellcheck yamllint actionlint workflows versions justfile-format justfile-conventions gitignore script-tests docs openspec)
 
 cd "$ROOT"
 
@@ -136,6 +136,11 @@ step_script_tests() {
     status=1
   done < <(list_files 'scripts/*.sh')
   return "$status"
+}
+
+step_docs() {
+  need just || return 1
+  scripts/check-docs.sh
 }
 
 step_openspec() {
