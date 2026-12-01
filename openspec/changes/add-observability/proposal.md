@@ -69,7 +69,9 @@ and about 1.5 GiB more memory. The module also leaves gaps we have to close ours
 - **Network access.** An additive NetworkPolicy lets Grafana and the Argo Rollouts controller
   query Prometheus. A reusable scrape-access policy admits Prometheus to OpenChoreo component
   pods. `add-progressive-delivery`'s component type renders it into every namespace it deploys
-  to. A live guard fails verification when any scrape target is down.
+  to. A live guard fails verification when any scrape target is down. A second policy isolates
+  Grafana, so only the platform Prometheus and the tunnel reach it, and no pod can lock the admin
+  user with failed logins.
 - **PromQL checks.** A versioned file of named checks in sets (`platform`, `rollouts`,
   `production`, `teams`) and one runner. `just verify-promql <set>` runs a set and
   `just query-prometheus` runs one query. Queries go through Grafana's data source by default, or
@@ -125,12 +127,14 @@ None. `openspec/specs/` is empty. This change consumes `platform-foundation`, `p
   - `docs/masterplan.drawio` page 2 and its exported PNG.
   - The bring-up recipe runs `install-observability` after `install-falco`, then runs
     `install-falco` again so Falco's forwarding switches on (the order set by
-    `add-policy-guardrails` and `add-runtime-security`).
+    `add-policy-guardrails` and `add-runtime-security`). Until `add-runtime-security` lands, it
+    follows `apply-policies`, and a comment marks where `install-falco` goes (D16).
 - Cluster objects:
   - The module release in `openchoreo-observability-plane`: Prometheus, Alertmanager, Prometheus
     Operator, kube-state-metrics and the OpenChoreo metrics adapter.
   - Namespace `monitoring` with Grafana, the dashboards and the Argo Rollouts ServiceMonitor.
-  - One NetworkPolicy in `openchoreo-observability-plane`.
+  - One NetworkPolicy in `openchoreo-observability-plane` (`allow-prometheus-api`) and one in
+    `monitoring` (`grafana-ingress`).
 - Footprint: about 1.2 GiB of memory requests and 3.9 GiB of limits, out of 27 GiB on the server.
   Verification fails if the stack's working set goes above 3 GiB. Prometheus keeps 10 days,
   capped at 8 GiB, on a 10 GiB `local-path` volume.

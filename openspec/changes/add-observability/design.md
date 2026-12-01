@@ -494,6 +494,40 @@ probes and the API server proxy come from the node itself, and kube-router accep
 local node. The API server also calls the operator's admission webhook (pod port 10250) whenever a
 PrometheusRule is created, for example by Falco's forwarding. Spike 1.4 proves all three paths.
 
+**Grafana ingress** (`platform/observability/networkpolicy-grafana.yaml`, added after review).
+Without it any pod in the cluster, tenant pods of later layers included, could reach
+`grafana.monitoring.svc:80`. Five wrong passwords lock `admin` for five minutes (D6), so one pod
+could keep operators, the Grafana transport and the loader's reload out indefinitely, and it could
+read Grafana's unauthenticated `/metrics`. The policy isolates the Grafana pod and admits TCP 3000
+from two sources only:
+
+```yaml
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: grafana}
+  policyTypes: [Ingress]
+  ingress:
+    - from:   # the platform Prometheus scrapes /metrics
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: openchoreo-observability-plane}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: prometheus, operator.prometheus.io/name: openchoreo-observability}}
+      ports: [{protocol: TCP, port: 3000}]
+    - from:   # outside k3s's pod network: the k3d load balancer (the tunnel) and the node
+        - ipBlock: {cidr: 0.0.0.0/0, except: [10.42.0.0/16]}
+      ports: [{protocol: TCP, port: 3000}]
+```
+
+NodePort traffic reaches the pod from the k3d load-balancer container (see D5), so the second rule
+must admit it. Its address is on the Docker network, which Docker chooses per cluster, so the rule
+names what to refuse instead: k3s's default cluster CIDR, which the foundation keeps
+(`check-observability` fails if `k3d-config.yaml` sets `--cluster-cidr`). Kubelet probes and the
+API server proxy come from the node, which kube-router admits anyway. The dashboard loader reloads
+Grafana over localhost, which no NetworkPolicy filters. A live spike confirmed the tunnel, the API
+server proxy, the probes after a pod restart and the Prometheus scrape all keep working, and that a
+pod in another namespace gets "connection refused" from the Service and from the node port. A pod
+can still reach the load-balancer container's own address on the Docker network and come back
+through it; `docs/observability.md` lists this under Known limits, and tenant egress policies
+(`add-team-tenancy`) are the place to close it.
+
 **Scrape access** (`platform/observability/scrape-access-networkpolicy.yaml`, no namespace). This is
 the policy that namespaces add when OpenChoreo isolates their pods:
 
@@ -639,7 +673,7 @@ safe pattern. There is no `eval` and no `envsubst`.
 
 **This layer's pods.** Several checks must ignore pods of other layers that share
 `openchoreo-observability-plane` (the observer, OpenSearch, Fluent Bit, collectors). `lib.sh`
-defines the layer's pods as the union of two label selectors:
+defines the layer's pods as the union of these label selectors, each scoped to one namespace:
 
 - `app.kubernetes.io/instance in (observability-metrics-prometheus)` in `openchoreo-observability-plane`
   and `app.kubernetes.io/instance in (grafana)` in `monitoring`: the Helm releases' Deployments and
@@ -696,9 +730,11 @@ capstone layer registry declares.
     broken dashboard from another layer points at its owner.
 11. `adapter`: the metrics adapter Deployment is available. Its readiness probe is `/healthz`, which
     checks Prometheus.
-12. `objects-and-exposure`: the `allow-prometheus-api` NetworkPolicy and the `argo-rollouts`
-    ServiceMonitor exist; Grafana's Service is a NodePort on the registry's port; no Service of the
-    module release is NodePort or LoadBalancer; no Ingress or HTTPRoute exists in `monitoring`.
+12. `objects-and-exposure`: the `allow-prometheus-api` and `grafana-ingress` NetworkPolicies and
+    the `argo-rollouts` ServiceMonitor exist; Grafana's Service is a NodePort on the registry's
+    port; no Service of the module release is NodePort or LoadBalancer; `monitoring` has no Ingress,
+    no HTTPRoute and no Service of type LoadBalancer. Each kind is listed on its own, so a failed
+    lookup (for example a missing HTTPRoute type) is reported, not read as "none found".
 13. `promql-platform`: `promql.sh check platform`, through Grafana. If item 6 or item 7 failed, it
     runs through the API server instead and says so in a `NOTE promql-platform: …` line printed
     just before the item's line (the shared report helper prints no detail on a PASS line).
@@ -719,23 +755,34 @@ always cleans up with a trap (namespace `obs-selftest` and the self-test ConfigM
    `osp-workload-pods` and `overwrite: true` is refused with a 4xx status, and the stored version is
    unchanged.
 3. **Dashboard loader.** A labelled ConfigMap with uid `obs-selftest` in `monitoring` is loaded
-   within 90 s into folder `Selftest` and disappears within 90 s of deletion. The same ConfigMap in
-   `obs-selftest` is still absent after 90 s.
+   within 90 s into folder `Selftest` and disappears within 90 s of deletion. Only then is the same
+   ConfigMap applied in `obs-selftest`, and the dashboard must not appear during the next 90 s. The
+   two copies share a uid, data key and folder, so they never exist at the same time: a copy in
+   `monitoring` would hide a wrong load with its own 200, and deleting it would remove the shared
+   file.
 4. **Monitor selection and scrape access.** In `obs-selftest` (labelled
    `oss-platform.dev/team=obs-selftest`): a deny-all ingress NetworkPolicy, a `PROBE_IMAGE` pod
    labelled `openchoreo.dev/component: obs-selftest` serving `/metrics` on port `http` (9898), and a
    PodMonitor with no labels. Within 120 s `up{job="obs-selftest/obs-selftest"}` exists and is 0,
    which proves the unlabelled monitor was selected and the scrape is blocked.
-   `OBS_WINDOW=20 promql.sh check platform` then exits 1 with `FAIL  scrape-targets-down`. The
+   `promql.sh check platform` with a 20 s window then exits 1 with `FAIL  scrape-targets-down`. The
    scrape-access template is applied to `obs-selftest`; within 120 s the target's `up` is 1 and
    `promql.sh check platform` passes.
-5. **Prometheus refuses other namespaces.** A one-shot pod in `obs-selftest` (`PROBE_IMAGE`,
-   `curl -sS -m 5` against the Prometheus Service URL) ends in phase Failed.
+5. **Prometheus and Grafana refuse other namespaces.** Two one-shot pods in `obs-selftest`
+   (`PROBE_IMAGE`, `curl -sS -m 5`), one against the Prometheus Service URL and one against
+   Grafana's in-cluster `/api/health`, both end in phase Failed.
 6. **Team visibility.** `promql.sh check teams team=obs-selftest` passes.
 7. **Idempotency.** It records the UIDs and restart counts of this layer's long-running pods and
    the Secret's `resourceVersion`, runs `install-observability.sh` again and compares.
 8. **Provisioning after restart.** It deletes the Grafana pod and waits up to 180 s for the same
    data source uid and dashboard uids, then logs in with the Secret's password.
+9. **Target removed.** It deletes `obs-selftest` and waits up to 240 s until
+   `count_over_time(up{job="obs-selftest/obs-selftest"}[30s])` returns no series: Prometheus has
+   scraped no sample of the target for three of its intervals. A plain instant `up` query is not
+   enough. The first live run showed that when the config reload that drops the job races the
+   pod's removal, Prometheus writes no staleness marker, so the last sample answers for the
+   5-minute lookback although the target and its job are gone. The trap still deletes the
+   namespace as a safety net.
 
 The idempotency step ignores every pod outside the layer selectors, so a restart elsewhere in the
 namespace cannot make it flap.
@@ -754,6 +801,8 @@ runs them all even after a failure:
 3. **Module render**, through the same `render_module` function the install uses
    (`scripts/observability/lib.sh`):
    - all five selector pairs are empty;
+   - the rendered `Prometheus` runs `PROMTOOL_VERSION` (its `spec.version` without the leading `v`
+     and any `-distroless` suffix), so promtool parses the rules as the running server does;
    - the Service `openchoreo-observability-prometheus` has port 9091 and targetPort 9090 (the
      consumer URL contract);
    - no Service is NodePort or LoadBalancer;
@@ -780,7 +829,10 @@ runs them all even after a failure:
    - no rendered or repository role bound to `grafana` grants `secrets`.
 5. **NetworkPolicies.** The Prometheus pod selectors equal the labels from the rendered
    `Prometheus` (`app.kubernetes.io/name: prometheus`, `operator.prometheus.io/name: <metadata.name>`).
-   The sources and ports are as in D9, and the scrape-access policy is as in D9.
+   The sources and ports are as in D9, and the scrape-access policy is as in D9. `grafana-ingress`
+   selects the label of the rendered Grafana pod, whose port `grafana` is 3000, and admits only the
+   Prometheus pods and `0.0.0.0/0` except `10.42.0.0/16`, on TCP 3000; `k3d-config.yaml` sets no
+   `--cluster-cidr`.
 6. **Argo Rollouts ServiceMonitor** fields as in D8.
 7. **Dashboards:**
    - valid JSON, with unique `uid` and `title`;

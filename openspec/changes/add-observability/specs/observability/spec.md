@@ -164,6 +164,22 @@ HTTPRoute or LoadBalancer for Grafana.
 - **WHEN** `just check` renders the Grafana release, and `just verify-observability` inspects `monitoring`
 - **THEN** neither finds an Ingress, an HTTPRoute or a Service of type LoadBalancer
 
+### Requirement: Grafana refuses pods of other namespaces
+
+Inside the cluster, only the platform Prometheus pods SHALL reach Grafana, for its scrape. Pods in
+every other namespace SHALL be refused, so none can lock the admin user with failed logins or read
+Grafana's metrics. The tunnel and the Kubernetes API server proxy SHALL keep reaching Grafana.
+
+#### Scenario: Grafana's ingress rule lists exactly its sources
+
+- **WHEN** `just check` inspects the NetworkPolicy that selects the Grafana pod
+- **THEN** its pod selector matches the label of the rendered Grafana pod, and its sources are exactly the operator-created Prometheus pods in `openchoreo-observability-plane` and the addresses outside k3s's pod network (`0.0.0.0/0` except `10.42.0.0/16`, which `platform/foundation/k3d-config.yaml` does not change), on TCP 3000 only
+
+#### Scenario: Another namespace cannot reach Grafana
+
+- **WHEN** `just test-observability` runs a pod in `obs-selftest` that requests Grafana's in-cluster `/api/health` with a 5-second timeout
+- **THEN** the request fails and the pod ends in phase `Failed`, while `just open-grafana` and the API server proxy still reach Grafana
+
 ### Requirement: Generated Grafana admin credentials
 
 The install SHALL generate the Grafana admin password per cluster into the Secret
@@ -241,8 +257,8 @@ this contract.
 
 #### Scenario: ConfigMaps outside the platform namespaces are ignored
 
-- **WHEN** the same labelled ConfigMap is created in a throwaway namespace instead
-- **THEN** after 90 seconds `/api/dashboards/uid/obs-selftest` still returns HTTP 404
+- **WHEN** the same labelled ConfigMap is created in a throwaway namespace instead, while no copy exists in `monitoring`
+- **THEN** `/api/dashboards/uid/obs-selftest` returns HTTP 404 throughout the next 90 seconds
 
 #### Scenario: Loader cannot read Secrets
 

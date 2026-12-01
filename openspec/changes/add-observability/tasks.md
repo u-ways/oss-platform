@@ -55,8 +55,8 @@ the k3d cluster `oss-platform`. Section numbers such as D10 point to `design.md`
   - Install the module with upstream defaults, as OpenChoreo's upstream script would.
   - Run the overlay upgrade. Verify that `helm list -A` shows one release at revision 2, and that
     Prometheus kept its PVC.
-  - Record the labels of every running pod of the layer and confirm that the two D11 selectors
-    match all of them and no pod of another layer.
+  - Record the labels of every running pod of the layer and confirm that the D11 layer
+    selectors match all of them and no pod of another layer.
   - Record the operator-default config-reloader resources and the idle working set of every
     container in D14. If the operator uses more than 70% of 60Mi, raise its limit.
 
@@ -278,6 +278,26 @@ the k3d cluster `oss-platform`. Section numbers such as D10 point to `design.md`
 - [x] 10.5 Final gate: `just check` is green, `openspec validate add-observability --strict`
   passes, the repository scrub check reports no hits, and `just verify-observability` and
   `just test-observability` are green on the server.
+
+## 11. Review follow-ups
+
+- [x] 11.1 Isolate Grafana for ingress: `networkpolicy-grafana.yaml` (D9) admits only the platform
+  Prometheus and addresses outside k3s's pod network, on TCP 3000, and joins the rendered
+  manifests. Add it to D12 item 5 (with fixtures for a policy that admits pods and a non-default
+  cluster CIDR), to `objects-and-exposure`, and to the self-test's other-namespace step, which now
+  also probes Grafana. Live: the tunnel, the API server proxy, the probes after a restart and the
+  Prometheus scrape still work, and a pod in `obs-selftest` cannot reach Grafana.
+- [x] 11.2 Make the loader self-test sequential (D11 step 3) and add step 9, the self-test target
+  gone after the namespace is deleted. Make the fake cluster's throwaway objects behave like a real
+  cluster's, so every self-test step passes offline, and add one failing case per step, including
+  a replaced or restarted layer pod for the idempotency step.
+- [x] 11.3 `objects-and-exposure` lists Ingresses, HTTPRoutes and LoadBalancer Services in
+  `monitoring` one kind at a time and reports a failed lookup; the Grafana-down test expects
+  `grafana-scraped` to fail through the API server; the install's reconcile and StatefulSet waits
+  share one 5-minute deadline and name the StatefulSet; `check-observability` ties
+  `PROMTOOL_VERSION` to the rendered Prometheus; the PromQL runner judges each polling round
+  against one elapsed time. Verify with `just check`, and live with `just verify-observability`
+  and `just test-observability`.
 
 ## Workflow follow-up
 
