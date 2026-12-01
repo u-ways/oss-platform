@@ -17,7 +17,7 @@ source "$ROOT/scripts/lib/report.sh"
 # shellcheck source=scripts/lib/ports.sh
 source "$ROOT/scripts/lib/ports.sh"
 
-CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs no-8080-urls tunnels-only node-ports k3d-config)
+CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs no-8080-urls tunnels-only node-ports k3d-config coredns)
 
 # Contract C0: every foundation pin, the bare versions among them, and the image pins.
 FOUNDATION_KEYS=(
@@ -454,6 +454,38 @@ check_k3d_config() {
     printf 'k3d-config.yaml: expected the cluster oss-platform with 1 server and 0 agents (found %s)\n' "$value"
     status=1
   fi
+  return "$status"
+}
+
+check_coredns() {
+  local file="$root/platform/foundation/coredns-custom.yaml" body line domain target status=0
+  [[ -f "$file" ]] || {
+    printf 'platform/foundation/coredns-custom.yaml is missing\n'
+    return 1
+  }
+  command -v yq >/dev/null 2>&1 || {
+    printf 'yq not found on PATH; run just install-tools\n'
+    return 1
+  }
+  body="$(yq -r '.data["oss-platform.override"] // ""' "$file")"
+  if [[ -z "$body" ]]; then
+    printf 'coredns-custom.yaml: data has no oss-platform.override key\n'
+    return 1
+  fi
+  while IFS= read -r line; do
+    [[ "$line" =~ name[[:space:]]+regex[[:space:]]+[^[:space:]]+[[:space:]]+([^[:space:]]+) ]] || continue
+    target="${BASH_REMATCH[1]}"
+    if [[ "$target" != k3d-oss-platform-server-0 ]]; then
+      printf 'coredns-custom.yaml: a rewrite targets %s; the hairpin target is k3d-oss-platform-server-0\n' "$target"
+      status=1
+    fi
+  done <<<"$body"
+  for domain in "${HAIRPIN_DOMAINS[@]}"; do
+    if ! grep -qF -- "name regex (.+\\.)?${domain//./\\.} k3d-oss-platform-server-0" <<<"$body"; then
+      printf 'coredns-custom.yaml: no rewrite of %s to k3d-oss-platform-server-0\n' "$domain"
+      status=1
+    fi
+  done
   return "$status"
 }
 

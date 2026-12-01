@@ -194,7 +194,7 @@ Rules for every task:
   broken fixture: a `0.0.0.0:` port, a missing registry row, a kubeAPI on another port, no
   `--disable=traefik`, a `registries:` key, a second `$` expansion, and
   `updateDefaultKubeconfig: true`.
-- [ ] 4.2 Add `platform/foundation/coredns-custom.yaml` (D15, with the target chosen in 1.2).
+- [x] 4.2 Add `platform/foundation/coredns-custom.yaml` (D15, with the target chosen in 1.2).
   Extend `check-foundation` with the `coredns` check and prove it against a fixture whose target
   is `host.k3d.internal`.
 - [ ] 4.3 Write `docs/adr/NNN-pull-images-from-public-registries.md` (D6): no local or in-cluster

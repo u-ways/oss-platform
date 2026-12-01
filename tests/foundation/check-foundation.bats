@@ -399,3 +399,22 @@ break_k3d() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"updateDefaultKubeconfig and switchCurrentContext must both be false (found true false)"* ]]
 }
+
+@test "coredns: the unchanged override passes" {
+  run check_foundation --root "$FIX" coredns
+  [ "$status" -eq 0 ]
+}
+
+@test "coredns: upstream's host.k3d.internal target fails" {
+  sed -i 's/ k3d-oss-platform-server-0$/ host.k3d.internal/' "$FIX/platform/foundation/coredns-custom.yaml"
+  run check_foundation --root "$FIX" coredns
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a rewrite targets host.k3d.internal; the hairpin target is k3d-oss-platform-server-0"* ]]
+}
+
+@test "coredns: a missing domain fails and names it" {
+  sed -i '/openchoreoapis/d' "$FIX/platform/foundation/coredns-custom.yaml"
+  run check_foundation --root "$FIX" coredns
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no rewrite of openchoreoapis.localhost to k3d-oss-platform-server-0"* ]]
+}

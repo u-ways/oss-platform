@@ -1,0 +1,22 @@
+# In-cluster hairpin (design D4): pods resolve *.openchoreo.localhost and
+# *.openchoreoapis.localhost to the k3d server node, where k3s's load balancer and kube-proxy
+# listen on the registry's symmetric ports. k3s's CoreDNS imports every *.override key of this
+# ConfigMap into its main server block. create-cluster applies it and restarts CoreDNS.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/managed-by: oss-platform
+data:
+  oss-platform.override: |
+    rewrite stop {
+      name regex (.+\.)?openchoreo\.localhost k3d-oss-platform-server-0
+      answer auto
+    }
+    rewrite stop {
+      name regex (.+\.)?openchoreoapis\.localhost k3d-oss-platform-server-0
+      answer auto
+    }
