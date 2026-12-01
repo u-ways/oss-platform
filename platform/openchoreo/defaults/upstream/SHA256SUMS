@@ -1,0 +1,14 @@
+# Copied byte for byte from samples/getting-started/<path> of openchoreo/openchoreo at tag
+# v1.3.3 (Apache-2.0; see NOTICE). `just check` fails on an edited, missing or unlisted file;
+# `just update-openchoreo-defaults <tag>` refreshes the files and this list.
+# tag: v1.3.3
+fff83307ca249494a28c837cbab1097643916935369c955dd761eaed6bfc96be  cluster-project-types/default.yaml
+a98523a60876a4ccb238d3eaf27a4d3c69ca44e9815ef69051219ce045147175  component-types/service.yaml
+9e671b5125409603fd73447329d4a247ece15e3fb350efb6290f4e5dbc118ff4  component-types/webapp.yaml
+5a3a65f42029ef144bfafde37fb579314c6be79f77cac434b6375cb514d75bf1  component-types/worker.yaml
+426df22e1dfbcd8058c6de51f49750063cbbda399c246c453c7feb4da5ed6b80  component-types/scheduled-task.yaml
+841892e7ea6dccd5f38d06d1d16cf0b30632e1a5d9ed5e9da27ffb65dc0ae721  component-traits/alert-rule-trait.yaml
+ec2bf65031edd7e4118fb35b14cbc6e0918653b227a6bd3fde78108e627a4998  component-traits/health-probes-trait.yaml
+ee3b28702038da5c17bf7d55891bbc0ee8706147ea6dd7974005458cba992c69  component-traits/hpa-trait.yaml
+74825d66989d45fa8c205176803d33e7a790a96e371a8ca5fed5a91317480369  component-traits/pvc-trait.yaml
+f4c258c71aefebc4a14c855d5cffba14f58b23dc91ccac16440d5a3a0290d19e  component-traits/vpa-trait.yaml

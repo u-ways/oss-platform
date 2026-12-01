@@ -1,0 +1,28 @@
+# A minimal rendered tracing module that passes check-render.sh (tests only).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: opensearch-setup-tracing
+spec:
+  template:
+    spec:
+      containers:
+        - name: setup
+          image: cr.openchoreo.dev/openchoreo/observability-tracing-opensearch-setup:0.8.0
+          env:
+            - name: OPENSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opensearch-admin-credentials
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault

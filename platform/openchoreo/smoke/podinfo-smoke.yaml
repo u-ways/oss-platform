@@ -1,0 +1,32 @@
+# The smoke check's component (design D11 of add-openchoreo-core): podinfo from the foundation's
+# PROBE_IMAGE, deployed to development in Project "smoke" through `occ apply` and removed again
+# by the check. @@PROBE_IMAGE@@ is replaced with the pin from versions.env before applying.
+apiVersion: openchoreo.dev/v1alpha1
+kind: Component
+metadata:
+  name: podinfo-smoke
+  namespace: default
+spec:
+  owner:
+    projectName: smoke
+  autoDeploy: true
+  componentType:
+    kind: ClusterComponentType
+    name: deployment/service
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: Workload
+metadata:
+  name: podinfo-smoke
+  namespace: default
+spec:
+  owner:
+    componentName: podinfo-smoke
+    projectName: smoke
+  endpoints:
+    http:
+      type: HTTP
+      port: 9898
+      visibility: [external]
+  container:
+    image: "@@PROBE_IMAGE@@"

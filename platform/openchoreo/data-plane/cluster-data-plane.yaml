@@ -1,0 +1,29 @@
+# ClusterDataPlane "default" (design "Values outlines" of add-openchoreo-core). A template:
+# the install fills in the agent's CA from Secret openchoreo-data-plane/cluster-agent-tls, and
+# drops observabilityPlaneRef while ClusterObservabilityPlane "default" does not exist yet.
+# Modified from the manifest that install/k3d/k3d-install.sh of OpenChoreo v1.3.3 applies.
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterDataPlane
+metadata:
+  name: default
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  planeID: default
+  clusterAgent:
+    clientCA:
+      value: ""
+  secretStoreRef:
+    name: default
+  gateway:
+    ingress:
+      external:
+        name: gateway-default
+        namespace: openchoreo-data-plane
+        http:
+          host: openchoreoapis.localhost
+          port: 19080
+          listenerName: http
+  observabilityPlaneRef:
+    kind: ClusterObservabilityPlane
+    name: default

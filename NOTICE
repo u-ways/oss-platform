@@ -1,0 +1,50 @@
+oss-platform
+Copyright (c) 2026 u-ways
+
+This repository is licensed under the MIT License (see LICENSE). It also contains material from
+the open-source projects below, used under the Apache License, Version 2.0 (see
+LICENSES/Apache-2.0.txt). Each file listed here keeps its upstream licence; a file marked
+"modified" says in its header what it was modified from.
+
+OpenChoreo v1.3.3, https://github.com/openchoreo/openchoreo
+Copyright The OpenChoreo Authors. Licensed under the Apache License, Version 2.0.
+
+  Copied unchanged from samples/getting-started/ at tag v1.3.3 (checksums in
+  platform/openchoreo/defaults/upstream/SHA256SUMS):
+    platform/openchoreo/defaults/upstream/cluster-project-types/default.yaml
+    platform/openchoreo/defaults/upstream/component-types/service.yaml
+    platform/openchoreo/defaults/upstream/component-types/webapp.yaml
+    platform/openchoreo/defaults/upstream/component-types/worker.yaml
+    platform/openchoreo/defaults/upstream/component-types/scheduled-task.yaml
+    platform/openchoreo/defaults/upstream/component-traits/alert-rule-trait.yaml
+    platform/openchoreo/defaults/upstream/component-traits/health-probes-trait.yaml
+    platform/openchoreo/defaults/upstream/component-traits/hpa-trait.yaml
+    platform/openchoreo/defaults/upstream/component-traits/pvc-trait.yaml
+    platform/openchoreo/defaults/upstream/component-traits/vpa-trait.yaml
+
+  Taken unchanged from samples/getting-started/ at tag v1.3.3, with a header comment added:
+    platform/openchoreo/defaults/environments.yaml
+      (from samples/getting-started/environments.yaml)
+    platform/openchoreo/defaults/deployment-pipeline.yaml
+      (from samples/getting-started/deployment-pipeline.yaml)
+
+  Modified from install/k3d/ at tag v1.3.3:
+    platform/openchoreo/identity/values-thunder.yaml
+      (from install/k3d/common/values-thunder.yaml)
+    platform/openchoreo/prerequisites/values-openbao.yaml
+      (from install/k3d/common/values-openbao.yaml)
+    platform/openchoreo/prerequisites/cluster-secret-store.yaml
+      (from the ClusterSecretStore in install/k3d/k3d-install.sh)
+    platform/openchoreo/data-plane/cluster-data-plane.yaml
+      (from the ClusterDataPlane in install/k3d/k3d-install.sh)
+    platform/openchoreo/observability-plane/cluster-observability-plane.yaml
+      (from the ClusterObservabilityPlane in install/k3d/k3d-install.sh)
+
+  Taken unchanged from the inline values of install/k3d/k3d-install.sh at tag v1.3.3:
+    platform/openchoreo/observability-plane/values-events-otel-collector.yaml
+
+ThunderID v1.0.1, https://github.com/thunder-id/thunderid
+Copyright The ThunderID Authors. Licensed under the Apache License, Version 2.0.
+
+  platform/openchoreo/identity/values-thunder.yaml sets values of the ThunderID 1.0.1 Helm
+  chart (install/helm/ at tag v1.0.1), whose defaults and bootstrap resources it builds on.

@@ -1,0 +1,62 @@
+# A minimal rendered control plane that passes check-render.sh (tests only).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openchoreo-api-config
+data:
+  config.yaml: |
+    server:
+      public_url: "http://api.openchoreo.localhost:8180"
+    identity:
+      oidc:
+        issuer: "http://thunder.openchoreo.localhost:8180"
+        jwks_url: "http://thunder.openchoreo.localhost:8180/oauth2/jwks"
+    audit:
+      enabled: true
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backstage
+spec:
+  template:
+    spec:
+      containers:
+        - name: backstage
+          image: ghcr.io/openchoreo/openchoreo-ui:v1.3.3
+          env:
+            - name: OPENCHOREO_API_URL
+              value: http://openchoreo-api.openchoreo-control-plane.svc.cluster.local:8080/api/v1
+            - name: BACKSTAGE_BASE_URL
+              value: "http://openchoreo.localhost:8180"
+            - name: OPENCHOREO_FEATURES_WORKFLOWS_ENABLED
+              value: "false"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: gateway-default
+spec:
+  listeners:
+    - name: http
+      port: 8180
+      protocol: HTTP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: openchoreo-api
+spec:
+  hostnames:
+    - api.openchoreo.localhost

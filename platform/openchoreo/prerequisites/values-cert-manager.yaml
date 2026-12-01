@@ -1,0 +1,4 @@
+# cert-manager (chart quay.io/jetstack/charts/cert-manager, CERT_MANAGER_VERSION).
+# The same setting OpenChoreo's k3d install passes with --set.
+crds:
+  enabled: true

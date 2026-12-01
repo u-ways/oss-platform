@@ -17,11 +17,11 @@ do not edit it by hand.
 | Name | Server port | Node port | Kind | Workstation port | Default tunnel | Owner | URL | Health check |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `kube-api` | 6550 | 6443 | kube-api | - | no | `add-platform-foundation` | `https://127.0.0.1:6550` | - |
-| `openchoreo` | 8180 | 8180 | loadbalancer | 8180 | yes | `add-openchoreo-core` | `http://openchoreo.localhost:8180` | - |
+| `openchoreo` | 8180 | 8180 | loadbalancer | 8180 | yes | `add-openchoreo-core` | `http://openchoreo.localhost:8180` | `http://openchoreo.localhost:8180/` |
 | `openchoreo-tls` | 8443 | 8443 | loadbalancer | - | no | `add-openchoreo-core` | `https://openchoreo.localhost:8443` | - |
 | `apps` | 19080 | 19080 | loadbalancer | 19080 | yes | `add-openchoreo-core` | `http://*.openchoreoapis.localhost:19080` | - |
 | `apps-tls` | 19443 | 19443 | loadbalancer | - | no | `add-openchoreo-core` | `https://*.openchoreoapis.localhost:19443` | - |
-| `observer` | 11080 | 11080 | loadbalancer | 11080 | yes | `add-openchoreo-core` | `http://observer.openchoreo.localhost:11080` | - |
+| `observer` | 11080 | 11080 | loadbalancer | 11080 | yes | `add-openchoreo-core` | `http://observer.openchoreo.localhost:11080` | `http://observer.openchoreo.localhost:11080/health` |
 | `observer-tls` | 11085 | 11085 | loadbalancer | - | no | `add-openchoreo-core` | `https://observer.openchoreo.localhost:11085` | - |
 | `grafana` | 3000 | 30030 | nodeport | 3000 | yes | `add-observability` | `http://localhost:3000` | `http://localhost:3000/api/health` |
 | `rollouts` | 3100 | 30031 | nodeport | 3100 | yes | `add-progressive-delivery` | `http://localhost:3100/rollouts` | `http://localhost:3100/rollouts/` |
@@ -40,6 +40,13 @@ The columns:
   nothing until then: a loopback binding with nothing behind it.
 - **URL** and **Health check:** what to open on the workstation, and what a tunnel check
   fetches (`-` for none yet; the owning change fills it in).
+
+## OpenChoreo
+
+The portal, API and ThunderID share the control-plane gateway on 8180, the observer has 11080
+and applications 19080. `just open-portal` forwards all three, and `just verify-portal-access`
+proves the portal, its sign-in redirect and the observer through a tunnel of its own. The URLs,
+logins, occ and MCP set-up are in [`platform-core.md`](platform-core.md#access).
 
 ## Tunnels
 

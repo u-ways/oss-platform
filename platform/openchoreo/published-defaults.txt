@@ -1,0 +1,32 @@
+# Credentials that OpenChoreo's k3d quick start, or an image it installs, publishes. This is
+# the only file in the repository that may hold them: `just check` fails on any of these
+# values elsewhere, the credentials tool refuses to store one, and `just verify-openchoreo`
+# proves each is rejected live (design D6 of add-openchoreo-core).
+#
+# Format: <kind> <value>  # where upstream uses it
+#   secret            a password or client secret, matched as a whole word
+#   setting           <name>=<value>, matched as a setting rather than a bare word
+#   opensearch-user   <user>:<password> that OpenSearch must reject (its image's demo users)
+secret Admin@123  # ThunderID user admin@openchoreo.dev, install/k3d/common/values-thunder.yaml
+secret Dev@123  # ThunderID user developer@openchoreo.dev, same file
+secret PE@123  # ThunderID user platform-engineer@openchoreo.dev, same file
+secret SRE@123  # ThunderID user sre@openchoreo.dev, same file
+secret backstage-portal-secret  # ThunderID application 51 and the OpenBao seed for the portal
+secret openchoreo-system-app-secret  # ThunderID application 55
+secret service_mcp_client_secret  # ThunderID application 57
+secret openchoreo-observer-resource-reader-client-secret  # ThunderID application 59
+secret supersecret  # ThunderID application 52 (sample customer portal)
+secret openchoreo-rca-agent-secret  # ThunderID application 53
+secret openchoreo-workload-publisher-secret  # ThunderID application 58
+secret openchoreo-finops-agent-secret  # ThunderID application 60
+secret mcp-e2e-subject-secret  # ThunderID application 61
+secret local-dev-backend-secret  # OpenBao seed for the portal's backend secret, install/k3d/common/values-openbao.yaml
+secret ThisIsTheOpenSearchPassword1  # OpenBao seed and the logs module's OPENSEARCH_INITIAL_ADMIN_PASSWORD
+setting devRootToken=root  # OpenBao dev root token, install/k3d/common/values-openbao.yaml
+opensearch-user admin:ThisIsTheOpenSearchPassword1  # the logs module's admin password, above
+opensearch-user anomalyadmin:anomalyadmin  # demo user of the opensearchproject/opensearch 3.3.0 image's security config
+opensearch-user kibanaserver:kibanaserver  # same; reserved, so the security API cannot delete it
+opensearch-user kibanaro:kibanaro  # same
+opensearch-user logstash:logstash  # same
+opensearch-user readall:readall  # same
+opensearch-user snapshotrestore:snapshotrestore  # same

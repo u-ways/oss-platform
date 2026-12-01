@@ -1,0 +1,529 @@
+# ThunderID (chart ghcr.io/thunder-id/helm-charts/thunderid, THUNDERID_CHART_VERSION): the
+# platform's identity provider, bootstrapped from this file (design D8 of add-openchoreo-core).
+#
+# Modified from install/k3d/common/values-thunder.yaml at OpenChoreo v1.3.3 (Apache-2.0; see
+# NOTICE): every public URL on port 8180, every password and client secret an environment
+# placeholder resolved by the setup Job from Secret thunder/thunder-bootstrap-secrets, the
+# console admin password from the same Secret, self-registration off, no application logos
+# and so no CSP override, the sample and agent applications dropped, and one automation
+# client added.
+#
+# Placeholders {{ .NAME }} are resolved by ThunderID's bootstrap, not by Helm. They come from
+# setup.secretEnv below, or from the chart itself: PUBLIC_URL (configuration.server.publicUrl),
+# ADMIN_USERNAME and ADMIN_PASSWORD. `just check` fails on any other placeholder.
+# The bootstrap runs on first install only; docs/platform-core.md has the reset runbook.
+
+fullnameOverride: thunder
+
+deployment:
+  replicaCount: 1 # SQLite needs a single writer
+  image:
+    pullPolicy: IfNotPresent # the tag is pinned by the chart version
+
+hpa:
+  enabled: false
+
+ingress:
+  enabled: false
+
+httproute:
+  enabled: true
+  parentRefs:
+    - name: gateway-default
+      namespace: openchoreo-control-plane
+  hostnames:
+    - thunder.openchoreo.localhost
+
+configuration:
+  server:
+    httpOnly: true
+    publicUrl: "http://thunder.openchoreo.localhost:8180"
+  gateClient:
+    hostname: thunder.openchoreo.localhost
+    port: 8180
+    scheme: http
+  database:
+    config:
+      type: sqlite
+    runtime_transient:
+      type: sqlite
+    entity:
+      type: sqlite
+    runtime_persistent:
+      type: sqlite
+  passkey:
+    allowedOrigins:
+      - "http://openchoreo.localhost:8180"
+
+setup:
+  enabled: true
+  admin:
+    username: admin
+    passwordRef:
+      name: thunder-bootstrap-secrets
+      key: THUNDER_ADMIN_PASSWORD
+  secretEnv:
+    - name: OC_USER_ADMIN_PASSWORD
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_USER_ADMIN_PASSWORD
+      optional: false
+    - name: OC_USER_DEVELOPER_PASSWORD
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_USER_DEVELOPER_PASSWORD
+      optional: false
+    - name: OC_USER_PLATFORM_ENGINEER_PASSWORD
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_USER_PLATFORM_ENGINEER_PASSWORD
+      optional: false
+    - name: OC_USER_SRE_PASSWORD
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_USER_SRE_PASSWORD
+      optional: false
+    - name: OC_BACKSTAGE_CLIENT_SECRET
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_BACKSTAGE_CLIENT_SECRET
+      optional: false
+    - name: OC_SYSTEM_APP_CLIENT_SECRET
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_SYSTEM_APP_CLIENT_SECRET
+      optional: false
+    - name: OC_SERVICE_MCP_CLIENT_SECRET
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_SERVICE_MCP_CLIENT_SECRET
+      optional: false
+    - name: OC_OBSERVER_CLIENT_SECRET
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_OBSERVER_CLIENT_SECRET
+      optional: false
+    - name: OC_AUTOMATION_CLIENT_SECRET
+      secretName: thunder-bootstrap-secrets
+      secretKey: OC_AUTOMATION_CLIENT_SECRET
+      optional: false
+
+# Declarative resources applied by the setup Job on top of ThunderID's shipped defaults.
+# Documents are upserted by id. Upstream's ids use the 01900000-0000-7000-8001-* block; ours
+# use 01900000-0000-7000-8002-* so they never collide.
+bootstrap:
+  scripts:
+    49-cors.yaml: |
+      resource_type: server_config
+      name: cors
+      value:
+        allowedOrigins:
+          - "http://openchoreo.localhost:8180"
+
+    50-user-schema-and-users.yaml: |
+      resource_type: user_type
+      id: 01900000-0000-7000-8001-000000000010
+      category: user
+      name: openchoreo-user
+      ouHandle: default
+      allowSelfRegistration: false
+      systemAttributes:
+        display: username
+      schema:
+        username:
+          type: string
+          displayName: Username
+          required: true
+          unique: true
+        password:
+          type: string
+          displayName: Password
+          required: false
+          credential: true
+        given_name:
+          type: string
+          displayName: First Name
+          required: true
+        family_name:
+          type: string
+          displayName: Last Name
+          required: true
+        email:
+          type: string
+          displayName: Email
+          required: true
+          unique: true
+      ---
+      resource_type: user
+      id: 01900000-0000-7000-8001-000000000030
+      type: openchoreo-user
+      ouHandle: default
+      attributes:
+        username: admin@openchoreo.dev
+        email: admin@openchoreo.dev
+        given_name: Admin
+        family_name: User
+      credentials:
+        password: "{{ .OC_USER_ADMIN_PASSWORD }}"
+      ---
+      resource_type: user
+      id: 01900000-0000-7000-8001-000000000031
+      type: openchoreo-user
+      ouHandle: default
+      attributes:
+        username: developer@openchoreo.dev
+        email: developer@openchoreo.dev
+        given_name: Developer
+        family_name: User
+      credentials:
+        password: "{{ .OC_USER_DEVELOPER_PASSWORD }}"
+      ---
+      resource_type: user
+      id: 01900000-0000-7000-8001-000000000032
+      type: openchoreo-user
+      ouHandle: default
+      attributes:
+        username: platform-engineer@openchoreo.dev
+        email: platform-engineer@openchoreo.dev
+        given_name: Platform
+        family_name: Engineer
+      credentials:
+        password: "{{ .OC_USER_PLATFORM_ENGINEER_PASSWORD }}"
+      ---
+      resource_type: user
+      id: 01900000-0000-7000-8001-000000000033
+      type: openchoreo-user
+      ouHandle: default
+      attributes:
+        username: sre@openchoreo.dev
+        email: sre@openchoreo.dev
+        given_name: SRE
+        family_name: User
+      credentials:
+        password: "{{ .OC_USER_SRE_PASSWORD }}"
+      ---
+      resource_type: group
+      id: 01900000-0000-7000-8001-000000000040
+      name: admins
+      description: Openchoreo Admins group
+      ouHandle: default
+      members:
+        - id: 01900000-0000-7000-8001-000000000030
+          type: user
+      ---
+      resource_type: group
+      id: 01900000-0000-7000-8001-000000000041
+      name: developers
+      description: Openchoreo Developers group
+      ouHandle: default
+      members:
+        - id: 01900000-0000-7000-8001-000000000031
+          type: user
+      ---
+      resource_type: group
+      id: 01900000-0000-7000-8001-000000000042
+      name: platform-engineers
+      description: Openchoreo Platform Engineers group
+      ouHandle: default
+      members:
+        - id: 01900000-0000-7000-8001-000000000032
+          type: user
+      ---
+      resource_type: group
+      id: 01900000-0000-7000-8001-000000000043
+      name: sres
+      description: Openchoreo SREs group
+      ouHandle: default
+      members:
+        - id: 01900000-0000-7000-8001-000000000033
+          type: user
+
+    51-backstage-app.yaml: |
+      resource_type: application
+      id: 01900000-0000-7000-8001-000000000060
+      ouId: 01900000-0000-7000-8000-000000000001
+      name: Backstage
+      type: fullstack
+      authFlowId: 01900000-0000-7000-8000-000000000061
+      description: OpenChoreo Backstage Portal
+      allowedUserTypes:
+        - openchoreo-user
+      assertion:
+        validityPeriod: 3600
+      inboundAuthConfig:
+        - type: oauth2
+          config:
+            clientId: openchoreo-backstage-client
+            clientSecret: "{{ .OC_BACKSTAGE_CLIENT_SECRET }}"
+            redirectUris:
+              - "http://openchoreo.localhost:8180/api/auth/openchoreo-auth/handler/frame"
+            grantTypes:
+              - authorization_code
+              - client_credentials
+              - refresh_token
+            responseTypes:
+              - code
+            tokenEndpointAuthMethod: client_secret_post
+            pkceRequired: false
+            publicClient: false
+            token:
+              accessToken:
+                userConfig:
+                  validityPeriod: 86400
+                  attributes:
+                    - given_name
+                    - family_name
+                    - username
+                    - groups
+                clientConfig:
+                  validityPeriod: 86400
+              idToken:
+                validityPeriod: 86400
+                userAttributes:
+                  - given_name
+                  - family_name
+                  - username
+                  - groups
+            scopeClaims:
+              email:
+                - email
+              groups:
+                - groups
+              profile:
+                - username
+                - given_name
+                - family_name
+                - picture
+
+    54-cli-app.yaml: |
+      resource_type: application
+      id: 01900000-0000-7000-8001-000000000063
+      ouId: 01900000-0000-7000-8000-000000000001
+      name: OpenChoreo CLI
+      type: custom
+      authFlowId: 01900000-0000-7000-8000-000000000061
+      description: OpenChoreo CLI Default Application
+      allowedUserTypes:
+        - openchoreo-user
+      assertion:
+        validityPeriod: 3600
+      inboundAuthConfig:
+        - type: oauth2
+          config:
+            clientId: openchoreo-cli
+            redirectUris:
+              - "http://127.0.0.1:55152/auth-callback"
+            grantTypes:
+              - authorization_code
+              - refresh_token
+            responseTypes:
+              - code
+            tokenEndpointAuthMethod: none
+            pkceRequired: true
+            publicClient: true
+            token:
+              accessToken:
+                userConfig:
+                  validityPeriod: 3600
+                  attributes:
+                    - given_name
+                    - family_name
+                    - username
+                    - groups
+              idToken:
+                validityPeriod: 3600
+                userAttributes:
+                  - given_name
+                  - family_name
+                  - username
+                  - groups
+            scopeClaims:
+              email:
+                - email
+              groups:
+                - groups
+              profile:
+                - username
+                - given_name
+                - family_name
+                - picture
+                - groups
+
+    # The System resource server's identifier is <server.publicUrl>/mcp, so it matches the
+    # token request's `resource` parameter and the console's derived resource identifier.
+    55-system-app.yaml: |
+      resource_type: application
+      id: 01900000-0000-7000-8001-000000000064
+      ouId: 01900000-0000-7000-8000-000000000001
+      name: System Application
+      type: m2m
+      description: Generic system application for automation and integrations
+      inboundAuthConfig:
+        - type: oauth2
+          config:
+            clientId: openchoreo-system-app
+            clientSecret: "{{ .OC_SYSTEM_APP_CLIENT_SECRET }}"
+            grantTypes:
+              - client_credentials
+            tokenEndpointAuthMethod: client_secret_post
+            pkceRequired: false
+            publicClient: false
+            token:
+              accessToken:
+                clientConfig:
+                  validityPeriod: 3600
+      ---
+      resource_type: resource_server
+      id: 01900000-0000-7000-8000-000000000020
+      name: System
+      description: System resource server
+      identifier: "{{ .PUBLIC_URL }}/mcp"
+      ouHandle: default
+      resources:
+        - name: System
+          handle: system
+          description: System resource
+      ---
+      resource_type: role
+      id: 01900000-0000-7000-8001-000000000050
+      name: OpenChoreo System Automation
+      description: Grants the OpenChoreo system application access to the ThunderID management API
+      ouHandle: default
+      permissions:
+        - resourceServerId: 01900000-0000-7000-8000-000000000020
+          permissions:
+            - system
+      assignments:
+        - id: 01900000-0000-7000-8001-000000000064
+          type: app
+
+    56-user-mcp-app.yaml: |
+      resource_type: application
+      id: 01900000-0000-7000-8001-000000000065
+      ouId: 01900000-0000-7000-8000-000000000001
+      name: User MCP App
+      type: mcp
+      authFlowId: 01900000-0000-7000-8000-000000000061
+      description: User MCP app to be used by terminals and user facing AI agents
+      allowedUserTypes:
+        - openchoreo-user
+      assertion:
+        validityPeriod: 3600
+      inboundAuthConfig:
+        - type: oauth2
+          config:
+            clientId: user_mcp_client
+            redirectUris:
+              - "http://localhost:8075/callback"
+              - "http://127.0.0.1:19876/mcp/oauth/callback"
+            grantTypes:
+              - authorization_code
+              - refresh_token
+            responseTypes:
+              - code
+            tokenEndpointAuthMethod: none
+            pkceRequired: true
+            publicClient: true
+            token:
+              accessToken:
+                userConfig:
+                  validityPeriod: 86400
+                  attributes:
+                    - given_name
+                    - family_name
+                    - username
+                    - groups
+              idToken:
+                validityPeriod: 86400
+                userAttributes:
+                  - given_name
+                  - family_name
+                  - username
+                  - groups
+            scopeClaims:
+              groups:
+                - groups
+              profile:
+                - username
+                - given_name
+                - family_name
+                - picture
+
+    # The chart's authz bootstrap binds service_mcp_client to ClusterAuthzRole admin, so its
+    # token is an admin token: one hour instead of upstream's 24.
+    57-service-mcp-app.yaml: |
+      resource_type: application
+      id: 01900000-0000-7000-8001-000000000066
+      ouId: 01900000-0000-7000-8000-000000000001
+      name: Service MCP App
+      type: mcp
+      description: Service MCP app to be used by backend services which can securely store the secret
+      inboundAuthConfig:
+        - type: oauth2
+          config:
+            clientId: service_mcp_client
+            clientSecret: "{{ .OC_SERVICE_MCP_CLIENT_SECRET }}"
+            grantTypes:
+              - client_credentials
+            tokenEndpointAuthMethod: client_secret_basic
+            token:
+              accessToken:
+                clientConfig:
+                  validityPeriod: 3600
+
+    59-openchoreo-observer-app.yaml: |
+      resource_type: application
+      id: 01900000-0000-7000-8001-000000000068
+      ouId: 01900000-0000-7000-8000-000000000001
+      name: OpenChoreo Observer Resource Reader
+      type: m2m
+      description: OpenChoreo Observer Resource Reader Client
+      inboundAuthConfig:
+        - type: oauth2
+          config:
+            clientId: openchoreo-observer-resource-reader-client
+            clientSecret: "{{ .OC_OBSERVER_CLIENT_SECRET }}"
+            grantTypes:
+              - client_credentials
+            tokenEndpointAuthMethod: client_secret_post
+            pkceRequired: false
+            publicClient: false
+            token:
+              accessToken:
+                clientConfig:
+                  validityPeriod: 3600
+
+    # ThunderID answers invalid_target unless a resource server carries the `resource` an
+    # MCP client sends, so each identifier equals the plane's advertised protected resource.
+    62-openchoreo-resource-servers.yaml: |
+      resource_type: resource_server
+      id: 01900000-0000-7000-8001-000000000070
+      name: OpenChoreo Control Plane
+      description: OpenChoreo control plane MCP server
+      identifier: "http://api.openchoreo.localhost:8180/mcp"
+      type: MCP
+      ouHandle: default
+      ---
+      resource_type: resource_server
+      id: 01900000-0000-7000-8001-000000000071
+      name: OpenChoreo Observability Plane
+      description: OpenChoreo observability plane MCP server
+      identifier: "http://observer.openchoreo.localhost:11080/mcp"
+      type: MCP
+      ouHandle: default
+
+    # Ours: the server-side automation client (client credentials), bound to the admin role
+    # by ClusterAuthzRoleBinding oss-platform-automation-admin (control-plane/authz-automation.yaml).
+    70-platform-automation-app.yaml: |
+      resource_type: application
+      id: 01900000-0000-7000-8002-000000000001
+      ouId: 01900000-0000-7000-8000-000000000001
+      name: oss-platform automation
+      type: m2m
+      description: Server-side automation of the oss-platform recipes
+      inboundAuthConfig:
+        - type: oauth2
+          config:
+            clientId: oss-platform-automation
+            clientSecret: "{{ .OC_AUTOMATION_CLIENT_SECRET }}"
+            grantTypes:
+              - client_credentials
+            tokenEndpointAuthMethod: client_secret_post
+            pkceRequired: false
+            publicClient: false
+            token:
+              accessToken:
+                clientConfig:
+                  validityPeriod: 3600

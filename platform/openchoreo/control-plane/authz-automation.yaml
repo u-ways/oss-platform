@@ -1,0 +1,19 @@
+# Grants the server-side automation client (ThunderID application oss-platform-automation,
+# client credentials) the admin role (design D9 of add-openchoreo-core). A CR rather than a
+# chart value, because overriding the chart's bootstrap mappings list would mean copying
+# every upstream mapping.
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterAuthzRoleBinding
+metadata:
+  name: oss-platform-automation-admin
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  roleMappings:
+    - roleRef:
+        kind: ClusterAuthzRole
+        name: admin
+  entitlement:
+    claim: client_id
+    value: oss-platform-automation
+  effect: allow

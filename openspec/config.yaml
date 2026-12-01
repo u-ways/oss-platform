@@ -1,9 +1,11 @@
 schema: spec-driven
 
 context: |
-  oss-platform is an open-source Internal Developer Platform (IDP) built on OpenChoreo (control, data,
-  workflow and observability planes, its Backstage-based portal, ThunderID as identity provider) on a
-  single-node k3d cluster on a headless Ubuntu homelab server ("the server"). It also satisfies a
+  oss-platform is an open-source Internal Developer Platform (IDP) built on OpenChoreo (control, data
+  and observability planes, its Backstage-based portal, ThunderID as identity provider) on a
+  single-node k3d cluster on a headless Ubuntu homelab server ("the server"). OpenChoreo's workflow
+  plane is intentionally not installed: apps build in their own CI and arrive as GHCR images
+  (docs/adr/007-install-openchoreo-without-the-workflow-plane.md). It also satisfies a
   platform-engineering capstone: OPA Gatekeeper guardrails (CVE scan data, code coverage via a
   commit-sha annotation, non-root, and "production workloads must use an Argo Rollout"), Falco runtime
   security, Argo Rollouts canary delivery with Prometheus AnalysisTemplate auto-rollback, and
@@ -12,8 +14,9 @@ context: |
   Developers use the osp CLI (Python, uv) on their workstation: it creates an app repository from
   u-ways/fastapi-app-template with the local gh login, assigns an owning team, and registers the app
   with OpenChoreo. Apps' CI calls u-ways/oss-security-workflows security.yml.
-  The workstation reaches the server only over ssh (port 22); every UI is opened with ssh -L tunnels to
-  NodePorts bound to 127.0.0.1. The server has docker, kubectl, helm, k3d/kind, yq, jq and make, but no
+  The workstation reaches the server only over ssh (port 22); every UI is opened with same-port ssh -L
+  tunnels to host ports bound to 127.0.0.1: OpenChoreo's gateways on 8180, 11080 and 19080, other UIs
+  on NodePorts. The server has docker, kubectl, helm, k3d/kind, yq, jq and make, but no
   sudo for automation: extra tools install user-space into ~/.local/bin with pinned versions + sha256.
   The server never holds GitHub credentials; the workstation rsyncs the working tree to it.
   Conventions: just is the only command surface (recipes named [verb]-[noun], default lists recipes),

@@ -255,3 +255,32 @@ exit 0'
   [ "$status" -ne 0 ]
   [[ "$output" == *"http://127.0.0.1:30000/healthz did not answer within 1s"* ]]
 }
+
+# stray_environment_namespaces asks for namespaces with the environment label and without the
+# verification label, and keeps those outside the dp-* pattern (add-openchoreo-core D12).
+@test "stray_environment_namespaces reports a non-dp namespace with the environment label" {
+  fake kubectl 'case "$*" in
+  "get namespaces -l openchoreo.dev/environment,!oss-platform.dev/verify "*)
+    printf "dp-default-smoke-development-79260d10\nstray-test\ndp-default-default-production-86697425\n" ;;
+esac'
+  run drive 'stray_environment_namespaces'
+  [ "$status" -eq 0 ]
+  [ "$output" = stray-test ]
+}
+
+@test "stray_environment_namespaces leaves verification namespaces to the label selector" {
+  fake kubectl 'case "$*" in
+  "get namespaces -l openchoreo.dev/environment,!oss-platform.dev/verify "*) ;;
+  *) echo guardrails-test-production ;;
+esac'
+  run drive 'stray_environment_namespaces'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  grep -q 'get namespaces -l openchoreo.dev/environment,!oss-platform.dev/verify' "$CALLS"
+}
+
+@test "stray_environment_namespaces fails when kubectl fails" {
+  fake kubectl 'case "$*" in "get namespaces"*) exit 1 ;; esac'
+  run drive 'stray_environment_namespaces'
+  [ "$status" -ne 0 ]
+}

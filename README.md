@@ -28,12 +28,17 @@ just check              # run every offline check, exactly as CI does
 just setup-server       # sync this tree to the server, install its tools there and check the host
 just create-cluster     # create the single-node k3d cluster on the server (idempotent)
 just verify-foundation  # check the cluster layer end to end, one PASS or FAIL line per check
-just open-tunnels       # forward the platform's UIs to this workstation; Ctrl+C closes them
+just create-platform    # bring the whole platform up: the cluster, then OpenChoreo and later layers
+just verify-openchoreo  # check the OpenChoreo layer end to end
+just open-portal        # forward the portal, API, observer and apps to this workstation
+just show-openchoreo-credentials  # the console logins, generated per cluster
 ```
 
 Every host port binds `127.0.0.1` on the server, and UIs are reached through ssh tunnels on the
 same port: see [`docs/access.md`](docs/access.md). The cluster layer, its health check, teardown
-and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platform-foundation.md).
+and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platform-foundation.md),
+and OpenChoreo's planes, logins, occ, MCP and runbooks in
+[`docs/platform-core.md`](docs/platform-core.md).
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
@@ -50,19 +55,23 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 .
 ├── AGENTS.md          binding rules for agents and contributors (CLAUDE.md imports it)
 ├── justfile           the only command surface; imports just/<capability>.just
-├── just/              capability recipes, e.g. foundation.just (cluster, ports, tunnels)
+├── just/              capability recipes: foundation.just (cluster, ports, tunnels),
+│                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP)
 ├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
-├── docs/              masterplan, capstone coverage, access, the foundation's operator guide,
+├── docs/              masterplan, capstone coverage, access, the layers' operator guides,
 │                      releasing guide and ADRs (docs/adr/)
 ├── openspec/          specs (openspec/specs/) and changes (openspec/changes/)
 ├── platform/          what the server runs, per layer
-│   └── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
+│   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
+│   └── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/, with fixtures in tests/fixtures/
-└── tools/             Python tools the checks use (a uv project)
+├── tools/             Python tools the checks use (a uv project)
+├── NOTICE             attribution of the Apache-2.0 material in platform/openchoreo/
+└── LICENSES/          licence texts of that material
 ```
 
 ## Roadmap
@@ -74,7 +83,7 @@ Done once its change is archived.
 | --- | --- | --- |
 | `bootstrap-repository` | Repository skeleton: command surface, server delegation, pinned tools, checks, CI, protection as code | Done |
 | `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Done |
-| `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Planned |
+| `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Planned |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
 | `add-observability` | Prometheus and Grafana with dashboards as code and Rollouts monitoring | Planned |
@@ -91,4 +100,6 @@ described in [`docs/RELEASING.md`](docs/RELEASING.md), and decisions in
 
 ## Licence
 
-MIT, see [`LICENSE`](LICENSE).
+MIT, see [`LICENSE`](LICENSE). Files vendored or derived from OpenChoreo and ThunderID keep
+their Apache License 2.0, listed in [`NOTICE`](NOTICE) with the text in
+[`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).

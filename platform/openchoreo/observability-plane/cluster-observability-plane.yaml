@@ -1,0 +1,16 @@
+# ClusterObservabilityPlane "default" (design "Values outlines" of add-openchoreo-core). A
+# template: the install fills in the agent's CA from Secret
+# openchoreo-observability-plane/cluster-agent-tls.
+# Modified from the manifest that install/k3d/k3d-install.sh of OpenChoreo v1.3.3 applies.
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterObservabilityPlane
+metadata:
+  name: default
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  planeID: default
+  clusterAgent:
+    clientCA:
+      value: ""
+  observerURL: http://observer.openchoreo.localhost:11080

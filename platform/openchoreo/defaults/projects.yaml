@@ -1,0 +1,89 @@
+# Projects and their ProjectReleaseBindings. A ProjectReleaseBinding renders the project's
+# namespace in one environment, and nothing else creates it, so every Project needs one
+# binding per environment it deploys to (design D12 of add-openchoreo-core).
+# Project "smoke" holds only the smoke check's component, in development.
+apiVersion: openchoreo.dev/v1alpha1
+kind: Project
+metadata:
+  name: default
+  namespace: default
+  annotations:
+    openchoreo.dev/display-name: Default Project
+    openchoreo.dev/description: Your first project to get started
+  labels:
+    openchoreo.dev/name: default
+spec:
+  deploymentPipelineRef:
+    name: default
+  type:
+    kind: ClusterProjectType
+    name: default
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: default-development
+  namespace: default
+  labels:
+    openchoreo.dev/project: default
+    openchoreo.dev/environment: development
+spec:
+  owner:
+    projectName: default
+  environment: development
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: default-staging
+  namespace: default
+  labels:
+    openchoreo.dev/project: default
+    openchoreo.dev/environment: staging
+spec:
+  owner:
+    projectName: default
+  environment: staging
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: default-production
+  namespace: default
+  labels:
+    openchoreo.dev/project: default
+    openchoreo.dev/environment: production
+spec:
+  owner:
+    projectName: default
+  environment: production
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: Project
+metadata:
+  name: smoke
+  namespace: default
+  annotations:
+    openchoreo.dev/display-name: Smoke
+    openchoreo.dev/description: The platform's smoke check (just verify-openchoreo smoke)
+  labels:
+    openchoreo.dev/name: smoke
+spec:
+  deploymentPipelineRef:
+    name: default
+  type:
+    kind: ClusterProjectType
+    name: default
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: smoke-development
+  namespace: default
+  labels:
+    openchoreo.dev/project: smoke
+    openchoreo.dev/environment: development
+spec:
+  owner:
+    projectName: smoke
+  environment: development

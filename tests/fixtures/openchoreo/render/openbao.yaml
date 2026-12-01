@@ -1,0 +1,38 @@
+# A minimal rendered OpenBao that passes check-render.sh (tests only).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openbao
+spec:
+  template:
+    metadata:
+      annotations:
+        fluentbit.io/exclude: "true"
+    spec:
+      containers:
+        - name: openbao
+          image: quay.io/openbao/openbao:2.5.1
+          env:
+            - name: BAO_ADDR
+              value: "http://127.0.0.1:8200"
+            - name: VAULT_DEV_ROOT_TOKEN_ID
+              value: "render-placeholder-not-a-token"
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - "set -e\nbao policy write openchoreo-secret-writer-policy - <<POLICY\nPOLICY\nbao token revoke -self >/dev/null\n"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers: []

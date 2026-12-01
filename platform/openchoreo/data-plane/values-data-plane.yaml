@@ -1,0 +1,11 @@
+# OpenChoreo data plane (chart oci://ghcr.io/openchoreo/helm-charts/openchoreo-data-plane,
+# OPENCHOREO_VERSION): the gateway applications are served on, and the cluster agent.
+gateway:
+  httpPort: 19080
+  httpsPort: 19443
+  tls:
+    enabled: false
+
+# `occ remote` SNI router: off, it needs a NodePort the foundation does not publish.
+remoteAgentRouter:
+  enabled: false

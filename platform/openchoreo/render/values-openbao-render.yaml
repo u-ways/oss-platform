@@ -1,0 +1,5 @@
+# For `just check-openchoreo` only: a placeholder dev root token, so the render shows where
+# the real one goes without holding a generated value. Not a secret; never installed.
+server:
+  dev:
+    devRootToken: render-placeholder-not-a-token

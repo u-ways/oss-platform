@@ -1,0 +1,39 @@
+#!/usr/bin/env bats
+# Tests for scripts/openchoreo/create-platform.sh: the bring-up runs the cluster first, then
+# each layer's install, and stops at the first failure. The steps are replaced by stubs in a
+# copy of the tree.
+
+load ../helpers
+
+setup() {
+  common_setup
+  COPY="$BATS_TEST_TMPDIR/tree"
+  mkdir -p "$COPY/scripts/lib" "$COPY/scripts/foundation" "$COPY/scripts/openchoreo"
+  cp "$REPO_ROOT/scripts/lib/common.sh" "$COPY/scripts/lib/"
+  cp "$REPO_ROOT/scripts/openchoreo/create-platform.sh" "$COPY/scripts/openchoreo/"
+  for step in foundation/create-cluster openchoreo/install-openchoreo; do
+    printf '#!/usr/bin/env bash\necho "%s VERIFY_ROWS=${VERIFY_ROWS-unset}" >>"%s"\nexit "${FAIL_%s:-0}"\n' \
+      "$step" "$CALLS" "${step##*/}" | sed 's/FAIL_\([a-z]*\)-\([a-z]*\)/FAIL_\1_\2/' >"$COPY/scripts/$step.sh"
+    chmod +x "$COPY/scripts/$step.sh"
+  done
+}
+
+@test "the cluster is created before OpenChoreo is installed" {
+  run "$COPY/scripts/openchoreo/create-platform.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$CALLS")" = "$(printf 'foundation/create-cluster VERIFY_ROWS=\nopenchoreo/install-openchoreo VERIFY_ROWS=')" ]
+  [[ "$output" == *"==> create-cluster.sh"*"==> install-openchoreo.sh"* ]]
+}
+
+@test "a failing step stops the rest with its status" {
+  export FAIL_create_cluster=3
+  run "$COPY/scripts/openchoreo/create-platform.sh"
+  [ "$status" -eq 3 ]
+  [ "$(cat "$CALLS")" = "foundation/create-cluster VERIFY_ROWS=" ]
+}
+
+@test "arguments are refused" {
+  run "$COPY/scripts/openchoreo/create-platform.sh" now
+  [ "$status" -ne 0 ]
+  [ ! -s "$CALLS" ]
+}
