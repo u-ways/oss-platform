@@ -215,7 +215,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `@AGENTS.md`). Verify that the `docs` step passes.
 - [x] 9.2 Write `docs/adr/README.md` (rules, statuses, index) and `000-template.md`
   (D16, sentence-case headings). Verify that the `docs` step passes.
-- [ ] 9.3 Write ADR 001 "Build the IDP on OpenChoreo" (D16), Accepted, under about 100
+- [x] 9.3 Write ADR 001 "Build the IDP on OpenChoreo" (D16), Accepted, under about 100
   lines. Verify that every cited URL resolves (`curl -fsIL <url>` exits 0) and that the
   `docs` step passes.
 - [ ] 9.4 Write ADR 002 "Adopt spec-driven development with OpenSpec" as

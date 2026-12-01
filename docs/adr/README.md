@@ -31,3 +31,4 @@ The index is the only place where supersession is recorded.
 
 | ADR | Decision | Status |
 | --- | --- | --- |
+| [001](001-build-the-idp-on-openchoreo.md) | Build the IDP on OpenChoreo | Accepted |
