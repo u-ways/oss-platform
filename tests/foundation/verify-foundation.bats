@@ -81,7 +81,7 @@ exit 0'
   *127.0.0.1:30000*) printf 200 ;;
   *) exit 7 ;;
 esac'
-  fake ip 'echo "4: wlp3s0    inet 192.168.1.140/24 brd 192.168.1.255 scope global wlp3s0"'
+  fake ip 'echo "2: eth0    inet 192.0.2.10/24 brd 192.0.2.255 scope global eth0"'
   fake ss 'printf "LISTEN 0 4096 127.0.0.1:30000 0.0.0.0:*\nLISTEN 0 4096 0.0.0.0:22 0.0.0.0:*\n"'
 }
 

@@ -192,7 +192,7 @@ The probe (podinfo 6.17.0 from GHCR) ran behind NodePort 30000 and a LoadBalance
 | probe pod | busybox `wget` to `probe.openchoreo.localhost:30000`, `probe.openchoreo.localhost:8180`, `probe.openchoreoapis.localhost:30000` | HTTP 200 each |
 | probe pod | busybox `wget` to `host.k3d.internal:30000` | fails (timeout): nothing listens on the Docker gateway |
 | probe pod | `curl` to `probe.openchoreo.localhost:30000` | fails at once: curl answers `*.localhost` with the pod's own loopback |
-| server | `curl` to `192.168.1.140:30000` (first global IPv4) | connection refused |
+| server | `curl` to port 30000 on the server's first global IPv4 address | connection refused |
 | server | `curl` to `127.0.0.1:30000` and `127.0.0.1:8180` | HTTP 200 |
 
 The rewrite regex is not anchored, so the search-path forms of a name (for example
