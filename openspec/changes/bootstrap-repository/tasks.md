@@ -174,7 +174,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   temporary git repository (helpers' git isolation, lightweight tags): no tag gives
   `v0.1.0`, `v0.3.2` gives `v0.4.0`, major 1 over `v0.9.0` gives `v1.0.0`, non-release
   tags are ignored, and a higher-major tag is an error. Verify that the bats tests pass.
-- [ ] 7.2 Add `scripts/draft-release.sh`, the `draft-release` recipe,
+- [x] 7.2 Add `scripts/draft-release.sh`, the `draft-release` recipe,
   `.github/workflows/draft-release.yml` (D8) and `tests/draft-release.bats` with a fake
   `gh`. Verify that the bats tests pass and `just check` is green.
 - [ ] 7.3 Add `scripts/publish-release.sh`, the `publish-release` recipe and

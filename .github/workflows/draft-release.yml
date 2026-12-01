@@ -1,0 +1,39 @@
+name: "Draft release"
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+env:
+  OSS_PLATFORM_SERVER: local # server recipes run on the runner; CI never opens ssh
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+jobs:
+
+  draft:
+    name: "Draft release"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # replace the draft release
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout ${{ github.ref }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install just from versions.env
+        run: scripts/install-tools.sh just
+      - name: Replace the draft release
+        run: just draft-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

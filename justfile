@@ -49,6 +49,11 @@ setup-server *args:
 sync-server:
     scripts/sync-server.sh
 
+# Replace the draft release with one for the next version (CI runs this on main)
+[group('release')]
+draft-release:
+    scripts/draft-release.sh
+
 # Rewrite the justfile and every imported *.just file in just's canonical format
 [group('check')]
 format-justfile:
