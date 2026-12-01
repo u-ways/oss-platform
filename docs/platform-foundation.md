@@ -44,6 +44,56 @@ waits for the node, CoreDNS, the local-path provisioner and metrics-server, and 
 `kubectl top node` works; and applies the CoreDNS hairpin override when it has changed. It ends
 by printing the API URL and the port table.
 
+## Health check
+
+`just verify-foundation` checks the whole layer on the live cluster and prints one PASS or FAIL
+line per check. It deploys the probe (podinfo from GHCR behind NodePort 30000) first and
+deletes it when it exits, also after a failure or Ctrl+C. With `VERIFY_ROWS` naming a file, it
+also writes one JSON row per check for an aggregate report.
+
+| Check | Passes when | Fix |
+| --- | --- | --- |
+| `tools` | k3d, kubectl, helm, kubectl-argo-rollouts, gator and occ resolve from the tool store at their pins | `just setup-server` |
+| `cluster-shape` | one server, no agents, one load balancer, and the network `k3d-oss-platform` | `just create-cluster` |
+| `node-version` | the node reports the Kubernetes version of `K3S_IMAGE` | `just delete-cluster`, then `just create-cluster` |
+| `node-image` | the node runs the k3s image digest pinned in `K3S_IMAGE` | `just delete-cluster`, then `just create-cluster` |
+| `kubeconfig` | mode 0600, context `k3d-oss-platform`, server `https://127.0.0.1:6550`, and `~/.kube/config` does not mention the cluster | `just create-cluster` |
+| `loopback-ports` | every published port binds `127.0.0.1`, the published ports are exactly the registry's, and nothing else listens on them | `just delete-cluster`, then `just create-cluster` |
+| `traefik-absent` | no Traefik HelmChart, Deployment, Service or IngressClass | `just delete-cluster`, then `just create-cluster` |
+| `addons` | CoreDNS, the local-path provisioner and metrics-server are Available, `local-path` is the default StorageClass, and the metrics API lists the node | `just create-cluster` |
+| `machine-id` | `/etc/machine-id` in the node holds 32 hex characters | `just create-cluster` |
+| `no-registry` | no registry container and no mirror in the node's `registries.yaml` ([ADR 005](adr/005-pull-images-from-public-registries.md)) | remove the registry |
+| `ghcr-pull` | the probe pod is Ready from its GHCR image with no image pull secret | check the server can reach `ghcr.io` |
+| `host-path` | `http://127.0.0.1:30000/healthz` answers 200 on the server | `just create-cluster` |
+| `non-loopback-refused` | the same URL on the server's first global IPv4 address fails | `just delete-cluster`, then `just create-cluster` |
+| `hairpin-dns` | `getent hosts` in the probe answers `probe.openchoreo.localhost` and `probe.openchoreoapis.localhost` with the server node's IP | `just create-cluster` (it restores CoreDNS's host entries and the override) |
+| `hairpin` | busybox `wget` in the probe fetches `/healthz` through both names on port 30000 | `just create-cluster` |
+| `docker-gateway-closed` | `host.k3d.internal` resolves in the probe, but nothing answers on it | `just delete-cluster`, then `just create-cluster` |
+| `secret-helper` | `ensure_secret` creates a random Secret once, then keeps it with the same `resourceVersion` | see `scripts/lib/kube.sh` |
+
+## Clients that bypass the hairpin
+
+The hairpin is a DNS answer: CoreDNS rewrites `*.openchoreo.localhost` and
+`*.openchoreoapis.localhost` to the k3d server node, where the load balancer and the NodePorts
+listen on the registry's symmetric ports. Only clients that ask DNS benefit. Some answer
+`localhost` names themselves, as RFC 6761 allows, and inside a pod that means the pod's own
+loopback:
+
+- **curl** answers `localhost` and every `*.localhost` name with loopback and never asks DNS,
+  so the live checks use busybox `wget` and `getent` in the probe instead.
+- **Browsers** do the same, which is exactly right on the workstation, where the tunnels listen
+  on loopback.
+- **Go 1.28 and later** will answer `*.localhost` with loopback in the pure-Go resolver
+  (upstream commit `b691ca7a35b6`, after go1.27.4), unless the hosts file has an entry.
+
+An in-cluster component that calls a gateway by its public name and is one of these clients
+uses the gateway's in-cluster Service URL instead, or gets a pod `hostAliases` entry for the
+name with the server node's IP (read it with
+`docker inspect -f '{{(index .NetworkSettings.Networks "k3d-oss-platform").IPAddress}}' k3d-oss-platform-server-0`
+at install time, because a recreated cluster may get another subnet). Rows that are not
+symmetric, such as Grafana's, are never hairpin targets: in-cluster callers use their Service
+name and port.
+
 ## Deleting the cluster
 
 `just delete-cluster` deletes the cluster with k3d, then sweeps what an interrupted create can
@@ -61,8 +111,9 @@ cluster comes back by itself, but not quite whole: k3s re-applies its own CoreDN
 it starts outside k3d, and that drops the `NodeHosts` entries k3d injected (see the restart
 finding below). Run `just create-cluster` after every reboot. It notices the missing entries,
 restarts the cluster through k3d (`k3d cluster stop` and `k3d cluster start`), which injects
-them again, and returns once everything is ready, about 100 seconds in all. A plain
-`docker restart` of the node has the same effect and the same fix.
+them again, and returns once everything is ready, about 100 seconds in all. Then run
+`just verify-foundation` to confirm the layer is healthy. A plain `docker restart` of the node
+has the same effect and the same fix.
 
 ## Spike results (2026-12-01)
 

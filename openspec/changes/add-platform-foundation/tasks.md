@@ -270,7 +270,7 @@ Rules for every task:
   - `just deploy-probe` makes the pod Ready with no `imagePullSecrets`;
   - `curl http://127.0.0.1:30000/healthz` on the server returns 200;
   - `just delete-probe` removes the namespace.
-- [ ] 5.2 Add `scripts/foundation/verify-foundation.sh` with every D14 check, an `EXIT`/`INT` trap that runs
+- [x] 5.2 Add `scripts/foundation/verify-foundation.sh` with every D14 check, an `EXIT`/`INT` trap that runs
   `scripts/foundation/delete-probe.sh`, and the `verify-foundation` recipe. The hairpin checks use busybox
   `wget` and `getent` in the probe, never curl. Add `tests/foundation/verify-foundation.bats`:
   - a fake `docker inspect` returning a `0.0.0.0` binding makes the loopback check FAIL with the

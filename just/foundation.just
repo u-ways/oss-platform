@@ -47,3 +47,9 @@ deploy-probe *args:
 [positional-arguments]
 delete-probe *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Check the whole foundation layer on the live cluster, with a throwaway probe (PASS/FAIL table)
+[group('server')]
+[positional-arguments]
+verify-foundation *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
