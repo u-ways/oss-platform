@@ -10,7 +10,7 @@ landed is recorded by its archive folder and the README roadmap.
 | --- | --- | --- | --- | --- |
 | AREA-1 | Cluster up with every platform pod healthy, Grafana reachable | M7 area: foundation | `add-platform-foundation`, `add-observability` | Cluster: `just verify-foundation` (every check PASS). Grafana: added by `add-observability` |
 | AREA-2 | Gatekeeper blocks a non-compliant workload; Falco watches at runtime | M7 area: security | `add-policy-guardrails`, `add-runtime-security` | added by the delivering change |
-| AREA-3 | Platform API answers; at least three teams, each with its namespaces | M7 area: platform services | `add-openchoreo-core`, `add-team-tenancy` | added by the delivering change |
+| AREA-3 | Platform API answers; at least three teams, each with its namespaces | M7 area: platform services | `add-openchoreo-core`, `add-team-tenancy` | API: `just verify-openchoreo api occ` (`/health` answers without a token, the automation client lists namespaces, occ lists projects). Teams: added by `add-team-tenancy` |
 | AREA-4 | A team's namespace appears within 30 s of creating the team and goes when the team is deleted | M7 area: automation | `add-team-tenancy` | added by the delivering change |
 | AREA-5 | CLI and portal both work; a team is created end to end through the UI | M7 area: user interfaces | `add-osp-cli`, `add-team-tenancy` | added by the delivering change |
 | AREA-6 | Portal → API → controllers → Kubernetes connected, with one state shown alike in every interface | M7 area: integration | `add-capstone-demo` | added by the delivering change |
@@ -34,9 +34,9 @@ landed is recorded by its archive folder and the README roadmap.
 | GAP-5 | The platform's own components pass its guardrails | Beyond the course | `add-policy-guardrails` | added by the delivering change |
 | RUB-T1 | Components running (15 points) | Rubric: technical | `add-capstone-demo` | added by the delivering change |
 | RUB-T2 | Security policies (10) | Rubric: technical | `add-policy-guardrails` | added by the delivering change |
-| RUB-T3 | API and CLI (10) | Rubric: technical | `add-openchoreo-core`, `add-osp-cli` | added by the delivering change |
+| RUB-T3 | API and CLI (10) | Rubric: technical | `add-openchoreo-core`, `add-osp-cli` | OpenChoreo API, occ and both MCP servers: `just verify-openchoreo api occ mcp`. `osp`: added by `add-osp-cli` |
 | RUB-T4 | Operator, here reconciliation (10) | Rubric: technical | `add-team-tenancy` | added by the delivering change |
-| RUB-T5 | UI (5) | Rubric: technical | `add-openchoreo-core` | added by the delivering change |
+| RUB-T5 | UI (5) | Rubric: technical | `add-openchoreo-core` | Portal: `just verify-openchoreo portal identity` and, from the workstation, `just verify-portal-access` (sign-in redirect through the tunnel) |
 | RUB-I1 | End-to-end workflow (15) | Rubric: integration | `add-capstone-demo` | added by the delivering change |
 | RUB-I2 | Components connected (10) | Rubric: integration | `add-capstone-demo` | added by the delivering change |
 | RUB-I3 | State consistent across interfaces (5) | Rubric: integration | `add-capstone-demo` | added by the delivering change |
