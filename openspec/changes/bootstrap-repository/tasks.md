@@ -264,7 +264,11 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   with no co-author or "generated" trailers.
 - [ ] 10.3 Push the branch and open the pull request using the template. Verify that
   `Check`, `Result` and `Security / Result` pass on GitHub.
-- [ ] 10.4 With the owner's token, run `just apply-repo-settings`, then
+  Status (2026-12-01): pull request #2 is open; `Check` and `Result` pass on the first run.
+  The Security workflow fails at start-up ("workflow file issue") because the pinned
+  commit of `u-ways/oss-security-workflows` has no `security.yml` yet, so
+  `Security / Result` never reports. Done once task 6.4 repins it to v1.0.0.
+- [x] 10.4 With the owner's token, run `just apply-repo-settings`, then
   `just apply-rulesets` twice (the first creates, the second updates), then
   `just diff-rulesets`. Verify that:
   - `diff-rulesets` exits 0;
@@ -273,6 +277,16 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   - `gh api repos/u-ways/oss-platform/immutable-releases` reports `enabled: true`. If the
     `PUT` was refused, record the response here, ask the owner to switch immutable
     releases on in the repository settings, and re-check.
+
+  Outcome (2026-12-01): before, merge commits and rebase merges were allowed, auto-merge
+  and branch deletion were off, and `immutable-releases` read `{"enabled":false}`. After
+  `just apply-repo-settings`: squash only with `PR_TITLE`/`PR_BODY`, `allow_auto_merge`
+  and `delete_branch_on_merge` true, secret scanning and push protection enabled,
+  Dependabot security updates enabled, the workflow token read-only, the topics and the
+  `dependencies` label set, and `immutable-releases` reads `{"enabled":true}` (the `PUT`
+  was accepted). `just apply-rulesets` printed `created` for both rulesets, then
+  `updated` for both; `just diff-rulesets` printed "no drift, and no bypass on main in
+  the last week" and exited 0.
 - [ ] 10.5 Prove the protection works:
   - `gh api repos/u-ways/oss-platform/rules/branches/main` lists the D10 rules with both
     required checks;
@@ -282,18 +296,37 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
     is rejected by the ruleset. If it is accepted, stop, report the misconfiguration and
     revert it through a pull request;
   - the pull request shows squash as the only merge method and requests no approval.
-- [ ] 10.6 Prove the merge guard. Open a throwaway pull request whose `Result` fails (a
+
+  Status (2026-12-01): `rules/branches/main` lists deletion, non_fast_forward,
+  required_linear_history, required_signatures, pull_request (`squash` only) and
+  required_status_checks (`Result` and `Security / Result`, both integration 15368). The
+  tag ruleset reads active, target `tag`, `refs/tags/v*`, rules deletion,
+  non_fast_forward and update, admin bypass `always`. On pull request #2 GraphQL reports
+  `squashMergeAllowed: true`, merge and rebase not allowed, and `reviewDecision: null`
+  (no approval requested). The direct-push probe was not run: the session's permission
+  policy refused a push to `main`, so it remains to be done by the owner.
+- [x] 10.6 Prove the merge guard. Open a throwaway pull request whose `Result` fails (a
   scratch script with a ShellCheck warning). Verify that `just merge-pr <n>` exits
   non-zero naming `Result` and that the pull request stays open. Record here its
   `mergeStateStatus` (`gh pr view <n> --json mergeStateStatus`) and GraphQL
   `viewerCanMergeAsAdmin`; if the latter is true, the raw merge API would let the owner's
   token bypass the red check, as the Risks section assumes. Close the pull request,
   delete its branch, and verify that `just diff-rulesets` still exits 0.
+
+  Outcome (2026-12-01): throwaway pull request #3 (a script with SC2086) turned `Check`
+  and `Result` red. `just merge-pr 3` exited 1 with "required check Result concluded
+  failure on c8cb146…", "required check Security / Result has no run on c8cb146…" and
+  "check Check concluded failure on c8cb146…", and made no merge request (no auto-merge
+  was set). `mergeStateStatus` was `BLOCKED` and `viewerCanMergeAsAdmin` was `false` for
+  the owner's token. The pull request was closed and its branch deleted; `just
+  diff-rulesets` still exited 0.
 - [ ] 10.7 Prove the secret gate. Open a throwaway pull request adding a file with a fake
   generic credential (a random 40-character value assigned to `api_key`), which the
   shared workflow's gitleaks flags. Verify that `Security / Result` fails and
   `just merge-pr <n>` refuses. If push protection blocks the push first, record that and
   use another generic form. Close the pull request and delete its branch.
+  Status (2026-12-01): blocked on task 6.4 (no released shared security workflow, so no
+  `Security / Result` and no gitleaks scan yet).
 - [ ] 10.8 Archive the change in the pull request (`openspec archive bootstrap-repository -y`),
   flip this change's README roadmap row to Done, and check that
   `openspec/specs/repository-workflow/spec.md` exists with this Purpose. Verify that
