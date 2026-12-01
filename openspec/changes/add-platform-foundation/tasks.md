@@ -116,7 +116,7 @@ Rules for every task:
   `install-tools.sh` table, and the six tools to `TOOLS_SERVER`. Verify by running
   `just setup-server` from the workstation: each tool resolves from the pinned tool directory
   with mode 0755 and prints the version recorded in 1.4, and a second run downloads nothing.
-- [ ] 2.3 Add `scripts/foundation/check-foundation.sh` with the `pins`, `installer-keys` and `kubectl-skew`
+- [x] 2.3 Add `scripts/foundation/check-foundation.sh` with the `pins`, `installer-keys` and `kubectl-skew`
   checks from D14, the `check-foundation` recipe in the `check` group, and add it to `check`'s
   dependencies. Add `tests/foundation/check-foundation.bats` with fixtures under `tests/fixtures/foundation/`:
   each check fails on a broken copy of `versions.env` (missing key, `v` prefix, tag-only image,
