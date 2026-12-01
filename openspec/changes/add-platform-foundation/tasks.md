@@ -112,7 +112,7 @@ Rules for every task:
   `just check-tests`.
   The six installer table rows land here too, because the cases above need them; 2.2 adds the
   pins and the group.
-- [ ] 2.2 Add the D15 foundation block to `versions.env`, the six rows from D7 to the
+- [x] 2.2 Add the D15 foundation block to `versions.env`, the six rows from D7 to the
   `install-tools.sh` table, and the six tools to `TOOLS_SERVER`. Verify by running
   `just setup-server` from the workstation: each tool resolves from the pinned tool directory
   with mode 0755 and prints the version recorded in 1.4, and a second run downloads nothing.
