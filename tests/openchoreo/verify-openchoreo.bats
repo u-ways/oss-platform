@@ -189,3 +189,128 @@ esac'
   [ "$status" -ne 0 ]
   [[ "$output" != *"Environments are"* ]]
 }
+
+# smoke_fakes: a cluster and occ on which the smoke check passes; FAKE_STUCK=1 leaves the smoke
+# Deployment behind after the clean-up deletes the Component
+smoke_fakes() {
+  fake kubectl 'case "$*" in
+  "get deployments -A -l openchoreo.dev/component=podinfo-smoke -o jsonpath={.items[0].metadata.namespace}") printf dp-default-smoke-development-79260d10 ;;
+  "get deployments -A -l openchoreo.dev/component=podinfo-smoke -o name") if [[ -n "${FAKE_STUCK:-}" ]]; then echo deployment.apps/podinfo-smoke-1a2b; fi ;;
+  "get namespace dp-default-smoke-development-79260d10 -o json")
+    printf "{\"metadata\":{\"labels\":{\"openchoreo.dev/environment\":\"development\",\"openchoreo.dev/project\":\"smoke\",\"openchoreo.dev/namespace\":\"default\"}}}" ;;
+  *"get httproute"*)
+    printf "{\"items\":[{\"spec\":{\"hostnames\":[\"development-default.openchoreoapis.localhost\"],\"rules\":[{\"matches\":[{\"path\":{\"value\":\"/podinfo-smoke-http\"}}]}]}}]}" ;;
+esac'
+  fake curl 'printf "{\"version\":\"6.17.0\"}"'
+  fake occ 'if [[ "$1" == auditlogs ]]; then echo "{\"action\":\"create_component\"}"; fi'
+}
+
+# SMOKE: the helpers the smoke check calls that talk to ThunderID, the observer and occ's login
+SMOKE='CLEANUP_SECONDS=0
+occ_session() { mktemp -d; }
+token() { echo tok; }
+bearer() { cat >"$BATS_TEST_TMPDIR/logs-query"; printf "{\"logs\":[{\"log\":\"started\"}]}"; }
+'
+
+@test "a smoke run that cleans up passes, and asks for the logs and audit records of this run only" {
+  smoke_fakes
+  run drive "$SMOKE"'check smoke check_smoke; report_exit'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"PASS smoke"* ]]
+  start="$(sed -n 's/^occ auditlogs --start \([^ ]*\) --search podinfo-smoke --result success -o json$/\1/p' "$CALLS")"
+  [[ "$start" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
+  [ "$(jq -r '.startTime' "$BATS_TEST_TMPDIR/logs-query")" = "$start" ]
+  (($(date -u +%s) - $(date -u -d "$start" +%s) < 60))
+  run ! grep -q -- '--since' "$CALLS"
+}
+
+@test "a smoke run whose clean-up leaves the Deployment behind fails" {
+  smoke_fakes
+  export FAKE_STUCK=1
+  run drive "$SMOKE"'check smoke check_smoke; report_exit'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAIL smoke: the smoke Component, Workload or Deployment was not removed within 0s"* ]]
+}
+
+@test "the smoke clean-up returns non-zero while the Deployment stays" {
+  fake kubectl 'case "$*" in
+  "get deployments -A -l openchoreo.dev/component=podinfo-smoke -o name") echo deployment.apps/podinfo-smoke-1a2b ;;
+esac'
+  run drive "CLEANUP_SECONDS=0; smoke_cleanup ''"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not removed within 0s"* ]]
+}
+
+@test "the secrets clean-up names a namespace or OpenBao path it could not remove" {
+  fake kubectl 'case "$*" in "delete namespace "*) exit 1 ;; esac'
+  run drive 'bao_as_writer() { return 1; }; secrets_cleanup oss-platform-verify-core-1-2 1-2'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the temporary namespace oss-platform-verify-core-1-2 was not removed within 60s"* ]]
+  [[ "$output" == *"the OpenBao path secret/oss-platform-verify/1-2 was not removed"* ]]
+  fake kubectl
+  run drive 'bao_as_writer() { cat >/dev/null; }; secrets_cleanup oss-platform-verify-core-1-2 1-2'
+  [ "$status" -eq 0 ]
+}
+
+# CREDENTIALS_STUBS: a credentials Secret, OpenSearch and log count that pass, so a test steers
+# OpenBao alone
+CREDENTIALS_STUBS='CREDENTIALS=(true)
+secret_of() { printf generated; }
+opensearch_code() { if [[ "$1:$2" == admin:generated ]]; then printf 200; else printf 401; fi; }
+opensearch_banner_records() { echo "${FAKE_BANNER:-0}"; }
+'
+
+# openbao_exec_kubectl: bao status exits FAKE_BAO_STATUS; the token lookup prints FAKE_BAO_STATE
+openbao_exec_kubectl() {
+  fake kubectl 'case "$*" in
+  *"bao status"*) exit "${FAKE_BAO_STATUS:-0}" ;;
+  "-n openbao exec -i openbao-0 -- sh -c "*) cat >/dev/null; printf "%s\n" "${FAKE_BAO_STATE:-rejected}" ;;
+esac'
+}
+
+@test "credentials passes when OpenBao itself refuses both tokens" {
+  openbao_exec_kubectl
+  run drive "$CREDENTIALS_STUBS"'check_credentials'
+  [ "$status" -eq 0 ]
+}
+
+@test "credentials names an OpenBao that accepts a token" {
+  openbao_exec_kubectl
+  export FAKE_BAO_STATE=accepted
+  run drive "$CREDENTIALS_STUBS"'check_credentials'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"OpenBao accepts the token root;OpenBao accepts the generated root token"* ]]
+}
+
+@test "credentials fails, instead of passing, when OpenBao cannot be asked" {
+  openbao_exec_kubectl
+  export FAKE_BAO_STATE='error: unable to upgrade connection: container not found ("openbao")'
+  run drive "$CREDENTIALS_STUBS"'check_credentials'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"cannot ask OpenBao about the token root: error: unable to upgrade connection"* ]]
+  export FAKE_BAO_STATUS=1 FAKE_BAO_STATE=rejected
+  run drive "$CREDENTIALS_STUBS"'check_credentials'
+  [ "$status" -ne 0 ]
+  [ "$output" = "bao status fails in pod openbao/openbao-0, so no token was checked" ]
+}
+
+@test "credentials fails while OpenSearch holds OpenBao's start banner" {
+  openbao_exec_kubectl
+  export FAKE_BANNER=2
+  run drive "$CREDENTIALS_STUBS"'check_credentials'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"OpenSearch's container logs hold 2 record(s) of OpenBao's start banner (root token or unseal key)"* ]]
+}
+
+@test "the banner count asks OpenSearch with the admin password on stdin only" {
+  fake kubectl 'case "$*" in
+  *"get secret openchoreo-credentials -o json") printf "{\"data\":{\"opensearch-admin-password\":\"%s\"}}" "$(printf generated-password | base64 -w0)" ;;
+  *"exec -i opensearch-master-0"*) cat >"$BATS_TEST_TMPDIR/curl-config"; printf "{\"count\":0}" ;;
+esac'
+  run drive 'opensearch_banner_records'
+  [ "$status" -eq 0 ]
+  [ "$output" = 0 ]
+  grep -q '^user = "admin:generated-password"$' "$BATS_TEST_TMPDIR/curl-config"
+  run ! grep -q generated-password "$CALLS"
+  grep -q 'kubernetes.namespace_name.*openbao.*Root Token.*Unseal Key' "$CALLS"
+}

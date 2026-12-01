@@ -30,6 +30,9 @@ CLI_APP_ID=01900000-0000-7000-8001-000000000063
 SAMPLE_CLIENTS=(customer-portal-client mcp-e2e-subject-client openchoreo-rca-agent openchoreo-finops-agent openchoreo-workload-publisher-client)
 BACKSTAGE_REDIRECT="$PORTAL/api/auth/openchoreo-auth/handler/frame"
 SMOKE_TIMEOUT="${OC_SMOKE_TIMEOUT:-180}"
+# Seconds the smoke clean-up waits for the Component, Workload and Deployment to go (the spec's
+# 120; tests lower it).
+CLEANUP_SECONDS=120
 BUDGET_MIB=6144
 
 # --- helpers ------------------------------------------------------------------------------
@@ -102,11 +105,44 @@ opensearch_code() {
       curl -sk -o /dev/null -w '%{http_code}' -K - https://localhost:9200/ 2>/dev/null || printf '000'
 }
 
-# bao_token_rejected <token on stdin>: true when OpenBao refuses the token
-bao_token_rejected() {
-  # shellcheck disable=SC2016 # $t expands in the pod
-  ! kubectl -n openbao exec -i openbao-0 -- sh -c \
-    'read -r t || true; BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN="$t" bao token lookup >/dev/null 2>&1'
+# bao_token_state <token on stdin>: "rejected" when OpenBao itself refuses the token (bao token
+# lookup exits 2 with "permission denied"), "accepted" when it accepts it, and otherwise the
+# error, because a failed exec or a local bao error proves nothing about the token
+bao_token_state() {
+  # shellcheck disable=SC2016 # the variables expand in the pod
+  kubectl -n openbao exec -i openbao-0 -- sh -c 'read -r t || true
+out=$(BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN="$t" bao token lookup 2>&1 >/dev/null); s=$?
+case "$s:$out" in
+  0:*) echo accepted ;;
+  "2:"*"permission denied"*) echo rejected ;;
+  *) printf "bao token lookup exited %s: %s\n" "$s" "$out" ;;
+esac' 2>&1 || true
+}
+
+# bao_token_problem <what> <token on stdin>: print a problem unless OpenBao refuses the token
+bao_token_problem() {
+  local state
+  state="$(bao_token_state)"
+  case "$state" in
+    rejected) ;;
+    accepted) printf 'OpenBao accepts %s\n' "$1" ;;
+    *) printf 'cannot ask OpenBao about %s: %s\n' "$1" "$(sed -n '/[^[:space:]]/{p;q;}' <<<"$state")" ;;
+  esac
+}
+
+# The dev server's start banner: its root token and unseal key lines.
+BANNER_QUERY='{"query":{"bool":{"filter":[{"term":{"kubernetes.namespace_name":"openbao"}},{"bool":{"should":[{"wildcard":{"log":"*Root Token*"}},{"wildcard":{"log":"*Unseal Key*"}}],"minimum_should_match":1}}]}}}'
+
+# opensearch_banner_records: how many container-log records hold OpenBao's start banner (0 when
+# no log index exists yet); the admin credentials travel on stdin
+opensearch_banner_records() {
+  local password
+  password="$(secret_of opensearch-admin-password)" || return 1
+  printf 'user = "admin:%s"\n' "$password" |
+    kubectl -n "$OP_NS" exec -i opensearch-master-0 -c opensearch -- curl -sk --max-time 15 -K - \
+      -H 'Content-Type: application/json' -d "$BANNER_QUERY" \
+      'https://localhost:9200/container-logs-*/_count?allow_no_indices=true&ignore_unavailable=true' 2>/dev/null |
+    jq -er '.count'
 }
 
 # bao_writer_login <service account>: true when the writer role accepts its token
@@ -251,7 +287,7 @@ check_defaults() {
 }
 
 check_credentials() {
-  local problems=() out user password line
+  local problems=() out user password line count
   out="$("${CREDENTIALS[@]}" check 2>&1)" || problems+=("${out#error: }")
   while IFS= read -r line; do
     user="${line%%:*}"
@@ -260,12 +296,42 @@ check_credentials() {
   done < <(sed -n 's/^opensearch-user \([^ ]*\).*/\1/p' "$OC_DIR/published-defaults.txt")
   [[ "$(opensearch_code admin "$(secret_of opensearch-admin-password)")" == 200 ]] ||
     problems+=("OpenSearch rejects admin with the generated password")
-  printf root | bao_token_rejected || problems+=("OpenBao accepts the token root")
-  secret_of openbao-root-token | bao_token_rejected || problems+=("OpenBao accepts the generated root token")
+  # The dev server prints its root token on every start; the logs module must not have kept it.
+  count="$(opensearch_banner_records)" || count=""
+  if [[ ! "$count" =~ ^[0-9]+$ ]]; then
+    problems+=("cannot count OpenBao's start banner in OpenSearch's container logs")
+  elif ((count > 0)); then
+    problems+=("OpenSearch's container logs hold $count record(s) of OpenBao's start banner (root token or unseal key)")
+  fi
+  # A positive control first: only a server that answers can refuse a token.
+  if ! kubectl -n openbao exec openbao-0 -- env BAO_ADDR=http://127.0.0.1:8200 bao status >/dev/null 2>&1; then
+    problems+=("bao status fails in pod openbao/openbao-0, so no token was checked")
+  else
+    line="$(printf root | bao_token_problem "the token root")"
+    if [[ -n "$line" ]]; then problems+=("$line"); fi
+    line="$(secret_of openbao-root-token | bao_token_problem "the generated root token")"
+    if [[ -n "$line" ]]; then problems+=("$line"); fi
+  fi
   ((${#problems[@]} == 0)) || {
     printf '%s\n' "$(IFS=';'; printf '%s' "${problems[*]}")"
     return 1
   }
+}
+
+# secrets_cleanup <namespace> <run>: delete the secrets check's namespace and OpenBao path;
+# name what was not removed and return 1. It runs from the check's EXIT trap, outside the
+# check's 2>&1, so it names them on stdout, which the report reads.
+secrets_cleanup() {
+  local ns=$1 run=$2 status=0
+  kubectl delete namespace "$ns" --ignore-not-found --timeout=60s >/dev/null 2>&1 || {
+    echo "the temporary namespace $ns was not removed within 60s"
+    status=1
+  }
+  bao_as_writer "bao delete secret/metadata/oss-platform-verify/$run >/dev/null" </dev/null >/dev/null 2>&1 || {
+    echo "the OpenBao path secret/oss-platform-verify/$run was not removed"
+    status=1
+  }
+  return "$status"
 }
 
 check_secrets() {
@@ -286,8 +352,8 @@ check_secrets() {
   ns="oss-platform-verify-core-${run//[^0-9a-z]/-}"
   kube_random_value written
   # shellcheck disable=SC2064 # expand now: the trap must remove this run's objects
-  trap "kubectl delete namespace '$ns' --ignore-not-found --timeout=60s >/dev/null 2>&1 || true
-        bao_as_writer 'bao delete secret/metadata/oss-platform-verify/$run >/dev/null' </dev/null >/dev/null 2>&1 || true" EXIT
+  # An exit in the EXIT trap sets the check's status, so a failed clean-up fails the check.
+  trap "secrets_cleanup '$ns' '$run' || exit 1" EXIT
   # Raw KV v2 paths: \`bao kv\` first reads sys/internal/ui/mounts, which the writer policy does
   # not grant.
   printf '%s\n' "$written" | bao_as_writer "read -r value; printf '{\"data\":{\"value\":\"%s\"}}' \"\$value\" | bao write secret/data/oss-platform-verify/$run - >/dev/null" || {
@@ -467,19 +533,22 @@ check_namespaces() {
 }
 
 # smoke_cleanup <occ home>: delete the smoke Component and Workload, and wait until they and
-# the Deployment are gone
+# the Deployment are gone; return 1, naming them on stdout (see secrets_cleanup), when they are
+# still there after CLEANUP_SECONDS
 smoke_cleanup() {
-  local deadline=$((SECONDS + 120))
+  local deadline=$((SECONDS + CLEANUP_SECONDS)) status=0
   kubectl -n default delete component/podinfo-smoke workload/podinfo-smoke --ignore-not-found --wait=false >/dev/null 2>&1 || true
   while [[ -n "$(kubectl get deployments -A -l openchoreo.dev/component=podinfo-smoke -o name 2>/dev/null)$(
     kubectl -n default get component/podinfo-smoke workload/podinfo-smoke -o name --ignore-not-found 2>/dev/null)" ]]; do
     ((SECONDS < deadline)) || {
-      echo "the smoke Component, Workload or Deployment was not removed within 120s" >&2
+      echo "the smoke Component, Workload or Deployment was not removed within ${CLEANUP_SECONDS}s"
+      status=1
       break
     }
     sleep "$KUBE_POLL_INTERVAL"
   done
   if [[ -n "${1:-}" ]]; then rm -rf "$1"; fi
+  return "$status"
 }
 
 check_smoke() {
@@ -492,10 +561,13 @@ check_smoke() {
     return 1
   }
   # shellcheck disable=SC2064 # expand now: the trap removes this run's objects
-  trap "smoke_cleanup '$home'" EXIT
+  # An exit in the EXIT trap sets the check's status, so a failed clean-up fails the check.
+  trap "smoke_cleanup '$home' || exit 1" EXIT
   trap 'exit 130' INT TERM
   manifest="$home/podinfo-smoke.yaml"
   sed "s|@@PROBE_IMAGE@@|$PROBE_IMAGE|" "$OC_DIR/smoke/podinfo-smoke.yaml" >"$manifest"
+  # The logs and the audit record must be this run's, not an earlier run's.
+  start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   HOME="$home" occ apply -f "$manifest" >/dev/null || {
     echo "occ apply of the smoke component failed"
     return 1
@@ -547,8 +619,8 @@ check_smoke() {
     return 1
   }
 
-  # The observer finds the component's logs, and the audit trail records the occ apply.
-  start="$(date -u -d '-30 min' +%Y-%m-%dT%H:%M:%SZ)"
+  # The observer finds the component's logs, and the audit trail records the occ apply, both
+  # from the moment this run applied it.
   deadline=$((SECONDS + 120))
   until [[ "${logs:-0}" =~ ^[0-9]+$ ]] && ((${logs:-0} > 0)); do
     ((SECONDS < deadline)) || {
@@ -563,7 +635,7 @@ check_smoke() {
         bearer "$t" -H 'Content-Type: application/json' --data-binary @- "$OBSERVER/api/v1/logs/query"
     } | jq -r '.logs | length' 2>/dev/null)" || logs=0
   done
-  audit="$(HOME="$home" occ auditlogs --since 30m --search podinfo-smoke --result success -o json 2>/dev/null | grep -c . || true)"
+  audit="$(HOME="$home" occ auditlogs --start "$start" --search podinfo-smoke --result success -o json 2>/dev/null | grep -c . || true)"
   ((audit > 0)) || {
     echo "occ auditlogs has no successful record for podinfo-smoke"
     return 1
