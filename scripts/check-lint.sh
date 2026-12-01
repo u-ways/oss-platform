@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck gitignore openspec)
+STEPS=(shellcheck yamllint gitignore openspec)
 
 cd "$ROOT"
 
@@ -53,6 +53,22 @@ step_shellcheck() {
     shellcheck --severity=style --external-sources --exclude=SC2030,SC2031 "${tests[@]}" || status=1
   fi
   return "$status"
+}
+
+# need_venv <tool>: fail the step when the tools/ virtual environment lacks the tool
+need_venv() {
+  if [[ ! -x "tools/.venv/bin/$1" ]]; then
+    printf 'tools/.venv/bin/%s not found; run just install-tools\n' "$1"
+    return 1
+  fi
+}
+
+step_yamllint() {
+  local files=()
+  need_venv yamllint || return 1
+  mapfile -t files < <(list_files '*.yml' '*.yaml')
+  ((${#files[@]} > 0)) || return 0
+  tools/.venv/bin/yamllint --strict -c .yamllint.yaml "${files[@]}"
 }
 
 # rsync reads a leading "!" as "clear the rules", not as a negation, so the sync could

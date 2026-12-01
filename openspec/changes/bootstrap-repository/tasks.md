@@ -85,7 +85,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `.env`, `.tools/x`, `.claude/settings.local.json` and `.claude/worktrees/w/README.md`
   are ignored, and that adding `!foo` to `.gitignore` makes `just check-lint gitignore`
   fail (then revert).
-- [ ] 2.4 Add `tools/pyproject.toml` (D7), create `tools/uv.lock` with the pinned
+- [x] 2.4 Add `tools/pyproject.toml` (D7), create `tools/uv.lock` with the pinned
   `uv lock --project tools`, add the `uv sync` line to `install-tools`, and add
   `.yamllint.yaml` with the `yamllint` step. Verify that
   `tools/.venv/bin/yamllint --version` prints `yamllint 1.38.0` and `just check` is green.

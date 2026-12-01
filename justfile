@@ -21,6 +21,7 @@ default:
 [group('tools')]
 install-tools:
     scripts/install-tools.sh check
+    uv sync --project tools --locked --quiet
 
 # Run every offline check, exactly as CI does
 [group('check')]
