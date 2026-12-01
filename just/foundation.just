@@ -11,3 +11,9 @@ check-foundation:
 [positional-arguments]
 show-ports *args:
     scripts/foundation/show-ports.sh "$@"
+
+# Check the server's prerequisites for the cluster: Docker, pinned tools, inotify, ports, disk
+[group('server')]
+[positional-arguments]
+verify-host *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"

@@ -200,7 +200,7 @@ Rules for every task:
 - [x] 4.3 Write `docs/adr/NNN-pull-images-from-public-registries.md` (D6): no local or in-cluster
   registry, applications from GHCR, the measured Docker Hub limit, and the pull-through cache as
   a fallback that needs a new change. Add it to the index and verify with `just check-lint`.
-- [ ] 4.4 Add `scripts/foundation/verify-host.sh` (the D14 table) and the `verify-host` recipe in the
+- [x] 4.4 Add `scripts/foundation/verify-host.sh` (the D14 table) and the `verify-host` recipe in the
   `server` group with the delegation body. Add `tests/foundation/verify-host.bats`, using the fakes:
   - a healthy host gives only PASS lines and exit 0;
   - a port held by another container fails and names it;

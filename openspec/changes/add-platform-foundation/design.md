@@ -461,6 +461,11 @@ Each file is short, passes ShellCheck and has a test file.
   - the namespace and secret helpers from D8;
   - `wait_for_deployments <ns> <name...>`, which first polls until the objects exist and then
     runs `kubectl wait`.
+- `scripts/lib/tools.sh`: `pinned_tool_check <tool>`, which `verify-host` (three tools) and
+  `verify-foundation` (six tools) share: the tool resolves into the store at its pinned version
+  and its version command reports that version, otherwise it names both versions and
+  "run `just setup-server`". It was added during implementation, so both checks match the
+  version output from Spike S4 in one place.
 - `scripts/lib/ports.sh`: the registry parser. It reads `ports.tsv` (skipping `#` lines), checks
   that every row has nine fields, and offers `ports_rows [kind…]`, `ports_field <name> <column>`
   and `ports_default_names`.
@@ -638,6 +643,7 @@ platform/foundation/
 scripts/
   lib/kube.sh            cluster constants and exports, guard, namespace and secret helpers
   lib/ports.sh           registry parser
+  lib/tools.sh           pinned tool check shared by verify-host and verify-foundation
   lib/report.sh          bootstrap's; gains skip_check and VERIFY_ROWS rows (D11)
   foundation/            one entry script per recipe (bootstrap's scripts/<capability>/):
     verify-host.sh  create-cluster.sh  delete-cluster.sh  destroy-foundation.sh
@@ -649,7 +655,7 @@ just/foundation.just     this change's recipes (D12), imported by the root justf
 tests/
   helpers.bash           bootstrap's; gains fake docker, k3d, kubectl, helm, ss and sysctl
   foundation/<script>.bats  one per script in scripts/foundation/
-  lib/kube.bats  lib/ports.bats  (new)  lib/report.bats  (bootstrap's; gains skip and row cases)
+  lib/kube.bats  lib/ports.bats  lib/tools.bats  (new)  lib/report.bats  (bootstrap's; gains skip and row cases)
   install-tools.bats     bootstrap's; gains the D7 cases
   fixtures/foundation/   broken registries, k3d configs, versions files, manifests and docs
 docs/access.md           ports table (generated block), tunnels, kubeconfig, run-kubectl

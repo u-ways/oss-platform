@@ -6,6 +6,22 @@ listed in one registry, an in-cluster hairpin to the published gateways, and tun
 workstation. The OpenSpec change `add-platform-foundation` describes it; ports and tunnels are
 covered in [`access.md`](access.md).
 
+## Host preflight
+
+`just verify-host` checks the server before a cluster is created. From the workstation it runs
+on the server through delegation, like every `server` recipe.
+
+| Check | Passes when | Fix |
+| --- | --- | --- |
+| `docker` | `docker info` works and the server is version 26 or later | start Docker, or upgrade it |
+| `tools` | k3d, kubectl and helm resolve from the pinned tool store and report their pins | `just setup-server` |
+| `inotify` | `fs.inotify.max_user_instances` is at least 512 and `max_user_watches` at least 524288 | raise them with sysctl (needs root) |
+| `ports` | every server port in the registry is free or published by the `oss-platform` cluster | stop the container or process the check names |
+| `disk` | at least 20 GiB free on Docker's file system | free space |
+| `disk-headroom` (warning) | at least 50 GiB free | free space before the later layers |
+| `memory` (warning) | at least 16 GiB of memory | none needed for the foundation |
+| `btf` (warning) | `/sys/kernel/btf/vmlinux` exists, which the runtime-security layer needs | a kernel built with BTF |
+
 ## Spike results (2026-12-01)
 
 Before any recipe was written, five spikes ran on the server (Ubuntu 26.04.1, kernel 7.0,
