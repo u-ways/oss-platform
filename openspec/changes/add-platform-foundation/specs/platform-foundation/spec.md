@@ -73,7 +73,7 @@ image.
 
 Every foundation recipe in the `server` group SHALL have `[positional-arguments]`, exactly the
 delegation body `@scripts/on-server.sh {{ recipe_name() }} "$@"`, and an executable
-`scripts/<recipe>.sh`. Recipes in the `workstation` group SHALL run only on the workstation, and
+`scripts/foundation/<recipe>.sh`. Recipes in the `workstation` group SHALL run only on the workstation, and
 recipes in the `info` group SHALL be read-only and run anywhere. `just check` SHALL include the
 offline recipe `check-foundation`.
 
@@ -81,7 +81,7 @@ offline recipe `check-foundation`.
 
 - **WHEN** `just check-lint` runs bootstrap's justfile check
 - **THEN** every foundation server recipe passes it, and `scripts/on-server.sh <recipe>` finds
-  `scripts/<recipe>.sh` for each one
+  `scripts/foundation/<recipe>.sh` for each one
 
 #### Scenario: Offline checks in the gate
 
@@ -479,7 +479,7 @@ on the server, and no other recipe or script SHALL open an ssh forward.
 
 #### Scenario: A second ssh forward appears
 
-- **WHEN** a recipe or script other than `scripts/open-tunnels.sh` runs `ssh` with `-L`
+- **WHEN** a recipe or script other than `scripts/foundation/open-tunnels.sh` runs `ssh` with `-L`
 - **THEN** `just check` fails and names the file
 
 ### Requirement: Tunnels fail fast on port conflicts

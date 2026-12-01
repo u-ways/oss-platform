@@ -28,8 +28,10 @@ builds on, and their rules bind this change:
 - Server delegation. Every `server` recipe other than `sync-server` has `[positional-arguments]`
   and exactly the body `@scripts/on-server.sh {{ recipe_name() }} "$@"`. `on-server.sh` resolves
   `scripts/<recipe>.sh`, else the single `scripts/*/<recipe>.sh`, and fails if neither exists.
-  `scripts/check-justfile.sh` enforces both rules in `just check-lint`. This change keeps its
-  entry scripts at the top level (`scripts/<recipe>.sh`).
+  `scripts/check-justfile.sh` enforces both rules in `just check-lint`. Following bootstrap's
+  extension points (`scripts/<capability>/` with `tests/<capability>/`), this change keeps its
+  entry scripts in `scripts/foundation/<recipe>.sh`, tested by `tests/foundation/<recipe>.bats`;
+  shared helpers go to `scripts/lib/`.
 - `versions.env`. A version is written as upstream tags it (a leading `v` is optional; the
   foundation's own keys are bare), and URL templates add a `v` where upstream tags need one.
   Checksums are `<TOOL>_SHA256_LINUX_AMD64` (the installer maps `uname -m` `x86_64` to `AMD64`),
@@ -383,7 +385,7 @@ symbol requirement, without any shell-quoting risk.
 
 ### D9. Tunnels: one ssh session with one `-L` per UI and no remote command
 
-`scripts/open-tunnels.sh` builds the command
+`scripts/foundation/open-tunnels.sh` builds the command
 `ssh -N -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ControlMaster=no -o ControlPath=none -L 127.0.0.1:P:127.0.0.1:P … "$OSS_PLATFORM_SERVER"`.
 
 - `ControlMaster=no` and `ControlPath=none` stop a user's multiplexing set-up from keeping the
@@ -414,7 +416,7 @@ symbol requirement, without any shell-quoting risk.
 Later layers add `open-<ui>` recipes as one-line calls, for example
 `open-portal: just open-tunnels openchoreo observer apps`, `open-grafana: just open-tunnels
 grafana` and `open-rollouts: just open-tunnels rollouts`. `check-foundation` fails if any file
-other than `scripts/open-tunnels.sh` runs ssh with `-L`.
+other than `scripts/foundation/open-tunnels.sh` runs ssh with `-L`.
 
 **Alternatives:**
 
@@ -482,22 +484,22 @@ This change adds two groups and declares them in `AGENTS.md` and the README next
 
 | Recipe | Group | Body | Script |
 |---|---|---|---|
-| `verify-host` | server | delegation one-liner | `scripts/verify-host.sh` |
-| `create-cluster` | server | delegation one-liner | `scripts/create-cluster.sh` |
-| `delete-cluster` | server | delegation one-liner | `scripts/delete-cluster.sh` |
-| `destroy-foundation` | server | delegation one-liner | `scripts/destroy-foundation.sh [--tools]` |
-| `verify-foundation` | server | delegation one-liner | `scripts/verify-foundation.sh` |
-| `deploy-probe` | server | delegation one-liner | `scripts/deploy-probe.sh` |
-| `delete-probe` | server | delegation one-liner | `scripts/delete-probe.sh` |
-| `run-kubectl` | server | delegation one-liner | `scripts/run-kubectl.sh`: sources the libraries, calls `require_cluster`, then `exec kubectl "$@"` |
-| `show-ports` | info | `scripts/show-ports.sh "$@"` | table, `--markdown`, or `--update-docs` to rewrite the block in `docs/access.md` |
-| `open-tunnels` | workstation | `scripts/open-tunnels.sh "$@"` | D9 |
-| `verify-tunnels` | workstation | `scripts/verify-tunnels.sh` | `on-server.sh deploy-probe`, `open-tunnels.sh --check --strict probe`, `on-server.sh delete-probe`, all under a trap |
-| `check-foundation` | check | `scripts/check-foundation.sh` | D14; added to `check`'s dependencies |
+| `verify-host` | server | delegation one-liner | `scripts/foundation/verify-host.sh` |
+| `create-cluster` | server | delegation one-liner | `scripts/foundation/create-cluster.sh` |
+| `delete-cluster` | server | delegation one-liner | `scripts/foundation/delete-cluster.sh` |
+| `destroy-foundation` | server | delegation one-liner | `scripts/foundation/destroy-foundation.sh [--tools]` |
+| `verify-foundation` | server | delegation one-liner | `scripts/foundation/verify-foundation.sh` |
+| `deploy-probe` | server | delegation one-liner | `scripts/foundation/deploy-probe.sh` |
+| `delete-probe` | server | delegation one-liner | `scripts/foundation/delete-probe.sh` |
+| `run-kubectl` | server | delegation one-liner | `scripts/foundation/run-kubectl.sh`: sources the libraries, calls `require_cluster`, then `exec kubectl "$@"` |
+| `show-ports` | info | `scripts/foundation/show-ports.sh "$@"` | table, `--markdown`, or `--update-docs` to rewrite the block in `docs/access.md` |
+| `open-tunnels` | workstation | `scripts/foundation/open-tunnels.sh "$@"` | D9 |
+| `verify-tunnels` | workstation | `scripts/foundation/verify-tunnels.sh` | `on-server.sh deploy-probe`, `open-tunnels.sh --check --strict probe`, `on-server.sh delete-probe`, all under a trap |
+| `check-foundation` | check | `scripts/foundation/check-foundation.sh` | D14; added to `check`'s dependencies |
 
 Every `server` recipe has `[positional-arguments]` and exactly the body
 `@scripts/on-server.sh {{ recipe_name() }} "$@"`, so bootstrap's `check-justfile.sh` accepts it
-and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`show-ports`,
+and `on-server.sh` finds `scripts/foundation/<recipe>.sh`. The recipes with arguments (`show-ports`,
 `open-tunnels`) also have `[positional-arguments]`. The aggregate `verify` recipe (from
 `add-capstone-demo`) calls `verify-foundation` first.
 
@@ -505,7 +507,7 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 
 **`create-cluster`:**
 
-1. Run `load_versions` with the foundation keys, then `scripts/verify-host.sh`.
+1. Run `load_versions` with the foundation keys, then `scripts/foundation/verify-host.sh`.
 2. If the cluster exists, compare the node image by digest (D1). On a mismatch, fail with both
    values and "run `just delete-cluster`". If the cluster is stopped, run
    `k3d cluster start oss-platform`. If no cluster exists, first run the leftover sweep from
@@ -621,9 +623,9 @@ any FAIL). It reads only files in the repository and the output of
 | coredns | the rewrite target is `k3d-oss-platform-server-0` and both domains are covered |
 | probe | the image token is present, no image literal appears, and the NodePort equals the `probe` row |
 | node-ports | every `nodePort` value in tracked YAML under `platform/` is the node port of a `nodeport` registry row |
-| tunnels-only | no tracked file in `justfile`, `just/` or `scripts/` other than `scripts/open-tunnels.sh` runs `ssh` with `-L` |
+| tunnels-only | no tracked file in `justfile`, `just/` or `scripts/` other than `scripts/foundation/open-tunnels.sh` runs `ssh` with `-L` |
 | no-8080-urls | no tracked file outside `openspec/` and `docs/adr/` contains `localhost:8080` |
-| access-docs | the block between `<!-- ports:start -->` and `<!-- ports:end -->` in `docs/access.md` equals `scripts/show-ports.sh --markdown`; on drift it prints `just show-ports --update-docs` |
+| access-docs | the block between `<!-- ports:start -->` and `<!-- ports:end -->` in `docs/access.md` equals `scripts/foundation/show-ports.sh --markdown`; on drift it prints `just show-ports --update-docs` |
 
 ### D15. Files
 
@@ -637,15 +639,16 @@ scripts/
   lib/kube.sh            cluster constants and exports, guard, namespace and secret helpers
   lib/ports.sh           registry parser
   lib/report.sh          bootstrap's; gains skip_check and VERIFY_ROWS rows (D11)
-  verify-host.sh  create-cluster.sh  delete-cluster.sh  destroy-foundation.sh
-  verify-foundation.sh  deploy-probe.sh  delete-probe.sh  run-kubectl.sh
-  show-ports.sh  open-tunnels.sh  verify-tunnels.sh  check-foundation.sh
+  foundation/            one entry script per recipe (bootstrap's scripts/<capability>/):
+    verify-host.sh  create-cluster.sh  delete-cluster.sh  destroy-foundation.sh
+    verify-foundation.sh  deploy-probe.sh  delete-probe.sh  run-kubectl.sh
+    show-ports.sh  open-tunnels.sh  verify-tunnels.sh  check-foundation.sh
   install-tools.sh       bootstrap's; gains D7's four features and six rows
   setup-server.sh        bootstrap's; its report gains the verify-host table
 just/foundation.just     this change's recipes (D12), imported by the root justfile
 tests/
   helpers.bash           bootstrap's; gains fake docker, k3d, kubectl, helm, ss and sysctl
-  <script>.bats          one per new script above
+  foundation/<script>.bats  one per script in scripts/foundation/
   lib/kube.bats  lib/ports.bats  (new)  lib/report.bats  (bootstrap's; gains skip and row cases)
   install-tools.bats     bootstrap's; gains the D7 cases
   fixtures/foundation/   broken registries, k3d configs, versions files, manifests and docs

@@ -110,11 +110,13 @@ requirements.
   - `platform/foundation/`: the k3d config, the CoreDNS override, the port registry and the
     probe manifest.
   - `just/foundation.just` (the recipes, imported by the root `justfile`), and
-    `scripts/<recipe>.sh` for each new recipe (bootstrap's delegation finds them there), and
+    `scripts/foundation/<recipe>.sh` for each new recipe (bootstrap's delegation finds them
+    there, and `scripts/<capability>/` is bootstrap's extension point), and
     `scripts/lib/{kube,ports}.sh`: shared shell helpers that later changes reuse, and two
     additions to bootstrap's `scripts/lib/report.sh` (a SKIP status and the `VERIFY_ROWS` JSON
     rows that every later `verify-<layer>` and the aggregate `just verify` use).
-  - `tests/<path>.bats` mirroring each new script and library, plus fixtures under
+  - `tests/<path>.bats` mirroring each new script and library (`tests/foundation/` for the
+    recipe scripts), plus fixtures under
     `tests/fixtures/foundation/`.
   - `docs/access.md`, `docs/platform-foundation.md` and two ADRs under `docs/adr/`.
 - **Extended bootstrap files:** the `justfile` (the `import` line, the `workstation` and `info`

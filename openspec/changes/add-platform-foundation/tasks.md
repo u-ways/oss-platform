@@ -114,18 +114,18 @@ Rules for every task:
   `install-tools.sh` table, and the six tools to `TOOLS_SERVER`. Verify by running
   `just setup-server` from the workstation: each tool resolves from the pinned tool directory
   with mode 0755 and prints the version recorded in 1.4, and a second run downloads nothing.
-- [ ] 2.3 Add `scripts/check-foundation.sh` with the `pins`, `installer-keys` and `kubectl-skew`
+- [ ] 2.3 Add `scripts/foundation/check-foundation.sh` with the `pins`, `installer-keys` and `kubectl-skew`
   checks from D14, the `check-foundation` recipe in the `check` group, and add it to `check`'s
-  dependencies. Add `tests/check-foundation.bats` with fixtures under `tests/fixtures/foundation/`:
+  dependencies. Add `tests/foundation/check-foundation.bats` with fixtures under `tests/fixtures/foundation/`:
   each check fails on a broken copy of `versions.env` (missing key, `v` prefix, tag-only image,
   short checksum, `_LINUX_X86_64` key, an `OCC_VERSION` key, a kubectl minor that differs from
   `K3S_IMAGE`) and passes on the real file.
 - [ ] 2.4 Add `platform/foundation/ports.tsv` with the D15 rows, `scripts/lib/ports.sh`,
-  `scripts/show-ports.sh` (table, `--markdown`, `--update-docs`) and the `show-ports` recipe in a
+  `scripts/foundation/show-ports.sh` (table, `--markdown`, `--update-docs`) and the `show-ports` recipe in a
   new `info` group. Declare the `info` group in `AGENTS.md` and the README next to bootstrap's
   groups; if `check-justfile.sh` keeps a list of known groups, add it there. Extend
   `check-foundation` with the `registry`, `gateway-rows`, `hairpin-rows` and `owners` checks.
-  Add `tests/lib/ports.bats`, `tests/show-ports.bats` and fixtures that prove each check against
+  Add `tests/lib/ports.bats`, `tests/foundation/show-ports.bats` and fixtures that prove each check against
   a broken registry: duplicate names and ports, a reserved workstation port, an
   `OSS_WORKSTATION_RESERVED_PORTS` override, a NodePort of 30086, an asymmetric row on
   `openchoreo.localhost`, an `openchoreo` row on 8080, an unknown owner, and duplicate `-`
@@ -143,7 +143,7 @@ Rules for every task:
   edited without regenerating fails and prints `just show-ports --update-docs`.
 - [ ] 2.6 Extend `check-foundation` with the repository-wide checks from D14: `no-8080-urls`
   (tracked files outside `openspec/` and `docs/adr/`), `tunnels-only` (no `ssh` with `-L` in
-  `justfile`, `just/` or `scripts/` other than `scripts/open-tunnels.sh`) and `node-ports`
+  `justfile`, `just/` or `scripts/` other than `scripts/foundation/open-tunnels.sh`) and `node-ports`
   (every `nodePort` in YAML under `platform/` is a `nodeport` row). Prove each with fixture
   trees: a file with `http://api.openchoreo.localhost:8080`, a script with `ssh -L`, and a
   manifest with `nodePort: 31100`.
@@ -198,8 +198,8 @@ Rules for every task:
 - [ ] 4.3 Write `docs/adr/NNN-pull-images-from-public-registries.md` (D6): no local or in-cluster
   registry, applications from GHCR, the measured Docker Hub limit, and the pull-through cache as
   a fallback that needs a new change. Add it to the index and verify with `just check-lint`.
-- [ ] 4.4 Add `scripts/verify-host.sh` (the D14 table) and the `verify-host` recipe in the
-  `server` group with the delegation body. Add `tests/verify-host.bats`, using the fakes:
+- [ ] 4.4 Add `scripts/foundation/verify-host.sh` (the D14 table) and the `verify-host` recipe in the
+  `server` group with the delegation body. Add `tests/foundation/verify-host.bats`, using the fakes:
   - a healthy host gives only PASS lines and exit 0;
   - a port held by another container fails and names it;
   - a helm or kubectl that reports another version fails, names both versions and says
@@ -215,8 +215,8 @@ Rules for every task:
   exit status. Add or extend `tests/setup-server.bats`: a failing `verify-host` row is printed
   with "run `just verify-host`" and the exit status stays 0. Verify live with
   `just setup-server`.
-- [ ] 4.6 Add `scripts/create-cluster.sh` (D13 steps 1-7) and the `create-cluster` recipe. Add
-  `tests/create-cluster.bats`:
+- [ ] 4.6 Add `scripts/foundation/create-cluster.sh` (D13 steps 1-7) and the `create-cluster` recipe. Add
+  `tests/foundation/create-cluster.bats`:
   - a node image with another digest fails, names both images and never calls
     `k3d cluster create`;
   - a node image whose digest matches (by `.Image`, and by `RepoDigests` in the fallback) leads
@@ -231,8 +231,8 @@ Rules for every task:
   after creation" (with `~/.kube/config` checksummed before and after) and "Cluster already
   exists" (second run, no CoreDNS restart) all hold. Document creation and reboot behaviour in
   `docs/platform-foundation.md`, naming only `just create-cluster` for now.
-- [ ] 4.7 Add `scripts/delete-cluster.sh` (D13) and the `delete-cluster` recipe. Add
-  `tests/delete-cluster.bats`:
+- [ ] 4.7 Add `scripts/foundation/delete-cluster.sh` (D13) and the `delete-cluster` recipe. Add
+  `tests/foundation/delete-cluster.bats`:
   - a missing cluster gives exit 0 and "nothing to delete";
   - container and volume removals carry the `k3d.cluster=oss-platform` label filter, the network
     removal uses the exact name `^k3d-oss-platform$` with `label=app=k3d`, and no other docker
@@ -248,9 +248,9 @@ Rules for every task:
   - a sentinel network created for the test (`docker network create --label app=k3d
     k3d-oss-platform-sentinel`) survives, and is then removed by hand;
   - `just create-cluster` rebuilds the cluster.
-- [ ] 4.8 Add `scripts/run-kubectl.sh` (sources the libraries, calls `require_cluster`, then
+- [ ] 4.8 Add `scripts/foundation/run-kubectl.sh` (sources the libraries, calls `require_cluster`, then
   `exec kubectl "$@"`) and the `run-kubectl` recipe with the delegation body. Add
-  `tests/run-kubectl.bats`: arguments with spaces reach kubectl unchanged, and kubectl's exit
+  `tests/foundation/run-kubectl.bats`: arguments with spaces reach kubectl unchanged, and kubectl's exit
   code is returned. Verify from the workstation:
   - `just run-kubectl get nodes -o name` prints `node/k3d-oss-platform-server-0`;
   - `just run-kubectl get pod does-not-exist` exits with kubectl's non-zero code;
@@ -260,17 +260,17 @@ Rules for every task:
 
 ## 5. Probe and foundation verification
 
-- [ ] 5.1 Add `platform/foundation/probe.yaml` (D10), `scripts/deploy-probe.sh`,
-  `scripts/delete-probe.sh` and the `deploy-probe` and `delete-probe` recipes. Add
-  `tests/deploy-probe.bats` (the token is replaced from `versions.env` and the manifest goes to
-  `kubectl apply -f -`) and `tests/delete-probe.bats` (a missing namespace is not an error).
+- [ ] 5.1 Add `platform/foundation/probe.yaml` (D10), `scripts/foundation/deploy-probe.sh`,
+  `scripts/foundation/delete-probe.sh` and the `deploy-probe` and `delete-probe` recipes. Add
+  `tests/foundation/deploy-probe.bats` (the token is replaced from `versions.env` and the manifest goes to
+  `kubectl apply -f -`) and `tests/foundation/delete-probe.bats` (a missing namespace is not an error).
   Extend `check-foundation` with the `probe` check. Verify live:
   - `just deploy-probe` makes the pod Ready with no `imagePullSecrets`;
   - `curl http://127.0.0.1:30000/healthz` on the server returns 200;
   - `just delete-probe` removes the namespace.
-- [ ] 5.2 Add `scripts/verify-foundation.sh` with every D14 check, an `EXIT`/`INT` trap that runs
-  `scripts/delete-probe.sh`, and the `verify-foundation` recipe. The hairpin checks use busybox
-  `wget` and `getent` in the probe, never curl. Add `tests/verify-foundation.bats`:
+- [ ] 5.2 Add `scripts/foundation/verify-foundation.sh` with every D14 check, an `EXIT`/`INT` trap that runs
+  `scripts/foundation/delete-probe.sh`, and the `verify-foundation` recipe. The hairpin checks use busybox
+  `wget` and `getent` in the probe, never curl. Add `tests/foundation/verify-foundation.bats`:
   - a fake `docker inspect` returning a `0.0.0.0` binding makes the loopback check FAIL with the
     port and the exit status non-zero;
   - a `getent` answer other than the server node's IP makes `hairpin-dns` FAIL;
@@ -287,9 +287,9 @@ Rules for every task:
 
 ## 6. Workstation tunnels
 
-- [ ] 6.1 Add `scripts/open-tunnels.sh` (D9) and the `open-tunnels` recipe in a new
+- [ ] 6.1 Add `scripts/foundation/open-tunnels.sh` (D9) and the `open-tunnels` recipe in a new
   `workstation` group. Declare the `workstation` group in `AGENTS.md` and the README; if
-  `check-justfile.sh` keeps a list of known groups, add it there. Add `tests/open-tunnels.bats`,
+  `check-justfile.sh` keeps a list of known groups, add it there. Add `tests/foundation/open-tunnels.bats`,
   with the fake `ssh` and `CI` unset where a test needs the non-refusing path:
   - with no names, the default rows are forwarded, each as `-L 127.0.0.1:P:127.0.0.1:P`;
   - names select rows, and an unknown name fails;
@@ -303,9 +303,9 @@ Rules for every task:
 
   Verify with `just check-tests`. Document usage and the `open-<ui>` convention in
   `docs/access.md`.
-- [ ] 6.2 Add `scripts/verify-tunnels.sh` and the `verify-tunnels` recipe (workstation group):
-  `scripts/on-server.sh deploy-probe`, then `scripts/open-tunnels.sh --check --strict probe`,
-  then `scripts/on-server.sh delete-probe`, all under a trap. Add `tests/verify-tunnels.bats`: the
+- [ ] 6.2 Add `scripts/foundation/verify-tunnels.sh` and the `verify-tunnels` recipe (workstation group):
+  `scripts/on-server.sh deploy-probe`, then `scripts/foundation/open-tunnels.sh --check --strict probe`,
+  then `scripts/on-server.sh delete-probe`, all under a trap. Add `tests/foundation/verify-tunnels.bats`: the
   probe is deleted and the ssh process is stopped when the check fails. Verify live from the
   workstation:
   - it reports PASS for `http://127.0.0.1:30000/healthz`;
@@ -314,8 +314,8 @@ Rules for every task:
 
 ## 7. Teardown
 
-- [ ] 7.1 Add `scripts/destroy-foundation.sh` (D13, with `--tools`) and the `destroy-foundation`
-  recipe. Add `tests/destroy-foundation.bats`:
+- [ ] 7.1 Add `scripts/foundation/destroy-foundation.sh` (D13, with `--tools`) and the `destroy-foundation`
+  recipe. Add `tests/foundation/destroy-foundation.bats`:
   - an image still used by a stopped container is reported as kept with the container's name;
   - "No such image" counts as PASS;
   - without `--tools`, the six tools are listed as kept;
