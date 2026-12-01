@@ -15,6 +15,9 @@ STEPS=(
   scripts/openchoreo/install-openchoreo.sh
   scripts/policies/install-gatekeeper.sh
   scripts/policies/apply-policies.sh
+  # add-runtime-security inserts install-falco here, and again after install-observability, so
+  # Falco's forwarding finds the monitoring CRDs on its second run (add-observability D16).
+  scripts/observability/install-observability.sh
 )
 
 (($# == 0)) || die "usage: create-platform.sh"
