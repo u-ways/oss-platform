@@ -110,6 +110,7 @@ func TestParseLoadRejectsBadOptions(t *testing.T) {
 		{"-url", "http://x", "-requests", "-1"},
 		{"-url", "http://x", "-requests", "1", "-rate", "0"},
 		{"-url", "http://x", "-requests", "1", "-timeout", "0s"},
+		{"-url", "http://x", "-requests", "1", "-warmup", "-1s"},
 		{"-bogus"},
 	} {
 		var errw bytes.Buffer
@@ -158,5 +159,41 @@ func TestRunServesUntilCancelled(t *testing.T) {
 	_, port, _ = net.SplitHostPort(busy.Addr().String())
 	if code := run(context.Background(), nil, env(map[string]string{"PORT": port}), &bytes.Buffer{}, &bytes.Buffer{}); code != 1 {
 		t.Errorf("busy port: exit %d", code)
+	}
+}
+
+func TestWarmupWaitsForAnAnswerAndIsNotCounted(t *testing.T) {
+	srv, conns := countingServer(t, config{version: "1.0.0"})
+	var out, errw bytes.Buffer
+	code := run(context.Background(), []string{"load", "-url", srv.URL + "/", "-requests", "3", "-rate", "100", "-warmup", "2s"}, env(nil), &out, &errw)
+	if code != 0 || errw.Len() != 0 {
+		t.Fatalf("exit %d: %s", code, errw.String())
+	}
+	var s summary
+	if err := json.Unmarshal(out.Bytes(), &s); err != nil || s.Requests != 3 || s.Version["1.0.0"] != 3 {
+		t.Fatalf("output %q (%v)", out.String(), err)
+	}
+	if conns.Load() != 4 {
+		t.Errorf("%d connections, want 3 counted requests plus 1 warm-up", conns.Load())
+	}
+}
+
+func TestWarmupGivesUpAndTheLoadStillRuns(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	addr := ln.Addr().String()
+	ln.Close()
+	var out, errw bytes.Buffer
+	code := run(context.Background(), []string{"load", "-url", "http://" + addr, "-requests", "1", "-warmup", "300ms", "-timeout", "200ms"}, env(nil), &out, &errw)
+	if code != 0 || !strings.Contains(errw.String(), "no answer during the 300ms warm-up") {
+		t.Fatalf("exit %d: %s", code, errw.String())
+	}
+	var s summary
+	if err := json.Unmarshal(out.Bytes(), &s); err != nil || s.Errors != 1 {
+		t.Fatalf("output %q (%v)", out.String(), err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := warmup(ctx, newLoadClient(time.Second, nil), "http://"+addr, time.Minute); err == nil {
+		t.Error("a cancelled warm-up returned no error")
 	}
 }

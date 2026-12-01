@@ -26,6 +26,7 @@ type loadOptions struct {
 	duration time.Duration
 	rate     float64
 	timeout  time.Duration
+	warmup   time.Duration
 }
 
 func parseLoad(args []string, stderr io.Writer) (loadOptions, error) {
@@ -37,6 +38,7 @@ func parseLoad(args []string, stderr io.Writer) (loadOptions, error) {
 	fs.DurationVar(&o.duration, "duration", 0, "send requests for this long (instead of -requests)")
 	fs.Float64Var(&o.rate, "rate", 10, "requests per second")
 	fs.DurationVar(&o.timeout, "timeout", 2*time.Second, "per-request timeout")
+	fs.DurationVar(&o.warmup, "warmup", 0, "before counting, retry the URL until it answers or this long has passed")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -51,6 +53,8 @@ func parseLoad(args []string, stderr io.Writer) (loadOptions, error) {
 		return o, fmt.Errorf("-rate must be positive")
 	case o.timeout <= 0:
 		return o, fmt.Errorf("-timeout must be positive")
+	case o.warmup < 0:
+		return o, fmt.Errorf("-warmup must not be negative")
 	}
 	return o, nil
 }
@@ -61,7 +65,13 @@ func runLoad(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "rollout-probe load: %v\n", err)
 		return 2
 	}
-	s := load(ctx, o, newLoadClient(o.timeout, nil))
+	client := newLoadClient(o.timeout, nil)
+	if o.warmup > 0 {
+		if err := warmup(ctx, client, o.url, o.warmup); err != nil {
+			fmt.Fprintf(stderr, "rollout-probe load: no answer during the %s warm-up: %v\n", o.warmup, err)
+		}
+	}
+	s := load(ctx, o, client)
 	if err := json.NewEncoder(stdout).Encode(s); err != nil {
 		return 1
 	}
@@ -121,6 +131,27 @@ func load(ctx context.Context, o loadOptions, client *http.Client) summary {
 	}
 	wg.Wait()
 	return s
+}
+
+// warmup retries the URL until it answers (any status) or d has passed. A new pod's first
+// packets can be dropped while the cluster's network policies catch up with its address, and
+// such a miss is not what a load run measures.
+func warmup(ctx context.Context, client *http.Client, url string, d time.Duration) error {
+	deadline := time.Now().Add(d)
+	for {
+		_, _, err := fetch(ctx, client, url)
+		if err == nil {
+			return nil
+		}
+		if !time.Now().Before(deadline) || ctx.Err() != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // fetch GETs the URL and returns the status and the body's "version" (or "unknown").

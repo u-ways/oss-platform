@@ -30,12 +30,14 @@ SIGTERM drains open requests for up to 10 seconds, then the process exits.
 ## Load mode
 
 ```sh
-rollout-probe load -url URL (-requests N | -duration D) [-rate R] [-timeout T]
+rollout-probe load -url URL (-requests N | -duration D) [-rate R] [-timeout T] [-warmup W]
 ```
 
 Sends GET requests at `R` per second (default 10) until `N` were sent or `D` has passed, each on
 a new TCP connection (keep-alives off), so a Kubernetes Service picks a pod per request and the
-canary's share is visible. It prints one JSON summary:
+canary's share is visible. With `-warmup W` it first retries the URL until it answers, for at most
+`W`, without counting: a new pod's first packets can be dropped while the cluster's network
+policies catch up with its address. It prints one JSON summary:
 
 ```json
 {"requests":200,"errors":0,"status":{"200":200},"version":{"1.0.0":151,"1.1.0":49}}
@@ -51,7 +53,7 @@ just build-rollout-probe
 docker run -d --rm --name rollout-probe -p 127.0.0.1:18080:8080 -e APP_VERSION=1.0.0 -e FAULT_EVERY=2 \
   ghcr.io/u-ways/oss-platform/rollout-probe:"$(scripts/progressive-delivery/probe-tag.sh)"
 curl -s localhost:18080/ ; curl -s localhost:18080/ ; curl -s localhost:18080/metrics
-docker exec rollout-probe /rollout-probe load -url http://127.0.0.1:8080/ -requests 10 -rate 50
+docker exec rollout-probe /rollout-probe load -url http://127.0.0.1:8080/ -requests 10 -rate 50 -warmup 2s
 docker stop rollout-probe
 ```
 
