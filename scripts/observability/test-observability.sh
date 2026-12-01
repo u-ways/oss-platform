@@ -6,23 +6,27 @@
 #
 # Steps, in this order (one PASS or FAIL line each):
 #   default-password-refused      one GET /api/user as admin:admin answers 401; it is the run's only
-#                                 failed login, and the last step's restart clears it
+#                                 failed login, and provisioning-after-restart's restart clears it
 #   provisioned-dashboard-read-only
 #                                 saving osp-workload-pods through the API is refused with a 4xx
 #                                 and its stored version is unchanged
 #   dashboard-loader              a labelled ConfigMap in monitoring is loaded into folder Selftest
-#                                 within 90 s and removed within 90 s of deletion; the same
-#                                 ConfigMap in obs-selftest is still not loaded after 90 s
+#                                 within 90 s and removed within 90 s of deletion; only then is the
+#                                 same ConfigMap applied in obs-selftest, and it is never loaded
+#                                 during the next 90 s
 #   scrape-access                 an unlabelled PodMonitor in obs-selftest is selected, its target
 #                                 behind a deny-all policy reports up 0 and fails the platform set's
 #                                 scrape-targets-down; the scrape-access template brings it to 1
 #                                 within 120 s and the platform set passes
-#   other-namespace-refused       a pod in obs-selftest cannot reach Prometheus (ends Failed)
+#   other-namespace-refused       pods in obs-selftest reach neither Prometheus nor Grafana (both
+#                                 end Failed)
 #   team-visibility               the teams set passes for team=obs-selftest
 #   idempotent-install            a second install replaces or restarts no long-running pod of the
 #                                 layer and keeps the Grafana admin Secret
 #   provisioning-after-restart    after the Grafana pod is deleted, the same data source and
 #                                 dashboards are back within 180 s and the Secret's password logs in
+#   selftest-target-removed       once obs-selftest is deleted, Prometheus scrapes no sample of its
+#                                 target for 30 s, within 240 s
 #
 # Usage: scripts/observability/test-observability.sh
 # Environment: OBS_SELFTEST_SECONDS (replaces every wait, for tests), PROMQL_VIA, OBS_INSTALL (the
@@ -42,6 +46,7 @@ NS=obs-selftest
 TEAM_LABEL=oss-platform.dev/team
 UID_SELFTEST=obs-selftest
 PROMQL="$ROOT/scripts/observability/promql.sh"
+GRAFANA_URL="http://grafana.$OBS_GRAFANA_NS.svc.cluster.local"
 INSTALL="${OBS_INSTALL:-$ROOT/scripts/observability/install-observability.sh}"
 
 wait_s() {
@@ -116,10 +121,8 @@ step_provisioned_dashboard_read_only() {
 }
 
 step_dashboard_loader() {
-  local out folder start
-  selftest_configmap "$NS" | kubectl apply -f - >/dev/null || return 1
-  start=$SECONDS
-  selftest_configmap "$OBS_GRAFANA_NS" | kubectl apply -f - >/dev/null || return 1
+  local out folder deadline
+  selftest_configmap "$OBS_GRAFANA_NS" | kubectl -n "$OBS_GRAFANA_NS" apply -f - >/dev/null || return 1
   until_status "/api/dashboards/uid/$UID_SELFTEST" 200 "$(wait_s 90)" ||
     { printf 'the ConfigMap in %s was not loaded within %ss\n' "$OBS_GRAFANA_NS" "$(wait_s 90)"; return 1; }
   out="$(obs_grafana_curl "/api/dashboards/uid/$UID_SELFTEST")" || return 1
@@ -128,9 +131,15 @@ step_dashboard_loader() {
   kubectl -n "$OBS_GRAFANA_NS" delete configmap "$UID_SELFTEST" >/dev/null || return 1
   until_status "/api/dashboards/uid/$UID_SELFTEST" 404 "$(wait_s 90)" ||
     { printf 'the dashboard was still there %ss after its ConfigMap was deleted\n' "$(wait_s 90)"; return 1; }
-  while ((SECONDS - start < $(wait_s 90))); do sleep "$KUBE_POLL_INTERVAL"; done
-  [[ "$(status_of "/api/dashboards/uid/$UID_SELFTEST")" == 404 ]] ||
-    { printf 'a labelled ConfigMap in %s was loaded; only %s and falco-system may ship dashboards\n' "$NS" "$OBS_GRAFANA_NS"; return 1; }
+  # Only now the same ConfigMap in obs-selftest, so no copy in monitoring can hide or remove its load
+  selftest_configmap "$NS" | kubectl -n "$NS" apply -f - >/dev/null || return 1
+  deadline=$((SECONDS + $(wait_s 90)))
+  while :; do
+    [[ "$(status_of "/api/dashboards/uid/$UID_SELFTEST")" != 200 ]] ||
+      { printf 'a labelled ConfigMap in %s was loaded; only %s and falco-system may ship dashboards\n' "$NS" "$OBS_GRAFANA_NS"; return 1; }
+    ((SECONDS < deadline)) || return 0
+    sleep "$KUBE_POLL_INTERVAL"
+  done
 }
 
 step_scrape_access() {
@@ -172,7 +181,7 @@ EOF
     ((SECONDS < deadline)) || { printf 'no target with job %s/%s and up 0 within %ss (was the unlabelled PodMonitor selected?)\n' "$NS" "$NS" "$(wait_s 120)"; return 1; }
     sleep "$KUBE_POLL_INTERVAL"
   done
-  out="$(OBS_WINDOW=20 "$PROMQL" check --via "${PROMQL_VIA:-grafana}" platform 2>&1)" || status=$?
+  out="$(OBS_WINDOW="$(wait_s 20)" "$PROMQL" check --via "${PROMQL_VIA:-grafana}" platform 2>&1)" || status=$?
   if ((status != 1)) || ! grep -q '^FAIL  scrape-targets-down' <<<"$out"; then
     printf 'the platform set did not fail on scrape-targets-down while the target was blocked (exit %s)\n' "$status"
     return 1
@@ -190,31 +199,48 @@ EOF
   }
 }
 
-step_other_namespace_refused() {
-  local deadline phase
-  kubectl -n "$NS" delete pod "$NS-curl" --ignore-not-found >/dev/null
-  kubectl apply -f - >/dev/null <<EOF || return 1
+# probe_pod <name> <url>: a pod in obs-selftest that requests the URL once, with a 5-second timeout
+probe_pod() {
+  kubectl -n "$NS" delete pod "$1" --ignore-not-found >/dev/null
+  kubectl apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Pod
-metadata: {name: $NS-curl, namespace: $NS}
+metadata: {name: $1, namespace: $NS}
 spec:
   restartPolicy: Never
   securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
   containers:
     - name: curl
       image: $PROBE_IMAGE
-      command: [curl, -sS, -m, "5", "$OBS_PROMETHEUS_URL/-/ready"]
+      command: [curl, -sS, -m, "5", "$2"]
       resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}
       securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 EOF
+}
+
+step_other_namespace_refused() {
+  local deadline name phase pending=() next=()
+  local -A reached=(
+    ["$NS-curl"]="Prometheus; only $OBS_NS, $OBS_GRAFANA_NS and argo-rollouts may"
+    ["$NS-curl-grafana"]="Grafana; only the platform Prometheus and the tunnel may"
+  )
+  probe_pod "$NS-curl" "$OBS_PROMETHEUS_URL/-/ready" || return 1
+  probe_pod "$NS-curl-grafana" "$GRAFANA_URL/api/health" || return 1
+  pending=("$NS-curl" "$NS-curl-grafana")
   deadline=$((SECONDS + $(wait_s 90)))
   while :; do
-    phase="$(kubectl -n "$NS" get pod "$NS-curl" -o 'jsonpath={.status.phase}' 2>/dev/null)" || phase=""
-    case "$phase" in
-      Failed) return 0 ;;
-      Succeeded) printf 'a pod in %s reached Prometheus; only %s, %s and argo-rollouts may\n' "$NS" "$OBS_NS" "$OBS_GRAFANA_NS"; return 1 ;;
-    esac
-    ((SECONDS < deadline)) || { printf 'the probe pod is still %s after %ss\n' "${phase:-missing}" "$(wait_s 90)"; return 1; }
+    next=()
+    for name in "${pending[@]}"; do
+      phase="$(kubectl -n "$NS" get pod "$name" -o 'jsonpath={.status.phase}' 2>/dev/null)" || phase=""
+      case "$phase" in
+        Failed) ;;
+        Succeeded) printf 'a pod in %s reached %s\n' "$NS" "${reached[$name]}"; return 1 ;;
+        *) next+=("$name") ;;
+      esac
+    done
+    ((${#next[@]} > 0)) || return 0
+    ((SECONDS < deadline)) || { printf 'probe pods not Failed after %ss: %s\n' "$(wait_s 90)" "${next[*]}"; return 1; }
+    pending=("${next[@]}")
     sleep "$KUBE_POLL_INTERVAL"
   done
 }
@@ -270,6 +296,30 @@ step_provisioning_after_restart() {
   [[ "$(status_of /api/user)" == 200 ]] || { printf 'the password in %s/%s no longer logs in\n' "$OBS_GRAFANA_NS" "$OBS_GRAFANA_SECRET"; return 1; }
 }
 
+# The second half of the scrape-access scenario: the target is gone after the namespace is deleted.
+# Gone means no sample scraped in the last 30 s (three intervals of the PodMonitor). An instant
+# up query is not enough: when the config reload that drops the job races the pod's removal,
+# Prometheus writes no staleness marker, and the last sample answers for the 5-minute lookback.
+# The EXIT trap still deletes the namespace as a safety net.
+step_target_removed() {
+  local deadline out
+  kubectl delete namespace "$NS" --ignore-not-found --wait=true --timeout="$(wait_s 120)s" >/dev/null ||
+    { printf 'namespace %s was not deleted within %ss\n' "$NS" "$(wait_s 120)"; return 1; }
+  deadline=$((SECONDS + $(wait_s 240)))
+  while :; do
+    # No output is no series; a failed query is retried and, at the deadline, reported
+    if out="$("$PROMQL" query --via "${PROMQL_VIA:-grafana}" "count_over_time(up{job=\"$NS/$NS\"}[30s])" 2>&1)"; then
+      [[ -n "$out" ]] || return 0
+    fi
+    ((SECONDS < deadline)) || {
+      printf 'Prometheus still scraped the target with job %s/%s %ss after the namespace was deleted: %s\n' \
+        "$NS" "$NS" "$(wait_s 240)" "${out%%$'\n'*}"
+      return 1
+    }
+    sleep "$KUBE_POLL_INTERVAL"
+  done
+}
+
 main() {
   (($# == 0)) || die "usage: test-observability.sh"
   load_versions PROBE_IMAGE OBSERVABILITY_METRICS_CHART OBSERVABILITY_METRICS_VERSION OBSERVABILITY_METRICS_CHART_SHA256 \
@@ -291,6 +341,7 @@ main() {
   check team-visibility step_team_visibility
   check idempotent-install step_idempotent_install
   check provisioning-after-restart step_provisioning_after_restart
+  check selftest-target-removed step_target_removed
   report_exit
 }
 
