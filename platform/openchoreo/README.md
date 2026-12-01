@@ -10,7 +10,7 @@ values file) lives in `oc_releases` in [`scripts/openchoreo/lib.sh`](../../scrip
 | --- | --- | --- |
 | `credentials/credentials.json` | Source keys of Secret `oss-platform-system/openchoreo-credentials` and the Secrets derived from them | credentials |
 | `published-defaults.txt` | Upstream's published credentials, for the checks only | (checks) |
-| `prerequisites/` | Values of cert-manager, External Secrets and OpenBao; ClusterSecretStore `default` | prerequisites |
+| `prerequisites/` | Values of cert-manager, External Secrets and OpenBao; OpenBao's NetworkPolicy; ClusterSecretStore `default` | prerequisites |
 | `identity/values-thunder.yaml` | ThunderID with its trimmed, templated bootstrap | identity |
 | `control-plane/` | Control-plane values; the automation client's ClusterAuthzRoleBinding | control-plane |
 | `defaults/` | Environments, pipeline and Projects, plus OpenChoreo's ComponentTypes and Traits vendored in `upstream/` | defaults |
@@ -30,5 +30,5 @@ and module versions, and the `go.mod` of OpenChoreo and ThunderID (Go 1.28 or la
 `just install-openchoreo` (which applies the new CRDs before each upgrade) and
 `just verify-openchoreo`.
 
-Values files that start with "modified from" or "taken unchanged from" are derived from upstream
-and named in [`NOTICE`](../../NOTICE); `just check` fails when one is missing there.
+Files whose header says "modified from" or "taken unchanged from" are derived from upstream and
+named in [`NOTICE`](../../NOTICE); `just check` fails when one is missing there.

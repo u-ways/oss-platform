@@ -81,8 +81,9 @@ or derived upstream file MUST be named in `NOTICE`, and the Apache-2.0 licence t
 
 #### Scenario: Attribution missing
 
-- **WHEN** a path listed in `SHA256SUMS`, or a values file whose header says it is modified from
-  upstream, is not named in `NOTICE`, or `LICENSES/Apache-2.0.txt` is missing
+- **WHEN** a path listed in `SHA256SUMS`, or a file whose header says it is modified or taken
+  unchanged from upstream, or that it holds upstream's content, is not named in `NOTICE`, or
+  `LICENSES/Apache-2.0.txt` is missing
 - **THEN** `just check` fails and names the path
 
 ### Requirement: Ordered and idempotent installation
@@ -102,9 +103,10 @@ credentials or replacing the control-plane CA that the install copied.
 
 - **GIVEN** `just install-openchoreo` has succeeded
 - **WHEN** it runs again
-- **THEN** it exits 0, no pod in the `systemNamespaces` of `platform/openchoreo/namespaces.yaml` has
-  restarted or been replaced, and the `resourceVersion` of Secret `openchoreo-credentials` and of
-  every Secret derived from it is unchanged
+- **THEN** it exits 0, no long-running pod (of a Deployment, StatefulSet or DaemonSet) in the
+  `systemNamespaces` of `platform/openchoreo/namespaces.yaml` has restarted or been replaced, only
+  the OpenSearch modules' setup Jobs have run again, and the `resourceVersion` of Secret
+  `openchoreo-credentials` and of every Secret derived from it is unchanged
 
 #### Scenario: Control-plane CA survives a re-run
 
@@ -125,6 +127,19 @@ credentials or replacing the control-plane CA that the install copied.
 - **WHEN** a phase's readiness wait times out
 - **THEN** the install exits non-zero naming the phase and the object it waited for, and no later
   phase runs
+
+#### Scenario: An interrupted hash pod does not block the next run
+
+- **GIVEN** a pod `opensearch-hash` left in `openchoreo-observability-plane` by an interrupted
+  install, and no Secret `opensearch-internal-users`
+- **WHEN** the `observability-plane` phase runs
+- **THEN** it deletes that pod before starting its own, removes its own when it ends, and names
+  kubectl's error if the hash cannot be computed
+
+#### Scenario: No plane without its agent's CA
+
+- **WHEN** the agent CA in Secret `cluster-agent-tls` is missing or is not a PEM certificate
+- **THEN** the phase fails without applying ClusterDataPlane or ClusterObservabilityPlane `default`
 
 #### Scenario: One phase on request
 
@@ -149,8 +164,37 @@ than adding another bring-up recipe.
 
 - **WHEN** `just check-lint` inspects the justfile
 - **THEN** `create-platform`, `install-openchoreo`, `verify-openchoreo`,
-  `show-openchoreo-credentials` and `show-mcp-token` each have `[positional-arguments]`, the body
-  `@scripts/on-server.sh {{ recipe_name() }} "$@"` and an executable `scripts/openchoreo/<recipe>.sh`
+  `show-openchoreo-credentials`, `show-mcp-token`, `reset-identity` and `reset-opensearch` each
+  have `[positional-arguments]`, the body `@scripts/on-server.sh {{ recipe_name() }} "$@"` and an
+  executable `scripts/openchoreo/<recipe>.sh`
+
+### Requirement: Recovery recipes
+
+The identity and OpenSearch runbooks SHALL be recipes, so that no runbook changes the cluster by
+hand. `just reset-identity` SHALL uninstall release `thunder`, delete its claims and run the
+`identity` and `control-plane` phases again; `just reset-opensearch` SHALL uninstall the logs
+module, delete its claim and Secret `opensearch-internal-users` and run the `observability-plane`
+phase again. Both SHALL hold the install lock, act only on the platform cluster, and stop at the
+first failed step.
+
+#### Scenario: Identity starts over
+
+- **WHEN** `just reset-identity` runs on an installed cluster
+- **THEN** release `thunder` and the claims labelled `app.kubernetes.io/instance=thunder` are
+  deleted before `install-openchoreo identity control-plane` runs, and the users sign in with the
+  passwords in `openchoreo-credentials`
+
+#### Scenario: OpenSearch starts over
+
+- **WHEN** `just reset-opensearch` runs on an installed cluster
+- **THEN** release `observability-logs-opensearch`, its claim and Secret
+  `opensearch-internal-users` are deleted before `install-openchoreo observability-plane` runs
+
+#### Scenario: A failed step stops the reset
+
+- **WHEN** the uninstall or the claim deletion fails, the cluster is not the platform's, or another
+  install holds the lock
+- **THEN** the recipe exits non-zero and runs no later step
 
 ### Requirement: Generated platform credentials
 
@@ -215,6 +259,9 @@ repository's OpenChoreo files, its docs or the rendered manifests.
 - **THEN** OpenSearch answers 401 to user `admin` with `ThisIsTheOpenSearchPassword1` and to every
   OpenSearch demo user listed in `published-defaults.txt` with its listed password, 200 to `admin`
   with the generated password, and OpenBao rejects both the token `root` and the generated root token
+- **AND** the check fails, rather than passes, when `bao status` does not succeed in `openbao-0` or
+  OpenBao gives any answer other than its own refusal (`bao token lookup` exiting 2 with
+  "permission denied")
 
 ### Requirement: Credentials stay private
 
@@ -227,6 +274,14 @@ output. Only `just show-openchoreo-credentials` and `just show-mcp-token` SHALL 
 - **WHEN** the credentials tool runs against a stubbed kubectl that records its arguments
 - **THEN** no generated value appears in the recorded arguments or in the tool's output
 
+#### Scenario: OpenBao's start banner stays out of the logs
+
+- **GIVEN** the OpenBao dev server prints its root token and unseal key on every start
+- **WHEN** `just check-openchoreo` inspects the rendered OpenBao release, and `just
+  verify-openchoreo credentials` counts the `container-logs-*` records from namespace `openbao`
+  that hold `Root Token` or `Unseal Key`
+- **THEN** the pod template carries `fluentbit.io/exclude: "true"`, and the count is 0
+
 #### Scenario: Show the console login
 
 - **WHEN** `just show-openchoreo-credentials` runs
@@ -238,15 +293,17 @@ output. Only `just show-openchoreo-credentials` and `just show-mcp-token` SHALL 
 
 ClusterSecretStore `default` SHALL be Ready and backed by OpenBao KV v2 at path `secret`, through
 Kubernetes auth. The writer role SHALL be bound only to ServiceAccount
-`openbao/external-secrets-openbao`. No sample secrets SHALL be seeded, and the OpenBao root token
-MUST be revoked once OpenBao is configured. Platform credentials MUST NOT be stored in OpenBao.
+`openbao/external-secrets-openbao`, and a NetworkPolicy SHALL let only pods in namespace
+`external-secrets` reach OpenBao's API port. No sample secrets SHALL be seeded, and the OpenBao
+root token MUST be revoked once OpenBao is configured. Platform credentials MUST NOT be stored in
+OpenBao.
 
 #### Scenario: A workload secret round-trips
 
 - **WHEN** `just verify-openchoreo secrets` runs
 - **THEN** ClusterSecretStore `default` is Ready, a random value written to a throwaway path under
   `secret/` appears through an ExternalSecret in a temporary namespace within 60 seconds, and the
-  temporary namespace and path are deleted afterwards
+  temporary namespace and path are deleted afterwards; the check fails when either is left behind
 
 #### Scenario: Writer role bound to one ServiceAccount
 
@@ -363,9 +420,9 @@ observability plane, and the observer SHALL run with auditing enabled.
 
 - **GIVEN** the smoke check created its Component through the API with `occ apply`, logged in as
   `oss-platform-automation`
-- **WHEN** `occ auditlogs --since 30m --search podinfo-smoke --result success` runs with the same
-  login
-- **THEN** it returns at least one record
+- **WHEN** `occ auditlogs --start <the moment just before that apply> --search podinfo-smoke
+  --result success` runs with the same login
+- **THEN** it returns at least one record, so an earlier run's records never count
 
 #### Scenario: Auditing configured
 
@@ -401,7 +458,8 @@ install OpenChoreo's metrics module, which `add-observability` owns.
 #### Scenario: Component logs are searchable
 
 - **GIVEN** the smoke component has served a request
-- **WHEN** the smoke check queries the observer's logs API for that component
+- **WHEN** the smoke check queries the observer's logs API for that component, from the moment
+  just before it applied the component
 - **THEN** at least one log line is returned within 120 seconds
 
 #### Scenario: Metrics module not installed here
@@ -443,7 +501,8 @@ staging to production.
 ### Requirement: Default projects and component types
 
 Namespace `default` SHALL hold Project `default` and Project `smoke`, each with a Ready
-ProjectReleaseBinding per environment it deploys to. The cluster SHALL hold ClusterProjectType
+ProjectReleaseBinding per environment it deploys to. The install SHALL wait only for these
+bindings, so that a tenant's binding never stops the platform from converging. The cluster SHALL hold ClusterProjectType
 `default`, the ClusterComponentTypes `service`, `web-application`, `worker` and `scheduled-task`,
 and the five upstream ClusterTraits.
 
@@ -452,6 +511,14 @@ and the five upstream ClusterTraits.
 - **WHEN** `just verify-openchoreo defaults` runs
 - **THEN** ClusterProjectType `default`, the four ClusterComponentTypes and the ClusterTraits from
   the five vendored trait files exist
+
+#### Scenario: A tenant's binding does not block the install
+
+- **GIVEN** a ProjectReleaseBinding in `default` that `platform/openchoreo/defaults/projects.yaml`
+  does not name and that never becomes Ready
+- **WHEN** the `data-plane` phase runs
+- **THEN** it waits for the bindings `projects.yaml` names, by name, and not for every binding in
+  the namespace
 
 #### Scenario: Projects ready
 
@@ -469,7 +536,8 @@ host names and on loopback hosts MUST NOT use port 8080.
 
 #### Scenario: Rendered URLs
 
-- **WHEN** `just check-openchoreo` inspects the rendered releases and the values files
+- **WHEN** `just check-openchoreo` inspects the rendered releases, and the values files and
+  manifests under `platform/openchoreo/` apart from the vendored upstream files
 - **THEN** it fails on any `openchoreo.localhost` or `openchoreoapis.localhost` URL that does not use
   its gateway's port (8180, 11080 or 19080), and on any `localhost` or `127.0.0.1` URL other than the
   three client callbacks of `occ` and the interactive MCP clients and OpenBao's in-pod API address
@@ -593,7 +661,7 @@ The smoke check SHALL deploy a public image through OpenChoreo to `development` 
 
 - **WHEN** the smoke check passes, fails or is interrupted
 - **THEN** Component `podinfo-smoke` and its Workload are deleted and its Deployment is gone within
-  120 seconds
+  120 seconds, and the check fails when they are not
 
 ### Requirement: Layer health verification
 
@@ -631,7 +699,8 @@ layer's pods are those in the `systemNamespaces` of `namespaces.yaml`, minus the
 `docs/platform-core.md` SHALL describe workstation access and the same-URL rule, the console and
 ThunderID console logins, `occ` on the workstation and the server, both MCP servers with an
 interactive and a header-token client set-up, the namespace and label contract, the
-ProjectReleaseBinding rule, and the identity reset runbook.
+ProjectReleaseBinding rule, and the identity and OpenSearch reset runbooks, which name recipes
+rather than hand-run commands.
 
 #### Scenario: Sections present
 

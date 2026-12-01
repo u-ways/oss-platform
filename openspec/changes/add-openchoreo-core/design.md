@@ -474,10 +474,28 @@ KV v2, Kubernetes auth with the writer role). OpenChoreo's secret management
 (`features.secretManagement.enabled: true`) and SecretReferences use it.
 
 **Exposure and contract.** Even revoked, the token sits in readable objects in `openbao`, and the
-`default` store serves every namespace. So the ADR records the exposure, and add-team-tenancy gets
-a contract: no identity outside the platform gets read access to namespace `openbao` (StatefulSets,
-Secrets, Helm release Secrets) or the right to create ExternalSecrets that name the platform's own
-paths. Per-team stores are a candidate for that change.
+`default` store serves every namespace. The dev server also prints its root token and unseal key
+in a banner on every start, so `kubectl logs openbao-0` shows the token too. A pod restart
+re-creates the same token, live until `postStart` revokes it again, and a root token can create
+an orphan token that outlives that revocation. So:
+
+- the pod carries the annotation `fluentbit.io/exclude: "true"` (`server.annotations`, which the
+  chart puts on the pod template); the logs module's Fluent Bit runs with
+  `K8S-Logging.Exclude On`, so the banner never reaches OpenSearch, and `check-render.sh` asserts
+  the annotation. Fluent Bit caches pod metadata by namespace and pod name, so on a cluster whose
+  `openbao-0` first started without the annotation, a replaced `openbao-0` is still shipped with
+  the old metadata until Fluent Bit restarts: such a cluster needs `just reset-opensearch` once,
+  which also removes the banner records already stored (the `credentials` check fails while any
+  exists);
+- NetworkPolicy `openbao/openbao-api-from-external-secrets`, applied before OpenBao is installed,
+  lets only pods in namespace `external-secrets` reach port 8200. ESO's controller serves the
+  ClusterSecretStore and pushes the secrets OpenChoreo's secret management creates (the data
+  plane's agent only creates PushSecrets), so nothing else needs the API; `postStart` and the
+  checks use the in-pod address, which no NetworkPolicy affects;
+- the ADR records the exposure, and add-team-tenancy gets a contract: no identity outside the
+  platform gets read access to namespace `openbao` (StatefulSets, Secrets, Helm release Secrets,
+  `pods/log`), the right to exec into its pods, or the right to create ExternalSecrets that name
+  the platform's own paths. Per-team stores are a candidate for that change.
 
 Limitation: secrets created through OpenChoreo's secret management live in OpenBao's memory and are
 lost when the OpenBao pod restarts. `docs/platform-core.md` says so.
@@ -580,8 +598,11 @@ They are the same documents `all.yaml` contains (checked), and none contains a r
 `remove /spec/allowedWorkflows` on every ClusterComponentType), and adds our own files:
 
 - `environments.yaml`: Environments `development`, `staging`, `production` in `default`, on
-  ClusterDataPlane `default`, `isProduction` true only for `production` (upstream's content).
-- `deployment-pipeline.yaml`: DeploymentPipeline `default`, development → staging → production.
+  ClusterDataPlane `default`, `isProduction` true only for `production`; taken unchanged from
+  `samples/getting-started/environments.yaml` apart from a header comment.
+- `deployment-pipeline.yaml`: DeploymentPipeline `default`, development → staging → production;
+  taken unchanged from `samples/getting-started/deployment-pipeline.yaml` apart from a header
+  comment.
 - `projects.yaml`: Project `default` and Project `smoke` (both ClusterProjectType `default`,
   pipeline `default`); ProjectReleaseBindings `default-development`, `default-staging`,
   `default-production` and `smoke-development`.
@@ -596,10 +617,12 @@ reviewed diff and no raw file URL is ever fetched.
 
 **Attribution.** This is the first change that vendors Apache-2.0 material. It creates `NOTICE`
 and `LICENSES/Apache-2.0.txt` if they are absent (the repository itself is MIT), with entries for
-OpenChoreo v1.3.3 (the ten vendored files, the modified ThunderID values file, and the events
-collector values taken from upstream's install script) and for ThunderID v1.0.1 (the chart defaults
-those values build on). Each derived file's header says "modified from <upstream path> at <tag>".
-A bats test fails if a path in `SHA256SUMS` or a derived file is missing from `NOTICE`. Later
+OpenChoreo v1.3.3 (the ten vendored files, the environments and the pipeline, the modified values
+files and manifests, and the events collector values taken from upstream's install script) and for
+ThunderID v1.0.1 (the chart defaults those values build on). Each derived file's header says
+"modified from" or "taken unchanged from" <upstream path> at <tag>. The `notice` check fails if a
+path in `SHA256SUMS`, or a file whose header says so (or that it holds upstream's content), is
+missing from `NOTICE`. Later
 changes (add-observability, add-progressive-delivery) append to the same files.
 
 **Alternatives:** apply upstream `all.yaml` from a URL (forbidden, and it brings ClusterWorkflows);
@@ -716,6 +739,8 @@ recipes refuse to run where the platform lives (foundation D9).
 | `verify-openchoreo *args` | server | delegation one-liner | `scripts/openchoreo/verify-openchoreo.sh "$@"` (checks) |
 | `show-openchoreo-credentials *args` | server | delegation one-liner | `scripts/openchoreo/show-openchoreo-credentials.sh` → `scripts/openchoreo/credentials.py show "$@"` |
 | `show-mcp-token` | server | delegation one-liner | `scripts/openchoreo/show-mcp-token.sh`: client-credentials token for `service_mcp_client`, printed alone on stdout |
+| `reset-identity` | server | delegation one-liner | `scripts/openchoreo/reset-identity.sh`: under the install lock, `helm uninstall thunder` and its claims, then `install-openchoreo.sh identity control-plane` (the identity runbooks) |
+| `reset-opensearch` | server | delegation one-liner | `scripts/openchoreo/reset-opensearch.sh`: under the install lock, `helm uninstall observability-logs-opensearch`, its claim and Secret `opensearch-internal-users`, then `install-openchoreo.sh observability-plane`; every stored log is lost |
 | `check-openchoreo` | check | `scripts/openchoreo/check-openchoreo.sh` | the static checks, then `render.sh` and `check-render.sh`; added to `check`'s dependencies |
 | `update-openchoreo-defaults tag` | workstation | `scripts/openchoreo/update-openchoreo-defaults.sh "$@"` | D10 (network) |
 | `open-portal` | workstation | `just open-tunnels openchoreo observer apps` | foundation's `open-tunnels.sh` |
@@ -769,7 +794,9 @@ platform/openchoreo/
 ├── prerequisites/
 │   ├── values-cert-manager.yaml      crds.enabled: true
 │   ├── values-external-secrets.yaml  installCRDs: true
-│   ├── values-openbao.yaml           dev mode, postStart without seeds, root token revoked (D7)
+│   ├── values-openbao.yaml           dev mode, postStart without seeds, root token revoked,
+│   │                                 pod excluded from log collection (D7)
+│   ├── network-policy-openbao.yaml   only External Secrets reaches port 8200 (D7)
 │   └── cluster-secret-store.yaml     ServiceAccount + ClusterSecretStore default
 ├── identity/values-thunder.yaml      trimmed, templated bootstrap (D8)
 ├── control-plane/
@@ -797,8 +824,9 @@ scripts/
     ├── create-platform.sh  install-openchoreo.sh  verify-openchoreo.sh
     ├── show-openchoreo-credentials.sh  show-mcp-token.sh  check-openchoreo.sh
     ├── update-openchoreo-defaults.sh  login-occ.sh  verify-portal-access.sh
-    ├── lib.sh                        release table, fetch_chart, fetch_gateway_api, URL and
-    │                                 published-default scanners
+    ├── reset-identity.sh  reset-opensearch.sh
+    ├── lib.sh                        release table, fetch_chart, fetch_gateway_api, install lock,
+    │                                 uninstall, URL and published-default scanners
     ├── credentials.py                ensure | get | show | check (D6)
     ├── render.sh                     helm template of every release into .render/openchoreo/
     └── check-render.sh               assertions on the rendered output (yq, jq)
@@ -808,7 +836,8 @@ tests/                                bats --recursive; tests/<path>.bats mirror
 │   │                                 covered by check-openchoreo.bats, show-openchoreo-
 │   │                                 credentials.sh by credentials.bats), plus one per offline
 │   │                                 check: pins, vendored, notice, no-remote, no-defaults,
-│   │                                 thunder, defaults, contract, ports, docs, static-checks
+│   │                                 urls, thunder, defaults, contract, ports, docs,
+│   │                                 static-checks
 │   └── fixture.bash                  a copy of the tree for the offline checks
 └── fixtures/openchoreo/render/       a minimal rendered set that passes check-render.sh
 just/openchoreo.just                  recipes (D14), imported by the root justfile
@@ -837,7 +866,8 @@ in step 4. Timeouts are in brackets.
    - `cert-manager` [5 m], `external-secrets` [5 m] in their namespaces.
    - `kgateway-crds`, then `kgateway`, in `openchoreo-control-plane` [5 m]; wait GatewayClass
      `kgateway` `Accepted` [120 s].
-   - `openbao` in `openbao` with the temporary root-token values file [5 m]; the restart rule from
+   - namespace `openbao` and NetworkPolicy `openbao-api-from-external-secrets` (D7), then
+     `openbao` in `openbao` with the temporary root-token values file [5 m]; the restart rule from
      D7 (pod `controller-revision-hash` against `status.updateRevision`); wait `openbao-0` Ready
      [120 s]; `cluster-secret-store.yaml`; wait ClusterSecretStore `default` `Ready` [120 s].
 3. **identity**: `thunder` in `thunder` [10 m]; wait the Deployment labelled
@@ -854,23 +884,29 @@ in step 4. Timeouts are in brackets.
 5. **defaults**: `kubectl apply --server-side -k platform/openchoreo/defaults`.
 6. **data-plane**: copy `cluster-gateway-ca` into `openchoreo-data-plane`; release
    `openchoreo-data-plane` [5 m]; wait Certificate `cluster-agent-dataplane-tls` Ready [120 s];
-   read `ca.crt` from Secret `cluster-agent-tls`; render `cluster-data-plane.yaml` with yq
-   (`strenv`), dropping `observabilityPlaneRef` while ClusterObservabilityPlane `default` does not
-   exist; apply; wait `status.agentConnection.connected` true [180 s]; wait every
-   ProjectReleaseBinding in `default` Ready [300 s].
+   read `ca.crt` from Secret `cluster-agent-tls` (a missing or non-PEM value stops the phase
+   before anything is applied); render `cluster-data-plane.yaml` with yq (`strenv`), dropping
+   `observabilityPlaneRef` while ClusterObservabilityPlane `default` does not exist; apply; wait
+   `status.agentConnection.connected` true [180 s]; wait the ProjectReleaseBindings that
+   `defaults/projects.yaml` names Ready [300 s]. Only those: a tenant's binding that cannot become
+   Ready must not stop the platform from converging, and the `defaults` check reports it.
 7. **observability-plane**: copy the CA ConfigMap; CRD from the verified archive, then
    `openchoreo-observability-plane` [25 m]; then `observability-logs-opensearch`,
    `observability-traces-opensearch` and `observability-events-otel-collector` [15 m each], with
-   Secret `opensearch-internal-users` created before the logs module (D5, as built); wait Certificate
-   `cluster-agent-observabilityplane-tls`, read the agent CA, apply
+   Secret `opensearch-internal-users` created before the logs module (D5, as built). The one-off
+   hash pod `opensearch-hash` is deleted first if an interrupted run left it (kubectl's `--rm`
+   does not survive a signal) and again on exit, and its error is named when it fails. Then wait
+   Certificate `cluster-agent-observabilityplane-tls`, read the agent CA, apply
    `cluster-observability-plane.yaml` (`observerURL: http://observer.openchoreo.localhost:11080`);
-   wait connected [180 s]; re-apply ClusterDataPlane with `observabilityPlaneRef`; poll the
-   observer's `/health` for 200 [120 s].
+   wait connected [180 s]; re-apply ClusterDataPlane with `observabilityPlaneRef` and wait until it
+   is still connected [180 s]; poll the observer's `/health` for 200 [120 s].
 
 Re-runs: Helm upgrades with unchanged values and archives change no pod template; the
 control-plane release's three-way merge leaves the live CA alone; server-side applies of unchanged
 manifests are no-ops; credentials are add-only and sent as `data`; OpenBao is restarted only for a
-real template change. Spike 1.9 proves "no restarts" on a second run.
+real template change. Spike 1.9 proves "no restarts" on a second run: no pod of a Deployment,
+StatefulSet or DaemonSet is replaced; only the OpenSearch modules' setup Jobs run again (the logs
+module names its Job after the release revision, and the tracing module's is a post-upgrade hook).
 
 ## Values outlines
 
@@ -971,16 +1007,17 @@ the pod checks skip `excludedPods`.
 | `releases` | `helm list -A -o json`: each release at its pinned chart version, status `deployed` |
 | `pods` | Every Deployment, StatefulSet and DaemonSet in this layer's namespaces fully ready; no container waiting in `CrashLoopBackOff` or `ImagePullBackOff` |
 | `planes` | Both cluster planes report `status.agentConnection.connected` true (each named on failure); ClusterDataPlane references the observability plane; observer `/health` 200 |
-| `defaults` | Environments (an absent `isProduction` reads as false: the controller rewrites the spec and omits a false value) and pipeline paths; Projects `default` and `smoke`; ClusterProjectType `default`, ClusterComponentTypes `service`, `web-application`, `worker`, `scheduled-task`, the five ClusterTraits; no workflow plane objects; no `allowedWorkflows`; every ProjectReleaseBinding Ready (added in task 9.2) |
-| `credentials` | Source has every key; derived values equal source; none equals a published default; OpenSearch 401 for `admin` with the published password and for every `opensearch-user` line, 200 for `admin` with ours (`kubectl exec -i` into the first `app.kubernetes.io/name=opensearch` pod, `curl -sk -K -` with credentials on stdin); OpenBao rejects token `root` and the generated root token (revoked) |
-| `secrets` | ClusterSecretStore `default` Ready; Kubernetes-auth login with role `openchoreo-secret-writer-role` succeeds for ServiceAccount `openbao/external-secrets-openbao` and fails for `openbao/default` (10-minute ServiceAccount tokens, passed on stdin); a random value written to `secret/oss-platform-verify/<run-id>` appears through an ExternalSecret in a temporary namespace labelled `oss-platform.dev/verify=platform-core` within 60 s; a trap deletes the namespace and the path. The write uses the raw KV v2 paths (`bao write secret/data/...`, `bao delete secret/metadata/...`), because `bao kv` first reads `sys/internal/ui/mounts`, which the writer policy does not grant |
+| `defaults` | Environments (an absent `isProduction` reads as false: the controller rewrites the spec and omits a false value) and pipeline paths; Projects `default` and `smoke`; ClusterProjectType `default`, ClusterComponentTypes `service`, `web-application`, `worker`, `scheduled-task`, the five ClusterTraits; no workflow plane objects; no `allowedWorkflows`; every ProjectReleaseBinding in `default` Ready, tenants' included (added in task 9.2) |
+| `credentials` | Source has every key; derived values equal source; none equals a published default; OpenSearch 401 for `admin` with the published password and for every `opensearch-user` line, 200 for `admin` with ours (`kubectl exec -i` into the first `app.kubernetes.io/name=opensearch` pod, `curl -sk -K -` with credentials on stdin); no `container-logs-*` record from namespace `openbao` holds the dev server's banner (a `wildcard` query on `log`, which is mapped as type wildcard, for `*Root Token*` or `*Unseal Key*`); after a positive control (`bao status` exits 0 in `openbao-0`), OpenBao itself refuses token `root` and the generated root token: only `bao token lookup` exiting 2 with "permission denied" counts, and a failed exec or any other error fails the check |
+| `secrets` | ClusterSecretStore `default` Ready; Kubernetes-auth login with role `openchoreo-secret-writer-role` succeeds for ServiceAccount `openbao/external-secrets-openbao` and fails for `openbao/default` (10-minute ServiceAccount tokens, passed on stdin); a random value written to `secret/oss-platform-verify/<run-id>` appears through an ExternalSecret in a temporary namespace labelled `oss-platform.dev/verify=platform-core` within 60 s; a trap deletes the namespace and the path, and fails the check when either is left
+behind. The write uses the raw KV v2 paths (`bao write secret/data/...`, `bao delete secret/metadata/...`), because `bao kv` first reads `sys/internal/ui/mounts`, which the writer policy does not grant |
 | `identity` | Discovery issuer; system-app token (`client_credentials`, `scope=system`, `resource=http://thunder.openchoreo.localhost:8180/mcp`) lists applications (sample ids absent, portal redirect URI exact); user type `openchoreo-user` has `allowSelfRegistration: false`; a sign-in as `admin@openchoreo.dev` the way the sign-in page does it (spike 1.3): `GET /oauth2/authorize` for `openchoreo-cli` gives an `executionId`, `POST /flow/execute` with it gives a `challengeToken`, and `POST /flow/execute` with action `action_001` and the credentials answers `COMPLETE` for the generated password and anything but `COMPLETE` (the form again) for the published one |
 | `portal` | `GET http://openchoreo.localhost:8180/` 200 |
 | `api` | `GET /health` 200 without a token; `GET /api/v1/namespaces` 401 without a token, 200 with the automation token and contains `default` |
 | `occ` | Server-side login; `occ project list --namespace default` lists `default` and `smoke` |
 | `mcp` | Per server: no token 401; with a service MCP token (whose `exp - iat` is at most 3600), `initialize` (keep `Mcp-Session-Id` if sent), `notifications/initialized`, `tools/list` returns at least one tool; answers parsed as JSON or as `data:` lines of an event stream |
 | `namespaces` | Every system namespace exists without the environment label; `stray_environment_namespaces` prints nothing |
-| `smoke` | D11 |
+| `smoke` | D11; the observer's logs query and `occ auditlogs --start` both begin at the moment this run applied the component, so an earlier run's records never count; the clean-up fails the check when the Component, Workload or Deployment is still there after 120 s |
 | `footprint` | `kubectl top pods` over this layer's namespaces minus `excludedPods`; total and top five printed; FAIL above 6144 MiB |
 
 **Workstation (`just verify-portal-access`).** Starts `scripts/foundation/open-tunnels.sh openchoreo observer`
@@ -1004,7 +1041,9 @@ value. `check-render.sh` asserts:
 - every image reference, including init containers, has a tag or digest, and no tag is `latest` or
   `latest-dev` (this catches the opensearch chart's `busybox:latest` chown container if
   `enableInitChown` is ever turned back on);
-- the URL rule in D3, with in-cluster Service hosts allowed on any port;
+- the URL rule in D3, with in-cluster Service hosts allowed on any port (the static `urls` check
+  applies the same rule to our values files and manifests, which also covers what the install
+  applies without rendering it);
 - no value listed in `published-defaults.txt`, and no OpenBao dev root token equal to `root`;
 - no `.invalid` host left in an HTTPRoute, environment variable or ConfigMap;
 - Gateway listener ports 8180, 19080 and 11080;
@@ -1016,7 +1055,8 @@ value. `check-render.sh` asserts:
   `thunder-bootstrap-secrets/THUNDER_ADMIN_PASSWORD`, and no `thunder-admin-credentials` Secret is
   rendered; the OpenSearch StatefulSet's `OPENSEARCH_INITIAL_ADMIN_PASSWORD` comes from a
   `secretKeyRef` and it has no `fsgroup-volume` init container; the OpenBao StatefulSet has our
-  `postStart` (including the revocation) and a token other than `root`; the logs adapter, the setup
+  `postStart` (including the revocation), a token other than `root`, and the pod annotation
+  `fluentbit.io/exclude: "true"`; the logs adapter, the setup
   Jobs and the events collector read `opensearch-admin-credentials`.
 
 The OpenChoreo plane charts also validate our values against their strict JSON schemas during
@@ -1041,7 +1081,7 @@ that must pass); the docs sections; and each entry point.
 | add-runtime-security | `systemNamespaces` list; helm in `TOOLS_CHECK` and `TOOLS_SERVER` (keys from the foundation); `create-platform` |
 | add-observability | Observability plane core registered with the chart's `networkPolicy` at its default (enabled); metrics module absent and never referenced here; `openchoreo-observability-plane` has no environment label; `excludedPods` in `namespaces.yaml` mirrors its pod-name pattern (it owns that pattern; a change to it updates both); helm in `TOOLS_CHECK`; `create-platform` |
 | add-progressive-delivery | Upstream ClusterComponentTypes as baseline; add its own type beside them; ProjectReleaseBinding rule; `create-platform` |
-| add-team-tenancy | ThunderID system client `openchoreo-system-app`: add the derived entry `thunder-system-app-client-secret` → `oss-platform-teams/teams-controller-idp: client-secret` to `credentials.json` rather than copying the value; one ProjectReleaseBinding per environment per Project; ClusterAuthzRoleBinding pattern from D9; no identity outside the platform gets read access to namespace `openbao` (StatefulSets, Secrets, Helm release Secrets) (D7); the control-plane values file may gain a `backstage.extraEnv` entry (`THUNDER_BASE_URL`) from add-team-tenancy if its spike 1.9 shows the portal does not yet sync ThunderID groups |
+| add-team-tenancy | ThunderID system client `openchoreo-system-app`: add the derived entry `thunder-system-app-client-secret` → `oss-platform-teams/teams-controller-idp: client-secret` to `credentials.json` rather than copying the value; one ProjectReleaseBinding per environment per Project; ClusterAuthzRoleBinding pattern from D9; no identity outside the platform gets read access to namespace `openbao` (StatefulSets, Secrets, Helm release Secrets, `pods/log`) or `pods/exec` there (D7); the control-plane values file may gain a `backstage.extraEnv` entry (`THUNDER_BASE_URL`) from add-team-tenancy if its spike 1.9 shows the portal does not yet sync ThunderID groups |
 | add-osp-cli | API `http://api.openchoreo.localhost:8180` with unauthenticated `/health`, portal on 8180, `occ` clients `openchoreo-cli` (PKCE) and `oss-platform-automation` (client credentials), `just open-portal`, `just login-occ`; workstation occ comes from `OPENCHOREO_VERSION` and `OCC_SHA256_LINUX_AMD64` through bootstrap's installer; `TOOLS_DESK` and `install-desk-tools` reuse them and add no `OCC_VERSION` |
 | add-capstone-demo | Bring-up recipe `create-platform`; layer `platform-core` = `just verify-openchoreo` with check ids `releases`, `pods`, `planes`, `defaults`, `credentials`, `secrets`, `identity`, `portal`, `api`, `occ`, `mcp`, `namespaces`, `smoke`, `footprint`, reported through `report.sh`; `GET http://api.openchoreo.localhost:8180/health` returns 200 without a token (the `api` check proves it) for `capstone.openchoreo-api-up`; portal root and discovery issuer on 8180 for `capstone.portal-up`; workstation check `just verify-portal-access` for its `access` layer; the aggregate `verify` is add-capstone-demo's |
 
@@ -1207,8 +1247,9 @@ D5's rule was not needed.
 **1.9 Re-runs.** A second full install takes 29 s; no long-running pod restarts or is replaced, and
 the `resourceVersion` of the source Secret and every derived Secret is unchanged. The only new pod
 is the logs module's setup Job, which the chart names after the release revision
-(`opensearch-setup-logs-<revision>`), so every upgrade replaces the Job; the comparison counts
-long-running pods only. With an extra OpenBao pod label, the first re-run replaced `openbao-0`
+(`opensearch-setup-logs-<revision>`), so every upgrade replaces the Job; the tracing module's
+setup Job is a post-upgrade hook and runs again too. The comparison counts long-running pods
+only, and the spec scenario says so. With an extra OpenBao pod label, the first re-run replaced `openbao-0`
 (pod revision 88b4fddd4 → 6cdf8b4ddd, while `currentRevision` stayed 88b4fddd4) and the second kept
 its UID. The task 13.2 run from a deleted cluster replaces the reset step.
 
@@ -1237,3 +1278,18 @@ rendered manifests in `tests/fixtures/openchoreo/render/`, which had no security
 stand-ins now run as non-root without privilege escalation, which `check-render.sh` does not
 assert on.
 
+
+**Review follow-ups.** The pull request's review found the OpenBao dev server's start banner,
+with the generated root token, in OpenSearch: the logs module's Fluent Bit ships every container
+log from the head of the file. D7 now excludes the pod from log collection, adds the NetworkPolicy
+and widens the add-team-tenancy contract, and the `credentials` check counts banner records. On
+the live cluster the converging install replaced `openbao-0` once for the new annotation (43 s),
+but Fluent Bit enriched the new pod's lines with its cached metadata of the old pod of the same
+name (the old pod's UID and container ID, no annotation), so two more banner records arrived and
+`credentials` failed, naming four. That is the one-off case D7 describes; `just reset-opensearch`
+is the remedy and was left to the owner. A second `just install-openchoreo` took 28 s and replaced
+only the two OpenSearch setup Jobs; every credential Secret's `resourceVersion` and the CA were
+unchanged. From the foundation's probe namespace, `openbao.openbao.svc:8200` refused the
+connection while the API answered 200, and the `secrets` check (ESO through the NetworkPolicy)
+and `smoke` (with the per-run windows and the enforced clean-up) passed, with no namespace,
+OpenBao path or smoke object left behind.

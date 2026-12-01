@@ -14,7 +14,9 @@ OpenBao runs in dev mode, in memory, and its ClusterSecretStore `default` serves
 SecretReference in any project, so a developer could read a platform credential by naming its key
 ([External Secrets ClusterSecretStore](https://external-secrets.io/latest/api/clustersecretstore/)).
 OpenBao 0.25.6's chart also renders the dev root token as a plain environment value of its
-StatefulSet, readable by anyone who can read StatefulSets in its namespace.
+StatefulSet, readable by anyone who can read StatefulSets in its namespace, and the dev server
+prints the token and its unseal key in a banner on every start, which ends up in the pod's log
+and, through the logs module's Fluent Bit, in OpenSearch.
 
 ## Decision
 
@@ -22,7 +24,8 @@ Platform credentials are generated once per cluster into one Kubernetes Secret,
 `oss-platform-system/openchoreo-credentials`, and every Secret a component reads is derived from
 it by `scripts/openchoreo/credentials.py`. OpenBao holds workload secrets only: it seeds nothing,
 its writer role is bound to one ServiceAccount, and its `postStart` revokes the root token once
-OpenBao is configured.
+OpenBao is configured. Its pod is excluded from log collection (`fluentbit.io/exclude: "true"`),
+and a NetworkPolicy lets only External Secrets reach its API.
 
 ## Reasons for the decision
 
@@ -30,7 +33,10 @@ A Kubernetes Secret in a platform namespace is readable only by the platform's o
 an OpenBao restart, and needs no extra component. Deriving the consumer Secrets from one source
 keeps a credential identical wherever it is used (the portal's client secret is in both ThunderID's
 bootstrap and the portal). Revoking the root token makes its visible value useless seconds after
-the dev server starts.
+the dev server starts. A pod restart re-creates the same token until `postStart` revokes it again,
+and a root token can create an orphan token that outlives that revocation; so the banner must not
+reach the log store, and no pod other than External Secrets' controller may reach OpenBao in that
+window.
 
 | Alternative | Reason not chosen |
 | --- | --- |
@@ -48,9 +54,14 @@ the dev server starts.
 
 **Negative:**
 
-- The revoked root token stays visible in the OpenBao StatefulSet and its Helm release Secret.
-  The contract with `add-team-tenancy`: no identity outside the platform gets read access to
-  namespace `openbao`, or the right to create ExternalSecrets that name the platform's paths.
+- The revoked root token stays visible in the OpenBao StatefulSet, its Helm release Secret and
+  `kubectl logs openbao-0`. The contract with `add-team-tenancy`: no identity outside the platform
+  gets read access to namespace `openbao` (including `pods/log`), the right to exec into its pods,
+  or the right to create ExternalSecrets that name the platform's paths.
+- Fluent Bit caches pod metadata by name, so a cluster whose OpenBao first started without the
+  log exclusion keeps shipping a replaced `openbao-0`'s banner until Fluent Bit restarts; it needs
+  `just reset-opensearch` once. `just verify-openchoreo credentials` fails while OpenSearch holds
+  a banner record.
 - Workload secrets created through OpenChoreo live in OpenBao's memory and are lost when its pod
   restarts, until OpenBao moves to standalone mode with storage.
 

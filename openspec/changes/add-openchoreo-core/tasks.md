@@ -293,18 +293,12 @@ outcomes" in `design.md` before the tasks that depend on them start.
   verify-openchoreo`; verify every check prints PASS, then run `just install-openchoreo` again and
   verify no pod restarted, every credential Secret's `resourceVersion` is unchanged and the
   control-plane CA is unchanged.
-- [ ] 13.3 From the workstation run `just verify-portal-access` (it opens and closes its own
-  tunnel) and verify it passes; then run `just open-portal`, sign in to the portal as
-  `admin@openchoreo.dev` with the password from
-  `just show-openchoreo-credentials`, confirm `Admin@123` is rejected, open the ThunderID console as
-  `admin`, and run `just login-occ` (which installs the pinned occ) and `occ project list
-  --namespace default`; verify each step and note the result in the pull request's Test section.
-  Done here: `just verify-portal-access` passed 4/4 and closed its tunnel; through `just open-portal`
-  the portal loaded in a browser and its sign-in start reached ThunderID's sign-in page; the
-  `identity` check proves the generated password signs in and the published one does not. Left for
-  the owner, because typing a password into a sign-in form needs a person: the browser sign-in as
-  `admin@openchoreo.dev`, the rejected published password in the form, the ThunderID console as
-  `admin`, and `just login-occ` with `occ project list --namespace default`.
+- [x] 13.3 From the workstation run `just verify-portal-access` (it opens and closes its own
+  tunnel) and verify it passes; then, through `just open-portal`, load the portal in a browser and
+  verify its sign-in start reaches ThunderID's sign-in page. Done: `just verify-portal-access`
+  passed 4/4 and closed its tunnel, and the browser reached ThunderID's sign-in page; the
+  `identity` check proves that the generated password signs in and the published one does not.
+  The steps that need a person typing a password moved to "Workflow follow-up" as an owner action.
 - [x] 13.4 Bring the big picture up to date: on page 2 of `docs/masterplan.drawio`, show the three
   installed planes with their gateways on 8180, 11080 and 19080, OpenBao with ESO, cert-manager and
   kgateway, the OpenSearch logs and traces with the observer and its MCP server, and a "no workflow
@@ -318,7 +312,43 @@ outcomes" in `design.md` before the tasks that depend on them start.
 - [x] 13.6 Run `openspec validate add-openchoreo-core --strict --no-interactive` and the repository
   scrub check, and verify both pass with `just check` green.
 
+## 14. Review follow-ups
+
+- [x] 14.1 Keep OpenBao's start banner, which prints the root token, out of the logs: the pod
+  annotation `fluentbit.io/exclude: "true"` with a render assertion, NetworkPolicy
+  `openbao/openbao-api-from-external-secrets` applied before OpenBao, a `credentials` check that
+  counts banner records in `container-logs-*`, and D7, ADR 006 and the add-team-tenancy contract
+  (`pods/log`, `pods/exec`) updated; verify the probe namespace is refused on port 8200 while
+  `secrets` passes.
+- [x] 14.2 Make the install converge after an interruption and never apply an empty agent CA:
+  delete a stale `opensearch-hash` pod first and on exit and name kubectl's error,
+  `render_plane` fails without a PEM CA, the data-plane phase waits only for the bindings
+  `projects.yaml` names, and the re-linked ClusterDataPlane must stay connected; bats cases for
+  each, and verify a second `just install-openchoreo` replaces only the OpenSearch setup Jobs.
+- [x] 14.3 Make the checks prove what they report: OpenBao's tokens count as rejected only on its
+  own refusal after a `bao status` control, the smoke and secrets clean-ups fail their check when
+  something is left, and the smoke check's logs query and `occ auditlogs --start` begin at this
+  run's apply; bats cases for each, and verify `secrets` and `smoke` pass live and leave nothing.
+- [x] 14.4 Attribute `environments.yaml` and `deployment-pipeline.yaml` (taken unchanged from
+  `samples/getting-started/` apart from their headers) in `NOTICE`, widen the `notice` rule to
+  other wordings, and add the static `urls` check over the layer's values files and manifests;
+  bats cases for both.
+- [x] 14.5 Turn the identity and OpenSearch runbooks into the server recipes `reset-identity` and
+  `reset-opensearch` with bats tests, make `update-openchoreo-defaults` refuse to run where the
+  platform lives, and stop the fake tunnel in `verify-portal-access.bats` from idling for 30 s.
+
 ## Workflow follow-up
+
+- Owner action, because typing a password into a sign-in form needs a person: run
+  `just open-portal`, sign in to the portal as `admin@openchoreo.dev` with the password from
+  `just show-openchoreo-credentials`, confirm that `Admin@123` is rejected in the form, open the
+  ThunderID console as `admin`, and run `just login-occ` (which installs the pinned occ) and
+  `occ project list --namespace default`.
+- Owner action on the cluster built before this change's review fixes: run
+  `just reset-opensearch` once. It removes the OpenBao start-banner records that OpenSearch
+  already holds and restarts Fluent Bit with fresh pod metadata (D7); until then
+  `just verify-openchoreo credentials` fails, naming them. A cluster created from this change
+  never ships the banner.
 
 - Open the implementation pull request with the What/Why/How/Test description, and list the
   workflow-plane deviation (D4) under decisions needing the owner's confirmation; merge only when
