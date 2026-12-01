@@ -8,13 +8,15 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 1. Spikes
 
-- [ ] 1.1 Confirm the masterplan is present: `git ls-files docs/` (or the working tree,
+- [x] 1.1 Confirm the masterplan is present: `git ls-files docs/` (or the working tree,
   if the spec pull request has not landed it) lists `docs/masterplan.drawio`,
   `docs/masterplan-1-golden-path.png`, `docs/masterplan-2-platform-by-plane.png` and
   `docs/masterplan-3-build-roadmap.png`. Record any name difference in this task and use
   the real names in tasks 9.7 and 9.8. If the diagram is missing, stop and report it as
   a blocker, because it is drawn outside this change.
-- [ ] 1.2 Spike the sync against the server (D4), with the exact flags of
+  Outcome (2026-12-01): all four files are tracked with exactly these names; the pages are
+  named "1 Golden path", "2 Platform by plane" and "3 Build roadmap".
+- [x] 1.2 Spike the sync against the server (D4), with the exact flags of
   `sync_rsync_args` including `--rsync-path` and the personal excludes file built from
   `~/.config/git/ignore` and `.git/info/exclude`.
   - Create scratch `.env`, `.tools/x`, `.claude/settings.local.json` and
@@ -29,13 +31,20 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
   If any check fails, switch `sync_rsync_args` to the fallback in D4 (exclude list plus
   protect rules) and record the switch here.
-- [ ] 1.3 Spike the Dependabot schema. Validate a draft `.github/dependabot.yml` (D14)
+  Outcome (2026-12-01, rsync 3.4.1 both ends): the dry run listed none of the scratch
+  ignored files (a file ignored only by `.git/info/exclude` was also left out); the second
+  sync removed the deleted tracked file and kept `tools/.venv/marker` and a remote-only
+  `.env`; with the server lock held for 20 s a sync started 3 s later waited 18 s and then
+  succeeded, and the preflight with `-w 2` exited 75. No fallback needed.
+- [x] 1.3 Spike the Dependabot schema. Validate a draft `.github/dependabot.yml` (D14)
   with `uvx check-jsonschema@0.40.0 --builtin-schema vendor.dependabot .github/dependabot.yml`.
   If `cooldown` is rejected, drop it and the 7-day wording from the spec. If
   `package-ecosystem: uv` is rejected, try the newest check-jsonschema; failing that, drop
   the schema part of the `dependabot` step and rely on GitHub's own validation after
   merge. Record the outcome here.
-- [ ] 1.4 Spike bats from git. In a scratch directory, run
+  Outcome (2026-12-01): check-jsonschema 0.40.0 accepts both `cooldown` and
+  `package-ecosystem: uv`, and rejects an unknown ecosystem. No change to the spec.
+- [x] 1.4 Spike bats from git. In a scratch directory, run
   `git clone --depth 1 --branch v1.14.0 https://github.com/bats-core/bats-core.git src`,
   check that `git -C src rev-parse HEAD` prints
   `eb7f42f8d608ac693d7a4b67474f6714ea68cfc5`, remove `src/.git`, link
@@ -43,6 +52,10 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `scratch/.tools/bin/bats --version` through the link prints `Bats 1.14.0`. If the link
   breaks bats' root detection, install a two-line wrapper that `exec`s the store path
   instead, and record the switch here.
+  Outcome (2026-12-01): the tag resolves to `eb7f42f8…`, and bats run through the symlink
+  prints `Bats 1.14.0` and runs a test, so links work and no wrapper is needed. The
+  shallow clone of the annotated tag prints a harmless "is not a commit" notice, which the
+  installer shows only when the clone fails.
 
 ## 2. Walking skeleton
 
