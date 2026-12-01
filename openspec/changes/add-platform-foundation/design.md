@@ -591,7 +591,7 @@ and `on-server.sh` finds `scripts/foundation/<recipe>.sh`. The recipes with argu
 
 | Check | Rule |
 |---|---|
-| docker | `docker info` works, server version ≥ 26 |
+| docker | `docker info` works, server version ≥ 28: before Engine 28.0, hosts on the same network segment can reach ports published on `127.0.0.1`, which would break D2 |
 | tools | k3d, kubectl and helm resolve from the pinned tool directory and report `K3D_VERSION`, `KUBECTL_VERSION` and `HELM_VERSION`; otherwise FAIL with "run `just setup-server`" |
 | inotify | `max_user_instances` ≥ 512, `max_user_watches` ≥ 524288 |
 | ports | each registry server port is free (`ss -ltnH`) or published by an `oss-platform` container; otherwise FAIL naming the Docker container that publishes it (`docker ps`) or the process, when visible |

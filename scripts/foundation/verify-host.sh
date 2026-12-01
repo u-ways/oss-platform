@@ -3,7 +3,7 @@
 # on the server. WARN lines are prerequisites of later layers and never fail the run.
 #
 # Usage: scripts/foundation/verify-host.sh
-# Checks: docker (reachable, server version 26 or later), tools (k3d, kubectl and helm pinned),
+# Checks: docker (reachable, server version 28 or later), tools (k3d, kubectl and helm pinned),
 #   inotify (512 instances, 524288 watches), ports (every registry server port free or held by
 #   the oss-platform cluster), disk (FAIL below 20 GiB free for Docker, WARN below 50 GiB),
 #   memory (WARN below 16 GiB) and btf (WARN without kernel BTF).
@@ -21,7 +21,9 @@ source "$ROOT/scripts/lib/ports.sh"
 # shellcheck source=scripts/lib/tools.sh
 source "$ROOT/scripts/lib/tools.sh"
 
-DOCKER_MIN_MAJOR=26
+# Before Engine 28.0, hosts on the server's network segment can reach ports published on
+# 127.0.0.1, which breaks the loopback-only rule (ADR 004).
+DOCKER_MIN_MAJOR=28
 INOTIFY_INSTANCES_MIN=512
 INOTIFY_WATCHES_MIN=524288
 DISK_FAIL_GIB=20
@@ -40,7 +42,7 @@ check_docker() {
     return 1
   fi
   if [[ ! "$version" =~ ^([0-9]+)\. ]] || ((BASH_REMATCH[1] < DOCKER_MIN_MAJOR)); then
-    printf 'Docker server %s is older than %s\n' "$version" "$DOCKER_MIN_MAJOR"
+    printf 'Docker server %s is older than %s; before 28.0, other hosts on the local network can reach ports published on 127.0.0.1\n' "$version" "$DOCKER_MIN_MAJOR"
     return 1
   fi
 }

@@ -108,11 +108,18 @@ verify_host() {
   [[ "$output" == *"FAIL inotify: fs.inotify.max_user_instances is 128; the cluster needs at least 512"* ]]
 }
 
-@test "an old Docker server fails" {
-  export FAKE_DOCKER_VERSION=24.0.7
+@test "a Docker server older than 28 fails and says why" {
+  export FAKE_DOCKER_VERSION=27.5.1
   run verify_host
   [ "$status" -eq 1 ]
-  [[ "$output" == *"FAIL docker: Docker server 24.0.7 is older than 26"* ]]
+  [[ "$output" == *"FAIL docker: Docker server 27.5.1 is older than 28; before 28.0, other hosts on the local network can reach ports published on 127.0.0.1"* ]]
+}
+
+@test "Docker 28.0 passes" {
+  export FAKE_DOCKER_VERSION=28.0.0
+  run verify_host
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "PASS docker" ]
 }
 
 @test "unreachable Docker fails" {

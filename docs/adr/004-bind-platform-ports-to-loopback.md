@@ -63,6 +63,11 @@ decision needs no extra component.
   in-cluster Service URLs instead.
 - A new UI port is a registry row plus a k3d config line, and the cluster has to be recreated.
 
+- The guarantee needs Docker Engine 28 or later: older engines let hosts on the same network
+  segment reach ports published on `127.0.0.1`
+  ([port publishing](https://docs.docker.com/engine/network/port-publishing/)), so
+  `just verify-host` refuses them.
+
 **Neutral:**
 
 - The Kubernetes API is never tunnelled; the workstation runs kubectl on the server through

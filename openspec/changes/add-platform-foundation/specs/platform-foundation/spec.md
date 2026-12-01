@@ -110,9 +110,15 @@ checks at the end of its readiness report.
 - **THEN** it fails and names the port, and names the container or process holding it when the
   user can see it
 
+#### Scenario: Docker older than 28
+
+- **WHEN** the Docker server is older than 28.0, where other hosts on the same network segment
+  can reach ports published on `127.0.0.1`
+- **THEN** `just verify-host` fails, names the version and says why
+
 #### Scenario: A healthy server
 
-- **WHEN** Docker is reachable, the pinned k3d, kubectl and helm are installed, inotify allows at
+- **WHEN** Docker 28 or later is reachable, the pinned k3d, kubectl and helm are installed, inotify allows at
   least 512 instances and 524288 watches, and every registry port is free or held by
   `oss-platform`
 - **THEN** `just verify-host` exits 0 and prints one PASS line per check

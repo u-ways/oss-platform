@@ -13,7 +13,7 @@ on the server through delegation, like every `server` recipe.
 
 | Check | Passes when | Fix |
 | --- | --- | --- |
-| `docker` | `docker info` works and the server is version 26 or later | start Docker, or upgrade it |
+| `docker` | `docker info` works and the server is version 28 or later (before 28.0, other hosts on the local network can reach ports published on `127.0.0.1`) | start Docker, or upgrade it |
 | `tools` | k3d, kubectl and helm resolve from the pinned tool store and report their pins | `just setup-server` |
 | `inotify` | `fs.inotify.max_user_instances` is at least 512 and `max_user_watches` at least 524288 | raise them with sysctl (needs root) |
 | `ports` | every server port in the registry is free or published by the `oss-platform` cluster | stop the container or process the check names |
