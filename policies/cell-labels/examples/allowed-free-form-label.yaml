@@ -9,4 +9,4 @@ spec:
     projectName: smoke
   environmentConfigs:
     namespaceLabels:
-      oss-platform.dev/team: payments
+      cost-centre: payments

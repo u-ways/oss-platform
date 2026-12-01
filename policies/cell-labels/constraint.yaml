@@ -12,5 +12,11 @@ spec:
         kinds:
           - ProjectReleaseBinding
   parameters:
+    # openchoreo.dev/: the environment label decides which guardrails apply to a cell.
+    # admission.gatekeeper.sh/: the ignore label takes a namespace out of the webhook's view.
+    # oss-platform.dev/: platform labels; oss-platform.dev/verify exempts a namespace from the
+    # scope checks and marks the throwaway namespaces of a verification run.
     protectedPrefixes:
       - openchoreo.dev/
+      - admission.gatekeeper.sh/
+      - oss-platform.dev/

@@ -14,8 +14,8 @@ tests:
           - ../_fixtures/namespaces.yaml
         assertions:
           - violations: "no"
-      - name: allowed-team-label
-        object: examples/allowed-team-label.yaml
+      - name: allowed-free-form-label
+        object: examples/allowed-free-form-label.yaml
         inventory:
           - ../_fixtures/namespaces.yaml
         assertions:
@@ -27,7 +27,7 @@ tests:
         assertions:
           - violations: 1
           - message: '^ProjectReleaseBinding default/guardrails-example must not set the namespace label openchoreo\.dev/environment:
-              labels under openchoreo\.dev/ are set by OpenChoreo and decide which guardrails apply\. Remove it from
+              labels under openchoreo\.dev/ are reserved for the platform and decide where the guardrails apply\. Remove it from
               spec\.environmentConfigs\.namespaceLabels\.$'
             violations: 1
       - name: denied-other-openchoreo-label
@@ -37,8 +37,28 @@ tests:
         assertions:
           - violations: 1
           - message: '^ProjectReleaseBinding default/guardrails-example must not set the namespace label openchoreo\.dev/project:
-              labels under openchoreo\.dev/ are set by OpenChoreo and decide which guardrails apply\. Remove it from
+              labels under openchoreo\.dev/ are reserved for the platform and decide where the guardrails apply\. Remove it from
               spec\.environmentConfigs\.namespaceLabels\.$'
+            violations: 1
+      - name: denied-ignore-label
+        object: examples/denied-ignore-label.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^ProjectReleaseBinding default/guardrails-example must not set the namespace label admission\.gatekeeper\.sh/ignore:
+              labels under admission\.gatekeeper\.sh/ are reserved for the platform and decide where the guardrails apply\.
+              Remove it from spec\.environmentConfigs\.namespaceLabels\.$'
+            violations: 1
+      - name: denied-platform-label
+        object: examples/denied-platform-label.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^ProjectReleaseBinding default/guardrails-example must not set the namespace label oss-platform\.dev/verify:
+              labels under oss-platform\.dev/ are reserved for the platform and decide where the guardrails apply\. Remove
+              it from spec\.environmentConfigs\.namespaceLabels\.$'
             violations: 1
       - name: allowed-update-while-deleting
         object: examples/reviews/allowed-update-while-deleting.yaml

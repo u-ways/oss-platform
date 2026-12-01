@@ -6,7 +6,9 @@ metadata:
     description: >-
       Denies a ProjectReleaseBinding that sets a namespace label under a protected prefix, so
       no binding can replace the openchoreo.dev/environment label that OpenChoreo puts on its
-      cell namespace and that decides which guardrails apply there.
+      cell namespace and that decides which guardrails apply there, take the cell out of the
+      webhook's view with admission.gatekeeper.sh/ignore, or claim a platform label such as
+      oss-platform.dev/verify.
 spec:
   crd:
     spec:
@@ -35,7 +37,9 @@ spec:
 
               # OpenChoreo merges spec.environmentConfigs.namespaceLabels over its own labels when it
               # renders the cell namespace, so a binding could otherwise replace openchoreo.dev/environment
-              # and move its cell out of the guardrails' scope.
+              # and move its cell out of the guardrails' scope, request admission.gatekeeper.sh/ignore
+              # (which lands the next time the fail-open webhook is unavailable, and from then on keeps
+              # the webhook away from the cell), or set a platform label under oss-platform.dev/.
               namespace_labels := object.get(input.review.object, ["spec", "environmentConfigs", "namespaceLabels"], {})
 
               violation contains {"msg": msg} if {
@@ -45,7 +49,7 @@ spec:
                 startswith(key, prefix)
                 msg := sprintf(concat(" ", [
                   "ProjectReleaseBinding %v/%v must not set the namespace label %v:",
-                  "labels under %v are set by OpenChoreo and decide which guardrails apply.",
+                  "labels under %v are reserved for the platform and decide where the guardrails apply.",
                   "Remove it from spec.environmentConfigs.namespaceLabels.",
                 ]), [input.review.object.metadata.namespace, input.review.object.metadata.name, key, prefix])
               }

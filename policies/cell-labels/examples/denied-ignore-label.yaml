@@ -1,0 +1,12 @@
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: guardrails-example
+  namespace: default
+spec:
+  environment: staging
+  owner:
+    projectName: smoke
+  environmentConfigs:
+    namespaceLabels:
+      admission.gatekeeper.sh/ignore: "yes"
