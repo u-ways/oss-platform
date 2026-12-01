@@ -30,3 +30,6 @@ spec:
       "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678": 85 # passes
       "b2c3d4e5f60718293a4b5c6d7e8f9012345678a1": 72 # below the minimum
       "c3d4e5f60718293a4b5c6d7e8f9012345678a1b2": 80 # exactly the minimum
+      # Measured (not a fixture value): the canary drill's probe. Its tag, and so its commit-sha,
+      # is a source digest (scripts/progressive-delivery/probe-tag.sh), not a git commit.
+      "6bd26a53e71613701cc8060fec7d8b7761c1964d": 94.8

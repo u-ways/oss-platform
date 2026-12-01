@@ -33,6 +33,7 @@ pd_tree() {
   local tree="$BATS_TEST_TMPDIR/tree"
   mkdir -p "$tree/platform" "$tree/policies"
   cp -R "$REPO_ROOT/platform/progressive-delivery" "$tree/platform/"
+  cp -R "$REPO_ROOT/policies/code-coverage" "$REPO_ROOT/policies/vulnerability-scan" "$tree/policies/"
   cp "$REPO_ROOT/versions.env" "$tree/versions.env"
   export OSS_PD_ROOT="$tree" OSS_PLATFORM_VERSIONS_FILE="$tree/versions.env"
 }
