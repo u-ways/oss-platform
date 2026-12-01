@@ -18,6 +18,9 @@ STEPS=(
   # add-runtime-security inserts install-falco here, and again after install-observability, so
   # Falco's forwarding finds the monitoring CRDs on its second run (add-observability D16).
   scripts/observability/install-observability.sh
+  # add-progressive-delivery: Argo Rollouts and the rollout-service objects, after the
+  # observability CRDs (its PodMonitor) and after add-runtime-security's second install-falco.
+  scripts/progressive-delivery/install-progressive-delivery.sh
 )
 
 (($# == 0)) || die "usage: create-platform.sh"
