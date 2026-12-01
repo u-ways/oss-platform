@@ -131,6 +131,14 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   - while `ssh u-server 'flock ~/.local/state/oss-platform/server.lock sleep 20'` holds
     the lock, `just setup-server` waits and then succeeds.
 
+  Outcome (2026-12-01): every point held. The first report already read
+  `just 1.59.0 up to date`, because the remote bootstrap (`install-tools.sh --quiet just`)
+  installs just quietly just before the recipe runs; the `~/.local/bin/just` link was
+  created by that first run. Unreachable host: exit 1 in 0.05 s with the D3 message. Held
+  lock: the run started 3 s into a 20 s hold waited 18 s, then passed. A scratch server
+  recipe called with `'a b' =x '$HOME' "it's"` printed those four arguments on u-server
+  and its exit status 3 came back as the local status.
+
 ## 5. Workflow and documentation checks
 
 - [x] 5.1 Add `.github/actionlint.yaml` (D8), `scripts/check-workflows.sh` (D8 rules,
