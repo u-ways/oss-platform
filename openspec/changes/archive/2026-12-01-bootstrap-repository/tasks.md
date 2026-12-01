@@ -364,10 +364,15 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   check Security / Result concluded failure on feafa53…" and made no merge request;
   `mergeStateStatus` was `BLOCKED`. The pull request was closed and its branch deleted;
   `just diff-rulesets` still exited 0.
-- [ ] 10.8 Archive the change in the pull request (`openspec archive bootstrap-repository -y`),
+- [x] 10.8 Archive the change in the pull request (`openspec archive bootstrap-repository -y`),
   flip this change's README roadmap row to Done, and check that
   `openspec/specs/repository-workflow/spec.md` exists with this Purpose. Verify that
   `just check` passes and CI is green again.
+  Outcome (2026-12-01): archived as `openspec/changes/archive/2026-12-01-bootstrap-repository`
+  (OpenSpec warned about the open tasks 10.5, 10.8 to 10.10 and continued because of
+  `-y`); `openspec/specs/repository-workflow/spec.md` was created with its Purpose and
+  every requirement, the README roadmap row reads Done, and
+  `openspec validate --all --strict --no-interactive` passed 10 of 10.
 - [ ] 10.9 Merge with `just merge-pr <n>`. Verify that the pull request is squash-merged,
   that the `Draft release` workflow on `main` leaves exactly one draft, `v0.1.0`,
   targeting the merge commit (`gh release list`), and that `just diff-rulesets` exits 0.
