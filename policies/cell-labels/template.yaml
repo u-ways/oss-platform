@@ -29,12 +29,17 @@ spec:
             rego: |
               package protectedcelllabels
 
+              # An object that is being deleted is not judged again, so that its controllers can still
+              # remove their finalizers (that update would otherwise be denied and the object never go).
+              judged if not input.review.object.metadata.deletionTimestamp
+
               # OpenChoreo merges spec.environmentConfigs.namespaceLabels over its own labels when it
               # renders the cell namespace, so a binding could otherwise replace openchoreo.dev/environment
               # and move its cell out of the guardrails' scope.
               namespace_labels := object.get(input.review.object, ["spec", "environmentConfigs", "namespaceLabels"], {})
 
               violation contains {"msg": msg} if {
+                judged
                 some key, _ in namespace_labels
                 some prefix in object.get(input.parameters, "protectedPrefixes", [])
                 startswith(key, prefix)

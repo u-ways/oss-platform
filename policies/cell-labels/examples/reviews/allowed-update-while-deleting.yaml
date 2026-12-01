@@ -1,0 +1,60 @@
+apiVersion: admission.k8s.io/v1
+kind: AdmissionReview
+request:
+  uid: 00000000-0000-4000-8000-0000000000ff
+  kind:
+    group: openchoreo.dev
+    version: v1alpha1
+    kind: ProjectReleaseBinding
+  resource:
+    group: openchoreo.dev
+    version: v1alpha1
+    resource: projectreleasebindings
+  requestKind:
+    group: openchoreo.dev
+    version: v1alpha1
+    kind: ProjectReleaseBinding
+  requestResource:
+    group: openchoreo.dev
+    version: v1alpha1
+    resource: projectreleasebindings
+  name: guardrails-example
+  namespace: default
+  operation: UPDATE
+  userInfo:
+    username: kubernetes-admin
+    groups:
+      - system:masters
+      - system:authenticated
+  object:
+    apiVersion: openchoreo.dev/v1alpha1
+    kind: ProjectReleaseBinding
+    metadata:
+      name: guardrails-example
+      namespace: default
+      deletionTimestamp: '2026-12-01T17:29:02Z'
+      finalizers: []
+    spec:
+      environment: staging
+      owner:
+        projectName: smoke
+      environmentConfigs:
+        namespaceLabels:
+          openchoreo.dev/environment: none
+  oldObject:
+    apiVersion: openchoreo.dev/v1alpha1
+    kind: ProjectReleaseBinding
+    metadata:
+      name: guardrails-example
+      namespace: default
+      deletionTimestamp: '2026-12-01T17:29:02Z'
+      finalizers:
+        - openchoreo.dev/projectreleasebinding-cleanup
+    spec:
+      environment: staging
+      owner:
+        projectName: smoke
+      environmentConfigs:
+        namespaceLabels:
+          openchoreo.dev/environment: none
+  dryRun: false

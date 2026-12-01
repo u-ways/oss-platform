@@ -24,6 +24,10 @@ spec:
             rego: |
               package falcorootprevention
 
+              # An object that is being deleted is not judged again, so that its controllers can still
+              # remove their finalizers (that update would otherwise be denied and the object never go).
+              judged if not input.review.object.metadata.deletionTimestamp
+
               pod_spec := input.review.object.spec if input.review.kind.kind == "Pod"
 
               pod_spec := input.review.object.spec.template.spec if input.review.kind.kind != "Pod"
@@ -39,6 +43,7 @@ spec:
               effective_uid(c) := object.get(object.get(c, "securityContext", {}), "runAsUser", pod_uid)
 
               violation contains {"msg": msg} if {
+                judged
                 some c in containers
                 uid := effective_uid(c)
                 uid <= 0
@@ -46,6 +51,7 @@ spec:
               }
 
               violation contains {"msg": msg} if {
+                judged
                 some c in containers
                 object.get(object.get(c, "securityContext", {}), "privileged", false) == true
                 msg := sprintf("Container %v is running in privileged mode. Falco security policy violation.", [c.name])

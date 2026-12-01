@@ -115,3 +115,9 @@ tests:
           - ../_fixtures/namespaces.yaml
         assertions:
           - violations: "no"
+      - name: allowed-update-while-deleting
+        object: examples/reviews/allowed-update-while-deleting.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"

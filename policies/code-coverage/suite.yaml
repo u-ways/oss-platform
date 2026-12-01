@@ -80,3 +80,9 @@ tests:
           - violations: 1
           - message: '^No coverage data found for commit deadbeef$'
             violations: 1
+      - name: allowed-update-while-deleting
+        object: examples/reviews/allowed-update-while-deleting.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"

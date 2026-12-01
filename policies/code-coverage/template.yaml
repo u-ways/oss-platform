@@ -35,6 +35,10 @@ spec:
             rego: |
               package codecoveragesimple
 
+              # An object that is being deleted is not judged again, so that its controllers can still
+              # remove their finalizers (that update would otherwise be denied and the object never go).
+              judged if not input.review.object.metadata.deletionTimestamp
+
               # Deployment and Rollout both carry the annotation on the object's own metadata.
               commit_sha := object.get(object.get(input.review.object.metadata, "annotations", {}), "commit-sha", "")
 
@@ -43,16 +47,19 @@ spec:
               minimum := object.get(input.parameters, "minimumCoverage", 80)
 
               violation contains {"msg": "Missing required annotation: commit-sha"} if {
+                judged
                 commit_sha == ""
               }
 
               violation contains {"msg": msg} if {
+                judged
                 commit_sha != ""
                 not coverage_data[commit_sha]
                 msg := sprintf("No coverage data found for commit %v", [commit_sha])
               }
 
               violation contains {"msg": msg} if {
+                judged
                 coverage := coverage_data[commit_sha]
                 coverage < minimum
                 msg := sprintf("Code coverage %v%% is below required minimum of %v%% for commit %v", [coverage, minimum, commit_sha])

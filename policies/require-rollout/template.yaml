@@ -25,6 +25,10 @@ spec:
             rego: |
               package k8srequireargorollout
 
+              # An object that is being deleted is not judged again, so that its controllers can still
+              # remove their finalizers (that update would otherwise be denied and the object never go).
+              judged if not input.review.object.metadata.deletionTimestamp
+
               fix := "To keep the Deployment, set replicas: 0 and reference it from a Rollout via spec.workloadRef."
 
               rollout_rule := concat(" ", [
@@ -39,6 +43,7 @@ spec:
               # 1. No running Deployment in production. replicas: 0 stays allowed so a Rollout
               #    can adopt its pod template with spec.workloadRef.
               violation contains {"msg": msg} if {
+                judged
                 input.review.kind.kind == "Deployment"
                 object.get(obj.spec, "replicas", 1) != 0
                 msg := sprintf("Deployment %v is not allowed: %v %v", [ref, rollout_rule, fix])
@@ -46,6 +51,7 @@ spec:
 
               # 2. The scale subresource must not bring such a Deployment back to life.
               violation contains {"msg": msg} if {
+                judged
                 input.review.kind.kind == "Scale"
                 input.review.resource.resource == "deployments"
                 replicas := object.get(obj.spec, "replicas", 0)
@@ -58,6 +64,7 @@ spec:
 
               # 3. A Rollout must use a progressive strategy.
               violation contains {"msg": msg} if {
+                judged
                 input.review.kind.kind == "Rollout"
                 strategy := object.get(obj.spec, "strategy", {})
                 not strategy.canary
@@ -68,6 +75,7 @@ spec:
               # 4. A ReplicaSet must belong to a Rollout or a Deployment, so a bare ReplicaSet
               #    cannot stand in for a Deployment.
               violation contains {"msg": msg} if {
+                judged
                 input.review.kind.kind == "ReplicaSet"
                 not owned_by({"Rollout", "Deployment"})
                 msg := sprintf(
@@ -78,6 +86,7 @@ spec:
 
               # 5. A Pod must have been created by a controller.
               violation contains {"msg": msg} if {
+                judged
                 input.review.kind.kind == "Pod"
                 count(object.get(obj.metadata, "ownerReferences", [])) == 0
                 msg := sprintf("Pod %v is not allowed: %v Only Pods created by a controller are admitted.", [ref, rollout_rule])

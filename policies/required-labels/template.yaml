@@ -27,7 +27,12 @@ spec:
             rego: |
               package k8srequiredlabels
 
+              # An object that is being deleted is not judged again, so that its controllers can still
+              # remove their finalizers (that update would otherwise be denied and the object never go).
+              judged if not input.review.object.metadata.deletionTimestamp
+
               violation contains {"msg": msg, "details": {"missing_labels": missing}} if {
+                judged
                 provided := {label | some label, _ in object.get(input.review.object.metadata, "labels", {})}
                 required := {label | some label in input.parameters.labels}
                 missing := required - provided
