@@ -1,0 +1,428 @@
+apiVersion: openchoreo.dev/v1alpha1
+kind: ComponentRelease
+metadata:
+  name: rollout-drill-6475cf4bb6
+  namespace: default
+spec:
+  componentProfile:
+    parameters:
+      runAsUser: 65532
+  componentType:
+    kind: ClusterComponentType
+    name: deployment/rollout-service
+    spec:
+      environmentConfigs:
+        openAPIV3Schema:
+          $defs:
+            ResourceQuantity:
+              default: {}
+              properties:
+                cpu:
+                  default: 100m
+                  type: string
+                memory:
+                  default: 256Mi
+                  type: string
+              type: object
+            ResourceRequirements:
+              default: {}
+              properties:
+                limits:
+                  $ref: '#/$defs/ResourceQuantity'
+                requests:
+                  $ref: '#/$defs/ResourceQuantity'
+              type: object
+          properties:
+            imagePullPolicy:
+              default: IfNotPresent
+              enum:
+                - Always
+                - IfNotPresent
+                - Never
+              type: string
+            replicas:
+              default: 1
+              minimum: 0
+              type: integer
+            resources:
+              $ref: '#/$defs/ResourceRequirements'
+          type: object
+      parameters:
+        openAPIV3Schema:
+          properties:
+            analysis:
+              default: {}
+              properties:
+                errorFilter:
+                  default: status=~"5.."
+                  pattern: ^[a-zA-Z_][a-zA-Z0-9_]*(=|=~)"[^"{}\\]*"$
+                  type: string
+                requestsMetric:
+                  default: http_requests_total
+                  pattern: ^[a-zA-Z_:][a-zA-Z0-9_:]*$
+                  type: string
+              type: object
+            commitSha:
+              default: ""
+              pattern: ^([0-9a-f]{40})?$
+              type: string
+            livenessPath:
+              default: /health/liveness
+              pattern: ^/
+              type: string
+            readinessPath:
+              default: /health
+              pattern: ^/
+              type: string
+            runAsUser:
+              default: 65534
+              minimum: 1
+              type: integer
+          type: object
+      preRenderValidations:
+        - message: a rollout-service needs an endpoint; use deployment/worker for components without one
+          rule: ${size(workload.endpoints) > 0}
+        - message: a rollout-service needs exactly one HTTP endpoint; it serves traffic, probes and metrics
+          rule: ${size(workload.endpoints.transformList(name, ep, ep.type == "HTTP", name)) == 1}
+        - message: 'the HTTP endpoint''s port and targetPort must be equal: OpenChoreo''s network policy opens the port on the pod'
+          rule: ${workload.endpoints.all(name, ep, ep.type != "HTTP" || ep.port == ep.targetPort)}
+        - message: production canaries need at least 4 replicas so each 25% step moves a whole pod
+          rule: ${metadata.environmentName != "production" || environmentConfigs.replicas >= 4}
+        - message: Endpoints with 'external' visibility require gateway.ingress.external to be configured on the Environment or DataPlane.
+          rule: |-
+            ${workload.endpoints.exists(name, ep, "external" in ep.visibility)
+              ? has(gateway.ingress) && has(gateway.ingress.external)
+              : true}
+        - message: Endpoints with 'internal' visibility require gateway.ingress.internal to be configured on the Environment or DataPlane.
+          rule: |-
+            ${workload.endpoints.exists(name, ep, "internal" in ep.visibility)
+              ? has(gateway.ingress) && has(gateway.ingress.internal)
+              : true}
+      resources:
+        - id: deployment
+          targetPlane: dataplane
+          template:
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              annotations:
+                commit-sha: |-
+                  ${parameters.commitSha != "" ? parameters.commitSha
+                    : (workload.container.image.split("@")[0].matches(':[0-9a-f]{40}$')
+                      ? workload.container.image.split("@")[0].substring(size(workload.container.image.split("@")[0]) - 40)
+                      : oc_omit())}
+              labels: ${metadata.labels}
+              name: ${metadata.name}
+              namespace: ${metadata.namespace}
+            spec:
+              replicas: '${metadata.environmentName == "production" ? 0 : environmentConfigs.replicas}'
+              selector:
+                matchLabels: ${metadata.podSelectors}
+              template:
+                metadata:
+                  labels: '${oc_merge(metadata.podSelectors, {"oss-platform.dev/scrape": "true"})}'
+                spec:
+                  automountServiceAccountToken: false
+                  containers:
+                    - args: |
+                        ${has(workload.container.args) ? workload.container.args : oc_omit()}
+                      command: |
+                        ${has(workload.container.command) ? workload.container.command : oc_omit()}
+                      env: '${dyn(configurations.configs.envs.map(e, {"name": e.name, "value": e.value})) + dyn(dependencies.toContainerEnvs())}'
+                      envFrom: '${configurations.toSecretEnvsByContainer().map(s, {"secretRef": {"name": s.resourceName}})}'
+                      image: ${workload.container.image}
+                      imagePullPolicy: ${environmentConfigs.imagePullPolicy}
+                      livenessProbe:
+                        httpGet:
+                          path: ${parameters.livenessPath}
+                          port: http
+                      name: main
+                      ports:
+                        - containerPort: ${workload.endpoints.transformList(name, ep, ep.type == "HTTP", ep.port)[0]}
+                          name: http
+                          protocol: TCP
+                      readinessProbe:
+                        httpGet:
+                          path: ${parameters.readinessPath}
+                          port: http
+                        timeoutSeconds: 3
+                      resources:
+                        limits:
+                          cpu: ${environmentConfigs.resources.limits.cpu}
+                          memory: ${environmentConfigs.resources.limits.memory}
+                        requests:
+                          cpu: ${environmentConfigs.resources.requests.cpu}
+                          memory: ${environmentConfigs.resources.requests.memory}
+                      securityContext:
+                        allowPrivilegeEscalation: false
+                        capabilities:
+                          drop:
+                            - ALL
+                        readOnlyRootFilesystem: true
+                      volumeMounts: '${dyn(configurations.toContainerVolumeMounts()) + dyn(dependencies.toContainerVolumeMounts()) + [{"name": "tmp", "mountPath": "/tmp"}]}'
+                  securityContext:
+                    fsGroup: ${parameters.runAsUser}
+                    runAsGroup: ${parameters.runAsUser}
+                    runAsNonRoot: true
+                    runAsUser: ${parameters.runAsUser}
+                    seccompProfile:
+                      type: RuntimeDefault
+                  volumes: '${dyn(configurations.toVolumes()) + dyn(dependencies.toVolumes()) + [{"name": "tmp", "emptyDir": {}}]}'
+        - id: rollout
+          includeWhen: ${metadata.environmentName == "production"}
+          targetPlane: dataplane
+          template:
+            apiVersion: argoproj.io/v1alpha1
+            kind: Rollout
+            metadata:
+              annotations:
+                commit-sha: |-
+                  ${parameters.commitSha != "" ? parameters.commitSha
+                    : (workload.container.image.split("@")[0].matches(':[0-9a-f]{40}$')
+                      ? workload.container.image.split("@")[0].substring(size(workload.container.image.split("@")[0]) - 40)
+                      : oc_omit())}
+              labels: ${metadata.labels}
+              name: ${metadata.name}
+              namespace: ${metadata.namespace}
+            spec:
+              replicas: ${environmentConfigs.replicas}
+              revisionHistoryLimit: 3
+              selector:
+                matchLabels: ${metadata.podSelectors}
+              strategy:
+                canary:
+                  analysis:
+                    args:
+                      - name: namespace
+                        value: ${metadata.namespace}
+                      - name: canary-hash
+                        valueFrom:
+                          podTemplateHashValue: Latest
+                      - name: requests-metric
+                        value: ${parameters.analysis.requestsMetric}
+                      - name: error-filter
+                        value: ${parameters.analysis.errorFilter}
+                    startingStep: 1
+                    templates:
+                      - clusterScope: true
+                        templateName: success-rate
+                  steps:
+                    - setWeight: 25
+                    - pause: {}
+                    - setWeight: 50
+                    - pause:
+                        duration: 30s
+                    - setWeight: 75
+                    - pause:
+                        duration: 30s
+              workloadRef:
+                apiVersion: apps/v1
+                kind: Deployment
+                name: ${metadata.name}
+                scaleDown: never
+        - id: service
+          includeWhen: ${size(workload.endpoints) > 0}
+          targetPlane: dataplane
+          template:
+            apiVersion: v1
+            kind: Service
+            metadata:
+              labels: ${metadata.labels}
+              name: ${metadata.componentName}
+              namespace: ${metadata.namespace}
+            spec:
+              ports: ${workload.toServicePorts()}
+              selector: ${metadata.podSelectors}
+              type: ClusterIP
+        - id: prometheus-scrape
+          targetPlane: dataplane
+          template:
+            apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata:
+              labels: ${metadata.labels}
+              name: ${metadata.name}-prometheus-scrape
+              namespace: ${metadata.namespace}
+            spec:
+              ingress:
+                - from:
+                    - namespaceSelector:
+                        matchLabels:
+                          kubernetes.io/metadata.name: openchoreo-observability-plane
+                      podSelector:
+                        matchLabels:
+                          app.kubernetes.io/name: prometheus
+                          operator.prometheus.io/name: openchoreo-observability
+                  ports:
+                    - port: http
+                      protocol: TCP
+              podSelector:
+                matchLabels: ${metadata.podSelectors}
+              policyTypes:
+                - Ingress
+        - forEach: ${workload.endpoints.transformMap(name, ep, "external" in ep.visibility && ep.type in ["HTTP", "GraphQL", "Websocket"], ep)}
+          id: httproute-external
+          targetPlane: dataplane
+          template:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: HTTPRoute
+            metadata:
+              labels: '${oc_merge(metadata.labels, {"openchoreo.dev/endpoint-name": endpoint.key, "openchoreo.dev/endpoint-visibility": "external"})}'
+              name: ${oc_generate_name(metadata.componentName, endpoint.key)}
+              namespace: ${metadata.namespace}
+            spec:
+              hostnames: |
+                ${[gateway.ingress.external.?http, gateway.ingress.external.?https]
+                  .filter(g, g.hasValue()).map(g, g.value().host).distinct()
+                  .map(h, metadata.environmentName + "-" + metadata.componentNamespace + "." + h)}
+              parentRefs:
+                - name: ${gateway.ingress.external.name}
+                  namespace: ${gateway.ingress.external.namespace}
+              rules:
+                - matches:
+                    - path:
+                        type: PathPrefix
+                        value: /${metadata.componentName}-${endpoint.key}/metrics
+                - backendRefs:
+                    - name: ${metadata.componentName}
+                      port: ${endpoint.value.port}
+                  filters:
+                    - type: URLRewrite
+                      urlRewrite:
+                        path:
+                          replacePrefixMatch: ${endpoint.value.?basePath.orValue("/")}
+                          type: ReplacePrefixMatch
+                    - cors:
+                        allowCredentials: false
+                        allowHeaders:
+                          - '*'
+                        allowMethods:
+                          - GET
+                          - POST
+                          - PUT
+                          - DELETE
+                          - PATCH
+                          - OPTIONS
+                          - HEAD
+                        allowOrigins:
+                          - '*'
+                        exposeHeaders:
+                          - '*'
+                      type: CORS
+                  matches:
+                    - path:
+                        type: PathPrefix
+                        value: /${metadata.componentName}-${endpoint.key}
+          var: endpoint
+        - forEach: ${workload.endpoints.transformMap(name, ep, "internal" in ep.visibility && ep.type in ["HTTP", "GraphQL", "Websocket"], ep)}
+          id: httproute-internal
+          targetPlane: dataplane
+          template:
+            apiVersion: gateway.networking.k8s.io/v1
+            kind: HTTPRoute
+            metadata:
+              labels: '${oc_merge(metadata.labels, {"openchoreo.dev/endpoint-name": endpoint.key, "openchoreo.dev/endpoint-visibility": "internal"})}'
+              name: ${oc_generate_name(metadata.componentName, endpoint.key, "internal")}
+              namespace: ${metadata.namespace}
+            spec:
+              hostnames: |
+                ${[gateway.ingress.internal.?http, gateway.ingress.internal.?https]
+                  .filter(g, g.hasValue()).map(g, g.value().host).distinct()
+                  .map(h, metadata.environmentName + "-" + metadata.componentNamespace + "." + h)}
+              parentRefs:
+                - name: ${gateway.ingress.internal.name}
+                  namespace: ${gateway.ingress.internal.namespace}
+              rules:
+                - backendRefs:
+                    - name: ${metadata.componentName}
+                      port: ${endpoint.value.port}
+                  filters:
+                    - type: URLRewrite
+                      urlRewrite:
+                        path:
+                          replacePrefixMatch: ${endpoint.value.?basePath.orValue("/")}
+                          type: ReplacePrefixMatch
+                  matches:
+                    - path:
+                        type: PathPrefix
+                        value: /${metadata.componentName}-${endpoint.key}
+          var: endpoint
+        - forEach: ${configurations.toConfigFileList()}
+          id: file-config
+          targetPlane: dataplane
+          template:
+            apiVersion: v1
+            data:
+              ${config.name}: |
+                ${config.value}
+            kind: ConfigMap
+            metadata:
+              name: ${config.resourceName}
+              namespace: ${metadata.namespace}
+          var: config
+        - forEach: ${configurations.toSecretEnvsByContainer()}
+          id: secret-env-external
+          targetPlane: dataplane
+          template:
+            apiVersion: external-secrets.io/v1
+            kind: ExternalSecret
+            metadata:
+              name: ${secretEnv.resourceName}
+              namespace: ${metadata.namespace}
+            spec:
+              data: |
+                ${secretEnv.envs.map(secret, {
+                  "secretKey": secret.name,
+                  "remoteRef": {
+                    "key": secret.remoteRef.key,
+                    ?"property": secret.remoteRef.?property
+                  }
+                })}
+              refreshInterval: 15s
+              secretStoreRef:
+                kind: ClusterSecretStore
+                name: ${dataplane.secretStore}
+              target:
+                creationPolicy: Owner
+                name: ${secretEnv.resourceName}
+          var: secretEnv
+        - forEach: ${configurations.toSecretFileList()}
+          id: secret-file-external
+          targetPlane: dataplane
+          template:
+            apiVersion: external-secrets.io/v1
+            kind: ExternalSecret
+            metadata:
+              name: ${file.resourceName}
+              namespace: ${metadata.namespace}
+            spec:
+              data:
+                - remoteRef:
+                    key: ${file.remoteRef.key}
+                    property: |
+                      ${has(file.remoteRef.property) ? file.remoteRef.property : oc_omit()}
+                  secretKey: ${file.name}
+              refreshInterval: 15s
+              secretStoreRef:
+                kind: ClusterSecretStore
+                name: ${dataplane.secretStore}
+              target:
+                creationPolicy: Owner
+                name: ${file.resourceName}
+          var: file
+      workloadType: deployment
+  owner:
+    componentName: rollout-drill
+    projectName: rollout-drill
+  workload:
+    container:
+      env:
+        - key: APP_VERSION
+          value: 1.0.0
+        - key: FAULT_EVERY
+          value: "0"
+      image: ghcr.io/u-ways/oss-platform/rollout-probe:6bd26a53e71613701cc8060fec7d8b7761c1964d@sha256:a4a57adaf764032a44d90d08364db18df94226e9c884f1d6f85b720fab62e3d1
+    endpoints:
+      http:
+        port: 8080
+        type: HTTP
