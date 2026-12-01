@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api
+  namespace: dp-default-demo-staging-5e6f7a8b
+  labels:
+    app: api
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+  containers:
+    - name: app
+      image: nginxinc/nginx-unprivileged:1.27-alpine
+      securityContext:
+        privileged: true

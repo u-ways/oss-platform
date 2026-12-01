@@ -1,0 +1,42 @@
+# gator verify: every example of this policy, against its own constraint.
+kind: Suite
+apiVersion: test.gatekeeper.sh/v1alpha1
+metadata:
+  name: cell-labels
+tests:
+  - name: protect-cell-environment-labels
+    template: template.yaml
+    constraint: constraint.yaml
+    cases:
+      - name: allowed-no-namespace-labels
+        object: examples/allowed-no-namespace-labels.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-team-label
+        object: examples/allowed-team-label.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: denied-environment-label-override
+        object: examples/denied-environment-label-override.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^ProjectReleaseBinding default/smoke-staging must not set the namespace label openchoreo\.dev/environment:
+              labels under openchoreo\.dev/ are set by OpenChoreo and decide which guardrails apply\. Remove it from
+              spec\.environmentConfigs\.namespaceLabels\.$'
+            violations: 1
+      - name: denied-other-openchoreo-label
+        object: examples/denied-other-openchoreo-label.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^ProjectReleaseBinding default/smoke-staging must not set the namespace label openchoreo\.dev/project:
+              labels under openchoreo\.dev/ are set by OpenChoreo and decide which guardrails apply\. Remove it from
+              spec\.environmentConfigs\.namespaceLabels\.$'
+            violations: 1

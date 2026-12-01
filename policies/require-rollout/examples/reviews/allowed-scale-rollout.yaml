@@ -1,0 +1,41 @@
+apiVersion: admission.k8s.io/v1
+kind: AdmissionReview
+request:
+  uid: 00000000-0000-4000-8000-0000000000ff
+  kind: &id001
+    group: autoscaling
+    version: v1
+    kind: Scale
+  resource: &id002
+    group: argoproj.io
+    version: v1alpha1
+    resource: rollouts
+  subResource: scale
+  requestKind: *id001
+  requestResource: *id002
+  requestSubResource: scale
+  name: api
+  namespace: dp-default-demo-production-1a2b3c4d
+  operation: UPDATE
+  userInfo:
+    username: kubernetes-admin
+    groups:
+      - system:masters
+      - system:authenticated
+  object:
+    apiVersion: autoscaling/v1
+    kind: Scale
+    metadata:
+      name: api
+      namespace: dp-default-demo-production-1a2b3c4d
+    spec:
+      replicas: 3
+  oldObject:
+    apiVersion: autoscaling/v1
+    kind: Scale
+    metadata:
+      name: api
+      namespace: dp-default-demo-production-1a2b3c4d
+    spec:
+      replicas: 2
+  dryRun: false

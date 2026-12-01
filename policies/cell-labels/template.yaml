@@ -1,0 +1,46 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: protectedcelllabels
+  annotations:
+    description: >-
+      Denies a ProjectReleaseBinding that sets a namespace label under a protected prefix, so
+      no binding can replace the openchoreo.dev/environment label that OpenChoreo puts on its
+      cell namespace and that decides which guardrails apply there.
+spec:
+  crd:
+    spec:
+      names:
+        kind: ProtectedCellLabels
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            protectedPrefixes:
+              type: array
+              items:
+                type: string
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      code:
+        - engine: Rego
+          source:
+            version: "v1"
+            rego: |
+              package protectedcelllabels
+
+              # OpenChoreo merges spec.environmentConfigs.namespaceLabels over its own labels when it
+              # renders the cell namespace, so a binding could otherwise replace openchoreo.dev/environment
+              # and move its cell out of the guardrails' scope.
+              namespace_labels := object.get(input.review.object, ["spec", "environmentConfigs", "namespaceLabels"], {})
+
+              violation contains {"msg": msg} if {
+                some key, _ in namespace_labels
+                some prefix in object.get(input.parameters, "protectedPrefixes", [])
+                startswith(key, prefix)
+                msg := sprintf(concat(" ", [
+                  "ProjectReleaseBinding %v/%v must not set the namespace label %v:",
+                  "labels under %v are set by OpenChoreo and decide which guardrails apply.",
+                  "Remove it from spec.environmentConfigs.namespaceLabels.",
+                ]), [input.review.object.metadata.namespace, input.review.object.metadata.name, key, prefix])
+              }

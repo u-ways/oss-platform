@@ -1,0 +1,104 @@
+# gator verify: every example of this policy, against its own constraint.
+kind: Suite
+apiVersion: test.gatekeeper.sh/v1alpha1
+metadata:
+  name: root-prevention
+tests:
+  - name: enforce-falco-root-prevention
+    template: template.yaml
+    constraint: constraint.yaml
+    cases:
+      - name: allowed-deployment
+        object: examples/allowed-deployment.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-rollout
+        object: examples/allowed-rollout.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-pod
+        object: examples/allowed-pod.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-container-overrides-pod
+        object: examples/allowed-container-overrides-pod.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-unpoliced-namespace
+        object: examples/allowed-unpoliced-namespace.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: denied-deployment-unset-uid
+        object: examples/denied-deployment-unset-uid.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container app is configured to run as root \(UID: -1\)\. Falco security policy violation\.$'
+            violations: 1
+      - name: denied-rollout-root
+        object: examples/denied-rollout-root.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container app is configured to run as root \(UID: 0\)\. Falco security policy violation\.$'
+            violations: 1
+      - name: denied-pod-root
+        object: examples/denied-pod-root.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container app is configured to run as root \(UID: 0\)\. Falco security policy violation\.$'
+            violations: 1
+      - name: denied-pod-privileged
+        object: examples/denied-pod-privileged.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container app is running in privileged mode\. Falco security policy violation\.$'
+            violations: 1
+      - name: denied-container-overrides-to-root
+        object: examples/denied-container-overrides-to-root.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container app is configured to run as root \(UID: 0\)\. Falco security policy violation\.$'
+            violations: 1
+      - name: denied-init-container-root
+        object: examples/denied-init-container-root.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container init is configured to run as root \(UID: 0\)\. Falco security policy violation\.$'
+            violations: 1
+      - name: denied-rollout-privileged
+        object: examples/denied-rollout-privileged.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container app is running in privileged mode\. Falco security policy violation\.$'
+            violations: 1
+      - name: denied-ephemeral-container-root
+        object: examples/reviews/denied-ephemeral-container-root.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Container debugger is configured to run as root \(UID: 0\)\. Falco security policy violation\.$'
+            violations: 1

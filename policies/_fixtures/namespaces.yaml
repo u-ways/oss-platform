@@ -1,0 +1,37 @@
+# Namespaces for gator's inventory (design D8 of add-policy-guardrails). Every namespaced case
+# lists this file, so the constraints' namespaceSelector sees the labels OpenChoreo puts on its
+# cells. `just verify-policies` maps each fixture to a live test namespace with the same labels.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dp-default-demo-development-0a1b2c3d
+  labels:
+    openchoreo.dev/environment: development
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dp-default-demo-staging-5e6f7a8b
+  labels:
+    openchoreo.dev/environment: staging
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dp-default-demo-production-1a2b3c4d
+  labels:
+    openchoreo.dev/environment: production
+---
+# A system namespace: no environment label, so no workload policy evaluates it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openchoreo-data-plane
+---
+# The control-plane namespace where ProjectReleaseBindings live.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: default
+  labels:
+    openchoreo.dev/control-plane: "true"

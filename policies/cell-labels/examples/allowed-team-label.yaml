@@ -1,0 +1,12 @@
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: smoke-staging
+  namespace: default
+spec:
+  environment: staging
+  owner:
+    projectName: smoke
+  environmentConfigs:
+    namespaceLabels:
+      oss-platform.dev/team: payments

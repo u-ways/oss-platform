@@ -1,0 +1,117 @@
+# gator verify: every example of this policy, against its own constraint.
+kind: Suite
+apiVersion: test.gatekeeper.sh/v1alpha1
+metadata:
+  name: require-rollout
+tests:
+  - name: production-requires-argo-rollouts
+    template: template.yaml
+    constraint: constraint.yaml
+    cases:
+      - name: allowed-deployment-replicas-zero
+        object: examples/allowed-deployment-replicas-zero.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-deployment-staging
+        object: examples/allowed-deployment-staging.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-deployment-system
+        object: examples/allowed-deployment-system.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-rollout-canary
+        object: examples/allowed-rollout-canary.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-rollout-blue-green
+        object: examples/allowed-rollout-blue-green.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-rollout-workload-ref
+        object: examples/allowed-rollout-workload-ref.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-replicaset-owned-by-rollout
+        object: examples/allowed-replicaset-owned-by-rollout.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-pod-owned-by-replicaset
+        object: examples/allowed-pod-owned-by-replicaset.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: denied-deployment-in-production
+        object: examples/denied-deployment-in-production.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Deployment dp-default-demo-production-1a2b3c4d/api is not allowed: production workloads must use an
+              Argo Rollout \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\. To keep
+              the Deployment, set replicas: 0 and reference it from a Rollout via spec\.workloadRef\.$'
+            violations: 1
+      - name: denied-rollout-no-strategy
+        object: examples/denied-rollout-no-strategy.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Rollout dp-default-demo-production-1a2b3c4d/api must define spec\.strategy\.canary or spec\.strategy\.blueGreen\.$'
+            violations: 1
+      - name: denied-replicaset-in-production
+        object: examples/denied-replicaset-in-production.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^ReplicaSet dp-default-demo-production-1a2b3c4d/api-5d8f7b9c4 is not allowed: production workloads must
+              use an Argo Rollout \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\.
+              Only ReplicaSets owned by a Rollout or a Deployment are admitted\.$'
+            violations: 1
+      - name: denied-bare-pod-in-production
+        object: examples/denied-bare-pod-in-production.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Pod dp-default-demo-production-1a2b3c4d/api is not allowed: production workloads must use an Argo Rollout
+              \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\. Only Pods created
+              by a controller are admitted\.$'
+            violations: 1
+      - name: denied-scale-deployment
+        object: examples/reviews/denied-scale-deployment.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Deployment dp-default-demo-production-1a2b3c4d/api cannot be scaled to 3 replicas in production: scale
+              the Argo Rollout that references it via spec\.workloadRef instead\.$'
+            violations: 1
+      - name: allowed-scale-to-zero
+        object: examples/reviews/allowed-scale-to-zero.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-scale-rollout
+        object: examples/reviews/allowed-scale-rollout.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"

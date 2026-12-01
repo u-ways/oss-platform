@@ -1,0 +1,32 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: CodeCoverageSimple
+metadata:
+  name: enforce-code-coverage-simple
+spec:
+  enforcementAction: deny
+  match:
+    kinds:
+      - apiGroups:
+          - apps
+        kinds:
+          - Deployment
+      - apiGroups:
+          - argoproj.io
+        kinds:
+          - Rollout
+    namespaceSelector:
+      matchExpressions:
+        - key: openchoreo.dev/environment
+          operator: In
+          values:
+            - staging
+            - production
+  parameters:
+    minimumCoverage: 80
+    # Lab data: illustrative fixture values, not coverage reports. Keys are exactly the
+    # workload's commit-sha value (7 to 40 lower-case hex characters, quoted; use the full SHA).
+    # Changed by pull request, published with `just apply-policies`.
+    coverageData:
+      "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678": 85 # passes
+      "b2c3d4e5f60718293a4b5c6d7e8f9012345678a1": 72 # below the minimum
+      "c3d4e5f60718293a4b5c6d7e8f9012345678a1b2": 80 # exactly the minimum

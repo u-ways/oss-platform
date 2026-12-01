@@ -1,0 +1,31 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequireArgoRollout
+metadata:
+  name: production-requires-argo-rollouts
+spec:
+  enforcementAction: deny
+  match:
+    kinds:
+      - apiGroups:
+          - apps
+        kinds:
+          - Deployment
+          - ReplicaSet
+      - apiGroups:
+          - argoproj.io
+        kinds:
+          - Rollout
+      - apiGroups:
+          - autoscaling
+        kinds:
+          - Scale
+      - apiGroups:
+          - ""
+        kinds:
+          - Pod
+    namespaceSelector:
+      matchExpressions:
+        - key: openchoreo.dev/environment
+          operator: In
+          values:
+            - production

@@ -1,0 +1,52 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: falcorootprevention
+  annotations:
+    description: >-
+      Denies a Pod, Deployment or Rollout when any container, init container or ephemeral
+      container runs as root (an effective runAsUser of 0, or none at all) or runs privileged.
+      The container's runAsUser wins over the pod's.
+spec:
+  crd:
+    spec:
+      names:
+        kind: FalcoRootPrevention
+      validation:
+        openAPIV3Schema:
+          type: object
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      code:
+        - engine: Rego
+          source:
+            version: "v1"
+            rego: |
+              package falcorootprevention
+
+              pod_spec := input.review.object.spec if input.review.kind.kind == "Pod"
+
+              pod_spec := input.review.object.spec.template.spec if input.review.kind.kind != "Pod"
+
+              containers contains c if {
+                some field in ["containers", "initContainers", "ephemeralContainers"]
+                some c in object.get(pod_spec, field, [])
+              }
+
+              pod_uid := object.get(object.get(pod_spec, "securityContext", {}), "runAsUser", -1)
+
+              # The container's runAsUser wins over the pod's; unset in both places counts as root (-1).
+              effective_uid(c) := object.get(object.get(c, "securityContext", {}), "runAsUser", pod_uid)
+
+              violation contains {"msg": msg} if {
+                some c in containers
+                uid := effective_uid(c)
+                uid <= 0
+                msg := sprintf("Container %v is configured to run as root (UID: %v). Falco security policy violation.", [c.name, uid])
+              }
+
+              violation contains {"msg": msg} if {
+                some c in containers
+                object.get(object.get(c, "securityContext", {}), "privileged", false) == true
+                msg := sprintf("Container %v is running in privileged mode. Falco security policy violation.", [c.name])
+              }

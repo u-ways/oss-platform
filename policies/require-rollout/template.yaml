@@ -1,0 +1,89 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequireargorollout
+  annotations:
+    description: >-
+      Production workloads run as Argo Rollouts with a canary or blueGreen strategy. Denies a
+      running Deployment (replicas 0 stays allowed for spec.workloadRef), scaling such a
+      Deployment back up, a ReplicaSet that no Rollout or Deployment owns, a Pod without an
+      owner, and a Rollout without a progressive strategy. Each denial says how to fix it.
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequireArgoRollout
+      validation:
+        openAPIV3Schema:
+          type: object
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      code:
+        - engine: Rego
+          source:
+            version: "v1"
+            rego: |
+              package k8srequireargorollout
+
+              fix := "To keep the Deployment, set replicas: 0 and reference it from a Rollout via spec.workloadRef."
+
+              rollout_rule := concat(" ", [
+                "production workloads must use an Argo Rollout (apiVersion: argoproj.io/v1alpha1, kind: Rollout)",
+                "with a canary or blueGreen strategy.",
+              ])
+
+              obj := input.review.object
+
+              ref := sprintf("%v/%v", [obj.metadata.namespace, obj.metadata.name])
+
+              # 1. No running Deployment in production. replicas: 0 stays allowed so a Rollout
+              #    can adopt its pod template with spec.workloadRef.
+              violation contains {"msg": msg} if {
+                input.review.kind.kind == "Deployment"
+                object.get(obj.spec, "replicas", 1) != 0
+                msg := sprintf("Deployment %v is not allowed: %v %v", [ref, rollout_rule, fix])
+              }
+
+              # 2. The scale subresource must not bring such a Deployment back to life.
+              violation contains {"msg": msg} if {
+                input.review.kind.kind == "Scale"
+                input.review.resource.resource == "deployments"
+                replicas := object.get(obj.spec, "replicas", 0)
+                replicas != 0
+                msg := sprintf(concat(" ", [
+                  "Deployment %v/%v cannot be scaled to %v replicas in production:",
+                  "scale the Argo Rollout that references it via spec.workloadRef instead.",
+                ]), [input.review.namespace, input.review.name, replicas])
+              }
+
+              # 3. A Rollout must use a progressive strategy.
+              violation contains {"msg": msg} if {
+                input.review.kind.kind == "Rollout"
+                strategy := object.get(obj.spec, "strategy", {})
+                not strategy.canary
+                not strategy.blueGreen
+                msg := sprintf("Rollout %v must define spec.strategy.canary or spec.strategy.blueGreen.", [ref])
+              }
+
+              # 4. A ReplicaSet must belong to a Rollout or a Deployment, so a bare ReplicaSet
+              #    cannot stand in for a Deployment.
+              violation contains {"msg": msg} if {
+                input.review.kind.kind == "ReplicaSet"
+                not owned_by({"Rollout", "Deployment"})
+                msg := sprintf(
+                  "ReplicaSet %v is not allowed: %v Only ReplicaSets owned by a Rollout or a Deployment are admitted.",
+                  [ref, rollout_rule],
+                )
+              }
+
+              # 5. A Pod must have been created by a controller.
+              violation contains {"msg": msg} if {
+                input.review.kind.kind == "Pod"
+                count(object.get(obj.metadata, "ownerReferences", [])) == 0
+                msg := sprintf("Pod %v is not allowed: %v Only Pods created by a controller are admitted.", [ref, rollout_rule])
+              }
+
+              owned_by(kinds) if {
+                some owner in object.get(obj.metadata, "ownerReferences", [])
+                owner.kind in kinds
+              }

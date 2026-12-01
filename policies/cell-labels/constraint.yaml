@@ -1,0 +1,16 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: ProtectedCellLabels
+metadata:
+  name: protect-cell-environment-labels
+spec:
+  enforcementAction: deny
+  # Every namespace: bindings live in the control-plane namespaces, not in the cells.
+  match:
+    kinds:
+      - apiGroups:
+          - openchoreo.dev
+        kinds:
+          - ProjectReleaseBinding
+  parameters:
+    protectedPrefixes:
+      - openchoreo.dev/

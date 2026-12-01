@@ -1,0 +1,24 @@
+# gator verify: every example of this policy, against its own constraint.
+kind: Suite
+apiVersion: test.gatekeeper.sh/v1alpha1
+metadata:
+  name: required-labels
+tests:
+  - name: ns-must-have-gk
+    template: template.yaml
+    constraint: constraint.yaml
+    cases:
+      - name: allowed-labelled
+        object: examples/allowed-labelled.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-out-of-scope
+        object: examples/allowed-out-of-scope.yaml
+        assertions:
+          - violations: "no"
+      - name: denied-unlabelled
+        object: examples/denied-unlabelled.yaml
+        assertions:
+          - violations: 1
+          - message: '^you must provide labels: \{"admission"\}$'
+            violations: 1

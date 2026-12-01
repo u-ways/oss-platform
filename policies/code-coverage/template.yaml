@@ -1,0 +1,59 @@
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: codecoveragesimple
+  annotations:
+    description: >-
+      Denies a Deployment or Rollout whose commit-sha annotation is missing or empty, has no
+      coverage data, or names a commit whose recorded coverage is below the minimum.
+spec:
+  crd:
+    spec:
+      names:
+        kind: CodeCoverageSimple
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            minimumCoverage:
+              type: number
+              minimum: 0
+              maximum: 100
+            coverageData:
+              description: Coverage in percent keyed by the exact commit-sha value.
+              type: object
+              additionalProperties:
+                type: number
+                minimum: 0
+                maximum: 100
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      code:
+        - engine: Rego
+          source:
+            version: "v1"
+            rego: |
+              package codecoveragesimple
+
+              # Deployment and Rollout both carry the annotation on the object's own metadata.
+              commit_sha := object.get(object.get(input.review.object.metadata, "annotations", {}), "commit-sha", "")
+
+              coverage_data := object.get(input.parameters, "coverageData", {})
+
+              minimum := object.get(input.parameters, "minimumCoverage", 80)
+
+              violation contains {"msg": "Missing required annotation: commit-sha"} if {
+                commit_sha == ""
+              }
+
+              violation contains {"msg": msg} if {
+                commit_sha != ""
+                not coverage_data[commit_sha]
+                msg := sprintf("No coverage data found for commit %v", [commit_sha])
+              }
+
+              violation contains {"msg": msg} if {
+                coverage := coverage_data[commit_sha]
+                coverage < minimum
+                msg := sprintf("Code coverage %v%% is below required minimum of %v%% for commit %v", [coverage, minimum, commit_sha])
+              }

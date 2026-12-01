@@ -1,0 +1,82 @@
+# gator verify: every example of this policy, against its own constraint.
+kind: Suite
+apiVersion: test.gatekeeper.sh/v1alpha1
+metadata:
+  name: code-coverage
+tests:
+  - name: enforce-code-coverage-simple
+    template: template.yaml
+    constraint: constraint.yaml
+    cases:
+      - name: allowed-deployment
+        object: examples/allowed-deployment.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-rollout
+        object: examples/allowed-rollout.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-boundary
+        object: examples/allowed-boundary.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: allowed-unpoliced-namespace
+        object: examples/allowed-unpoliced-namespace.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: "no"
+      - name: denied-deployment-low-coverage
+        object: examples/denied-deployment-low-coverage.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Code coverage 72% is below required minimum of 80% for commit b2c3d4e5f60718293a4b5c6d7e8f9012345678a1$'
+            violations: 1
+      - name: denied-rollout-low-coverage
+        object: examples/denied-rollout-low-coverage.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Code coverage 72% is below required minimum of 80% for commit b2c3d4e5f60718293a4b5c6d7e8f9012345678a1$'
+            violations: 1
+      - name: denied-deployment-missing-sha
+        object: examples/denied-deployment-missing-sha.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Missing required annotation: commit-sha$'
+            violations: 1
+      - name: denied-rollout-missing-sha
+        object: examples/denied-rollout-missing-sha.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Missing required annotation: commit-sha$'
+            violations: 1
+      - name: denied-deployment-unknown-sha
+        object: examples/denied-deployment-unknown-sha.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^No coverage data found for commit deadbeef$'
+            violations: 1
+      - name: denied-rollout-unknown-sha
+        object: examples/denied-rollout-unknown-sha.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^No coverage data found for commit deadbeef$'
+            violations: 1
