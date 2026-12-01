@@ -205,7 +205,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `tests/diff-rulesets.bats` (D9 row). Verify that the bats tests pass.
 - [x] 8.5 Add `scripts/apply-repo-settings.sh`, its recipe and
   `tests/apply-repo-settings.bats` (D9 row). Verify that the bats tests pass.
-- [ ] 8.6 Add `scripts/merge-pr.sh` (D12), its recipe and `tests/merge-pr.bats` (D9
+- [x] 8.6 Add `scripts/merge-pr.sh` (D12), its recipe and `tests/merge-pr.bats` (D9
   row). Verify that the bats tests pass and that no test path reaches `gh pr merge`
   unless every required check is green.
 

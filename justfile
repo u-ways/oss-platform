@@ -64,6 +64,12 @@ diff-rulesets:
 apply-repo-settings:
     scripts/apply-repo-settings.sh
 
+# Squash-merge a pull request once its required checks are green on its head commit
+[group('github')]
+[positional-arguments]
+merge-pr number:
+    scripts/merge-pr.sh "$@"
+
 # Replace the draft release with one for the next version (CI runs this on main)
 [group('release')]
 draft-release:
