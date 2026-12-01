@@ -25,7 +25,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 # The installer table: one entry per tool in tool_spec below.
-TOOLS=(just shellcheck actionlint yq openspec uv bats k3d kubectl helm kubectl-argo-rollouts gator occ promtool)
+TOOLS=(just shellcheck actionlint yq openspec uv bats k3d kubectl helm kubectl-argo-rollouts gator occ promtool kustomize)
 
 # pick <amd64 name> <arm64 name>: the upstream name of this machine's architecture
 pick() {
@@ -121,6 +121,12 @@ tool_spec() {
       KIND=tar.gz
       URL="https://github.com/prometheus/prometheus/releases/download/v${v}/prometheus-${v}.linux-${a}.tar.gz"
       MEMBERS=("prometheus-${v}.linux-${a}/promtool=promtool")
+      ;;
+    kustomize)
+      a=$(pick amd64 arm64)
+      KIND=tar.gz
+      URL="https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv${v}/kustomize_v${v}_linux_${a}.tar.gz"
+      MEMBERS=("kustomize=kustomize")
       ;;
     *)
       return 1
