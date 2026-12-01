@@ -16,6 +16,7 @@ import "just/foundation.just"
 import "just/openchoreo.just"
 import "just/policy-guardrails.just"
 import "just/observability.just"
+import "just/progressive-delivery.just"
 
 # List the recipes
 default:
