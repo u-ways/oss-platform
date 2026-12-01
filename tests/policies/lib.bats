@@ -86,7 +86,8 @@ GATEKEEPER_PROBE_IMAGE_VERSION=8.20.0 GATEKEEPER_PROBE_IMAGE_DIGEST=sha256:ccc
   [[ "$output" == *"/require-rollout/examples/allowed-deployment-replicas-zero.yaml"* ]]
   [[ "$output" == *"/require-rollout/examples/denied-bare-pod-in-production.yaml"* ]]
   [[ "$output" != *reviews* ]]
-  [ "${#lines[@]}" -eq 12 ]
+  [ "${#lines[@]}" -eq "$(find "$REPO_ROOT/policies/require-rollout/examples" -maxdepth 1 -name '*.yaml' | wc -l)" ]
+  [ "${#lines[@]}" -eq 16 ]
 }
 
 @test "the fixture lookups read the namespace labels" {

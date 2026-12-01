@@ -94,6 +94,46 @@ tests:
               \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\. Only Pods created
               by a controller are admitted\.$'
             violations: 1
+      - name: denied-replicaset-non-controller-owner
+        object: examples/denied-replicaset-non-controller-owner.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^ReplicaSet dp-default-demo-production-1a2b3c4d/api-5d8f7b9c4 is not allowed: production workloads must
+              use an Argo Rollout \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\.
+              Only ReplicaSets owned by a Rollout or a Deployment are admitted\.$'
+            violations: 1
+      - name: denied-replicaset-owner-of-another-group
+        object: examples/denied-replicaset-owner-of-another-group.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^ReplicaSet dp-default-demo-production-1a2b3c4d/api-5d8f7b9c4 is not allowed: production workloads must
+              use an Argo Rollout \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\.
+              Only ReplicaSets owned by a Rollout or a Deployment are admitted\.$'
+            violations: 1
+      - name: denied-pod-non-controller-owner
+        object: examples/denied-pod-non-controller-owner.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Pod dp-default-demo-production-1a2b3c4d/api-5d8f7b9c4-x2k9q is not allowed: production workloads must use
+              an Argo Rollout \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\. Only
+              Pods created by a controller are admitted\.$'
+            violations: 1
+      - name: denied-pod-owned-by-configmap
+        object: examples/denied-pod-owned-by-configmap.yaml
+        inventory:
+          - ../_fixtures/namespaces.yaml
+        assertions:
+          - violations: 1
+          - message: '^Pod dp-default-demo-production-1a2b3c4d/api-5d8f7b9c4-x2k9q is not allowed: production workloads must use
+              an Argo Rollout \(apiVersion: argoproj\.io/v1alpha1, kind: Rollout\) with a canary or blueGreen strategy\. Only
+              Pods created by a controller are admitted\.$'
+            violations: 1
       - name: denied-scale-deployment
         object: examples/reviews/denied-scale-deployment.yaml
         inventory:

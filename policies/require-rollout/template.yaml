@@ -6,8 +6,9 @@ metadata:
     description: >-
       Production workloads run as Argo Rollouts with a canary or blueGreen strategy. Denies a
       running Deployment (replicas 0 stays allowed for spec.workloadRef), scaling such a
-      Deployment back up, a ReplicaSet that no Rollout or Deployment owns, a Pod without an
-      owner, and a Rollout without a progressive strategy. Each denial says how to fix it.
+      Deployment back up, a ReplicaSet that no Rollout or Deployment controls, a Pod that no
+      ReplicaSet, StatefulSet, DaemonSet or Job controls, and a Rollout without a progressive
+      strategy. Each denial says how to fix it.
 spec:
   crd:
     spec:
@@ -72,27 +73,33 @@ spec:
                 msg := sprintf("Rollout %v must define spec.strategy.canary or spec.strategy.blueGreen.", [ref])
               }
 
-              # 4. A ReplicaSet must belong to a Rollout or a Deployment, so a bare ReplicaSet
+              # 4. A ReplicaSet must be controlled by a Rollout or a Deployment, so a bare ReplicaSet
               #    cannot stand in for a Deployment.
               violation contains {"msg": msg} if {
                 judged
                 input.review.kind.kind == "ReplicaSet"
-                not owned_by({"Rollout", "Deployment"})
+                not controlled_by({"argoproj.io/v1alpha1/Rollout", "apps/v1/Deployment"})
                 msg := sprintf(
                   "ReplicaSet %v is not allowed: %v Only ReplicaSets owned by a Rollout or a Deployment are admitted.",
                   [ref, rollout_rule],
                 )
               }
 
-              # 5. A Pod must have been created by a controller.
+              # 5. A Pod must have been created by a controller: a ReplicaSet, or one of the kinds this
+              #    rule leaves alone (StatefulSet, DaemonSet, Job).
               violation contains {"msg": msg} if {
                 judged
                 input.review.kind.kind == "Pod"
-                count(object.get(obj.metadata, "ownerReferences", [])) == 0
+                not controlled_by({"apps/v1/ReplicaSet", "apps/v1/StatefulSet", "apps/v1/DaemonSet", "batch/v1/Job"})
                 msg := sprintf("Pod %v is not allowed: %v Only Pods created by a controller are admitted.", [ref, rollout_rule])
               }
 
-              owned_by(kinds) if {
+              # Only the controller reference counts (controller: true, which a controller sets on what it
+              # creates), matched by group, version and kind: any other owner reference, such as one that
+              # points at a ConfigMap, proves nothing. Owner references are written by the client, so this
+              # is no proof that the owner exists (see the known gaps in policies/README.md).
+              controlled_by(controllers) if {
                 some owner in object.get(obj.metadata, "ownerReferences", [])
-                owner.kind in kinds
+                object.get(owner, "controller", false) == true
+                sprintf("%v/%v", [owner.apiVersion, owner.kind]) in controllers
               }
