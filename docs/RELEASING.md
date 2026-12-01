@@ -60,6 +60,6 @@ just publish-release
 
 Moving to a new major is a release decision:
 
-1. Record it in an ADR under `docs/adr/`.
+1. Record it in an ADR (see [the decision records](adr/README.md)).
 2. Change `.project-version` in the same pull request. After it merges, the draft becomes
    `v<major>.0.0`.

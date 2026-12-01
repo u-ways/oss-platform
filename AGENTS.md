@@ -7,7 +7,7 @@ copied here.
 
 - **Behaviour:** the specs in [`openspec/specs/`](openspec/specs/); changes in flight in
   [`openspec/changes/`](openspec/changes/).
-- **Decisions:** `docs/adr/README.md`. An ADR wins over any other
+- **Decisions:** [`docs/adr/README.md`](docs/adr/README.md). An ADR wins over any other
   document.
 - **The big picture:** [`docs/masterplan.drawio`](docs/masterplan.drawio).
 - **Commands:** the [`justfile`](justfile) and `just/*.just`; `just` lists them.

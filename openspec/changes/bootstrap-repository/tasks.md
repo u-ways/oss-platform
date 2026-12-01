@@ -213,7 +213,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 - [x] 9.1 Write `AGENTS.md` (D14 outline, generic wording) and `CLAUDE.md` (exactly
   `@AGENTS.md`). Verify that the `docs` step passes.
-- [ ] 9.2 Write `docs/adr/README.md` (rules, statuses, index) and `000-template.md`
+- [x] 9.2 Write `docs/adr/README.md` (rules, statuses, index) and `000-template.md`
   (D16, sentence-case headings). Verify that the `docs` step passes.
 - [ ] 9.3 Write ADR 001 "Build the IDP on OpenChoreo" (D16), Accepted, under about 100
   lines. Verify that every cited URL resolves (`curl -fsIL <url>` exits 0) and that the
