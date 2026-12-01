@@ -87,6 +87,13 @@ behind the Grafana login) or from the command line:
 just query-prometheus 'count by (namespace) (kube_pod_info)'
 ```
 
+Inside the cluster, the NetworkPolicy `grafana-ingress`
+([`networkpolicy-grafana.yaml`](../platform/observability/networkpolicy-grafana.yaml)) admits
+only the platform Prometheus (its scrape) and addresses outside k3s's pod network (the k3d load
+balancer that carries the tunnel, and the node) to Grafana's port. A pod in any other namespace is
+refused, so it cannot lock `admin` with failed logins or read Grafana's `/metrics`.
+`allow-prometheus-api` likewise admits only `monitoring` and `argo-rollouts` to Prometheus.
+
 ## Scrape access
 
 OpenChoreo gives every component pod an ingress NetworkPolicy that admits its declared endpoints
@@ -226,16 +233,21 @@ environment label on the two namespaces, every container non-root) and `guardrai
 without Gatekeeper).
 
 `just test-observability` steps: `default-password-refused` (the run's only failed login),
-`provisioned-dashboard-read-only`, `dashboard-loader`, `scrape-access` (an unlabelled PodMonitor
-behind a deny-all policy reports `up` 0 and fails `scrape-targets-down`; the scrape-access
-template brings it to 1), `other-namespace-refused`, `team-visibility`, `idempotent-install` and
-`provisioning-after-restart`. It removes the namespace `obs-selftest` and its self-test dashboard
+`provisioned-dashboard-read-only`, `dashboard-loader` (the copy in `monitoring` is loaded and
+removed; only then is the same ConfigMap applied in `obs-selftest`, and it must not load within
+90 s), `scrape-access` (an unlabelled PodMonitor behind a deny-all policy reports `up` 0 and fails
+`scrape-targets-down`; the scrape-access template brings it to 1), `other-namespace-refused` (pods
+in `obs-selftest` reach neither Prometheus nor Grafana), `team-visibility`, `idempotent-install`,
+`provisioning-after-restart` and `selftest-target-removed` (once `obs-selftest` is deleted,
+Prometheus scrapes no sample of its target for 30 s). It removes the namespace `obs-selftest` and its self-test dashboard
 however it ends.
 
 ### Offline checks
 
 `just check-observability`: `pins` (one promtool pin), `charts` (archive checksums),
-`module-render` and `grafana-render` (the renders the install applies), `network-policies`,
+`module-render` (including the Prometheus version promtool must match) and `grafana-render` (the
+renders the install applies), `network-policies` (`allow-prometheus-api`, `grafana-ingress` and
+the scrape-access template),
 `registry` (no Prometheus or Alertmanager row, no port 9090, 9091 or 9093), `rollouts-monitor`,
 `dashboards`, `promql-schema`, `promql-rules`, `promql-cases`, `single-stack` (no second
 kube-prometheus-stack, Prometheus Operator chart or image outside this layer's folders),
@@ -281,6 +293,10 @@ well under the 70 % at which the overlay would raise it.
   single-tenant; the upstream default is kept.
 - The dashboard loader's ClusterRole can read ConfigMaps in every namespace, although it watches
   only two; it can read no Secret.
+- `grafana-ingress` must admit the k3d load-balancer container, because the tunnel to the NodePort
+  arrives from it. A pod can still connect to that container's address on the cluster's Docker
+  network and come back to Grafana through it. Reaching Grafana that way needs the address and a
+  deliberate detour; tenant egress policies (`add-team-tenancy`) are the place to close it.
 - Alert routing, long-term storage and Grafana single sign-on through ThunderID are out of scope.
 
 ## Verified on
@@ -332,3 +348,21 @@ observability) exited 0 in 24 minutes. Then `just verify-observability`: 15 pass
 `just verify-openchoreo`: 14 passed, 0 failed (its footprint item leaves this layer's pods to
 `stack-memory-gib`); `just test-observability`: 8 passed, 0 failed, with no `obs-selftest`
 namespace or dashboard left behind.
+
+### 2026-12-01: review follow-ups (task 11)
+
+- Spike for `grafana-ingress` on the live cluster: with the policy in place, `curl
+  127.0.0.1:3000/api/health` on the server (through the k3d load balancer) and the API server proxy
+  both answered; after the Grafana pod was deleted it became Ready again and Prometheus scraped
+  the new pod (`up{job="grafana"}` 1). From a pod in a throwaway namespace,
+  `grafana.monitoring.svc.cluster.local` and the node's port 30030 were refused, while the
+  load-balancer container's own address answered (see Known limits). Without the policy, all
+  three answered.
+- `just install-observability` then applied `grafana-ingress` (field manager `oss-platform`) and
+  `just verify-observability` reported 15 passed, 0 failed.
+- The first `just test-observability` with the new step failed it: the reload that dropped the
+  self-test job came 15 s after its last sample and Prometheus wrote no staleness marker, so an
+  instant `up{job="obs-selftest/obs-selftest"}` still answered 1 three and a half minutes later,
+  with no active target and no such job in the configuration. The step now asks for no sample in
+  the last 30 s. The next run: 9 passed, 0 failed in 3 min 20 s, with no `obs-selftest` namespace
+  or dashboard left behind, and `just verify-observability` 15 passed afterwards.

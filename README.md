@@ -31,6 +31,8 @@ just verify-foundation  # check the cluster layer end to end, one PASS or FAIL l
 just create-platform    # bring the whole platform up: the cluster, then OpenChoreo and later layers
 just verify-openchoreo  # check the OpenChoreo layer end to end
 just verify-policies    # prove the Gatekeeper guardrails live (replays every policy example)
+just verify-observability  # check Prometheus, Grafana, the dashboards and the PromQL checks
+just open-grafana       # forward Grafana to http://localhost:3000 (password: just show-grafana-password)
 just open-portal        # forward the portal, API, observer and apps to this workstation
 just show-openchoreo-credentials  # the console logins, generated per cluster
 ```
@@ -41,7 +43,8 @@ and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platf
 OpenChoreo's planes, logins, occ, MCP and runbooks in
 [`docs/platform-core.md`](docs/platform-core.md), and the Gatekeeper guardrails in
 [`docs/policy-guardrails.md`](docs/policy-guardrails.md) with the policy catalogue in
-[`policies/README.md`](policies/README.md).
+[`policies/README.md`](policies/README.md), and metrics, Grafana and the PromQL checks in
+[`docs/observability.md`](docs/observability.md).
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
