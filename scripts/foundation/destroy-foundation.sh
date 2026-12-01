@@ -39,7 +39,7 @@ IMAGES=("$K3S_IMAGE" "$K3D_PROXY_IMAGE" "$K3D_TOOLS_IMAGE")
 
 delete_cluster() {
   local out status=0
-  out="$("$ROOT/scripts/foundation/delete-cluster.sh" 2>&1)" || status=$?
+  out="$(VERIFY_ROWS='' "$ROOT/scripts/foundation/delete-cluster.sh" 2>&1)" || status=$?
   ((status == 0)) && return 0
   grep -E '^(FAIL |error: )' <<<"$out" || printf '%s\n' "$out"
   return 1

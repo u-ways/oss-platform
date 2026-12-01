@@ -51,8 +51,15 @@ by printing the API URL and the port table.
 
 `just verify-foundation` checks the whole layer on the live cluster and prints one PASS or FAIL
 line per check. It deploys the probe (podinfo from GHCR behind NodePort 30000) first and
-deletes it when it exits, also after a failure or Ctrl+C. With `VERIFY_ROWS` naming a file, it
-also writes one JSON row per check for an aggregate report.
+deletes it when it exits, also after a failure or Ctrl+C.
+
+For an aggregate report, `VERIFY_ROWS` naming a file makes a check script also append one JSON
+row per check to it. The variable does not travel with delegation, because `scripts/on-server.sh`
+sends only the recipe and its arguments, so `verify-foundation` writes rows only when it runs on
+the server, to a path on the server (`VERIFY_ROWS=/tmp/rows.jsonl just verify-foundation` there).
+From the workstation the same command writes no rows and prints a warning that says so.
+`just verify-tunnels`, a workstation recipe, writes its rows on the workstation. Scripts that a
+check script runs in turn never add rows of their own.
 
 | Check | Passes when | Fix |
 | --- | --- | --- |

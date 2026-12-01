@@ -23,9 +23,15 @@ fi
 ports_load || die "the port registry is malformed (see above)"
 PORT="$(ports_field probe workstation)"
 
+# on_server <recipe>: run a server recipe through delegation. Nested scripts report no rows of
+# their own (scripts/lib/report.sh), so VERIFY_ROWS is cleared for them.
+on_server() {
+  VERIFY_ROWS='' "$ROOT/scripts/on-server.sh" "$@"
+}
+
 probe_deleted=0
 cleanup() {
-  ((probe_deleted)) || "$ROOT/scripts/on-server.sh" delete-probe >&2 ||
+  ((probe_deleted)) || on_server delete-probe >&2 ||
     warn "could not delete the probe on the server; run \`just delete-probe\`"
 }
 trap cleanup EXIT
@@ -34,7 +40,7 @@ trap 'exit 143' TERM
 
 tunnel_path() {
   local out status=0
-  out="$("$ROOT/scripts/foundation/open-tunnels.sh" --check --strict probe 2>&1)" || status=$?
+  out="$(VERIFY_ROWS='' "$ROOT/scripts/foundation/open-tunnels.sh" --check --strict probe 2>&1)" || status=$?
   ((status == 0)) && return 0
   grep -E '^(FAIL |error: )' <<<"$out" || printf '%s\n' "$out"
   return 1
@@ -51,9 +57,9 @@ tunnel_closed() {
   fi
 }
 
-check probe-deployed "$ROOT/scripts/on-server.sh" deploy-probe
+check probe-deployed on_server deploy-probe
 check tunnel-path tunnel_path
-if "$ROOT/scripts/on-server.sh" delete-probe >&2; then
+if on_server delete-probe >&2; then
   probe_deleted=1
 fi
 check probe-deleted test "$probe_deleted" = 1

@@ -13,7 +13,11 @@
 # appends one JSON line to it, for the aggregate `verify` to read:
 #   {"v":1,"check":"<name>","status":"pass|fail|warn|skip","seconds":<n>,"detail":"<reason>"}
 # The detail is empty for a pass. Without VERIFY_ROWS nothing is written and the printed output
-# is the same.
+# is the same. The rows describe the script that was asked for them: a script that runs another
+# script reporting through this helper clears the variable for that call
+# (VERIFY_ROWS='' <script>), so nested checks never become rows. The variable does not travel
+# with delegation (scripts/on-server.sh), so a [server] recipe writes rows only when it runs on
+# the server, to a path there.
 #
 # Neither check stops the run. The full output of a failed command, when it has more than one
 # line, goes to stderr, indented.

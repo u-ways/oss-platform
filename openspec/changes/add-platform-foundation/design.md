@@ -490,6 +490,15 @@ Each file is short, passes ShellCheck and has a test file.
     With the variable unset nothing is written and the printed output is unchanged. Layers that
     report from Python (runtime security, team tenancy) write the same rows themselves.
     `add-capstone-demo`'s aggregate `just verify` reads them (and may add `manual`).
+  - the rows belong to the script that was asked for them: a script that runs another script
+    reporting through `report.sh` clears the variable for that call (`VERIFY_ROWS=''`), so
+    nested checks never appear as rows (`verify-tunnels` runs `open-tunnels`,
+    `destroy-foundation` runs `delete-cluster`, `create-cluster` and `setup-server` run
+    `verify-host`);
+  - `VERIFY_ROWS` does not travel with delegation (`on-server.sh` sends only the recipe and its
+    arguments), so a `server` recipe writes rows only when it runs on the server, to a path
+    there; `on-server.sh` warns when the variable is set on the workstation.
+    `add-capstone-demo` collects server rows through its own server-side hop (its D3).
 
 ### D12. Recipes and groups
 

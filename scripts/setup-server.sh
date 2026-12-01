@@ -36,7 +36,7 @@ printf 'Tools (TOOLS_SERVER, linked into ~/.local/bin)\n'
 
 printf 'Host checks (just verify-host)\n'
 checks=0
-report="$("$ROOT/scripts/foundation/verify-host.sh" 2>&1)" || checks=$?
+report="$(VERIFY_ROWS='' "$ROOT/scripts/foundation/verify-host.sh" 2>&1)" || checks=$?
 # shellcheck disable=SC2016 # the backticks quote a command for the reader
 printf '%s\n' "$report" | sed -e '/^FAIL /s/$/ (fix it, then run `just verify-host`)/' -e 's/^/  /'
 if ((checks != 0)); then

@@ -15,7 +15,7 @@ setup() {
   cp "$REPO_ROOT"/scripts/foundation/{create-cluster,show-ports}.sh "$CO/scripts/foundation/"
   cp -R "$REPO_ROOT/platform/foundation" "$CO/platform/"
   cp "$REPO_ROOT/versions.env" "$CO/"
-  printf '#!/usr/bin/env bash\necho verify-host >>"$CALLS"\nexit "${FAKE_VERIFY_HOST_STATUS:-0}"\n' >"$CO/scripts/foundation/verify-host.sh"
+  printf '#!/usr/bin/env bash\necho verify-host >>"$CALLS"\n[[ -z "${VERIFY_ROWS:-}" ]] || echo nested >>"$VERIFY_ROWS"\nexit "${FAKE_VERIFY_HOST_STATUS:-0}"\n' >"$CO/scripts/foundation/verify-host.sh"
   chmod +x "$CO/scripts/foundation/verify-host.sh"
   # shellcheck source=scripts/lib/common.sh
   source "$REPO_ROOT/scripts/lib/common.sh"
@@ -80,6 +80,13 @@ create_cluster() {
   [[ "$output" == *"the host checks failed"* ]]
   [ "$(head -n1 "$CALLS")" = "verify-host" ]
   run ! grep -q '^k3d' "$CALLS"
+}
+
+@test "the host checks write no verification rows" {
+  export VERIFY_ROWS="$BATS_TEST_TMPDIR/rows.jsonl"
+  run create_cluster
+  [ "$status" -eq 0 ]
+  [ ! -e "$VERIFY_ROWS" ]
 }
 
 @test "a node image with another digest fails, names both images and never creates" {

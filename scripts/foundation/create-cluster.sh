@@ -34,7 +34,7 @@ load_versions K3S_IMAGE K3D_VERSION K3D_PROXY_IMAGE K3D_TOOLS_IMAGE
 export K3S_IMAGE K3D_IMAGE_LOADBALANCER="$K3D_PROXY_IMAGE" K3D_IMAGE_TOOLS="$K3D_TOOLS_IMAGE"
 
 log "== host checks"
-"$ROOT/scripts/foundation/verify-host.sh" >&2 ||
+VERIFY_ROWS='' "$ROOT/scripts/foundation/verify-host.sh" >&2 ||
   die "the host checks failed; fix them, then run \`just create-cluster\` again"
 
 # 1. Reuse, start or create

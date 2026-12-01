@@ -101,6 +101,21 @@ no_ssh_or_rsync() {
   [[ "$inner" == "cd oss-platform && export OSS_PLATFORM_ON_SERVER=1 PATH=\"\$PWD/.tools/bin:\$HOME/.local/bin:\$PATH\" && scripts/install-tools.sh --quiet just && exec just setup-server a\\ b =x" ]]
 }
 
+@test "VERIFY_ROWS set on the workstation is not sent, and a warning says so" {
+  export CI=true VERIFY_ROWS="$BATS_TEST_TMPDIR/rows.jsonl"
+  run on_server setup-server
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"warning: VERIFY_ROWS is not sent to the server, so \`just setup-server\` writes no rows"* ]]
+  [[ "$(cat "$BATS_TEST_TMPDIR/remote-cmd")" != *VERIFY_ROWS* ]]
+  [ ! -e "$VERIFY_ROWS" ]
+}
+
+@test "VERIFY_ROWS on the server raises no warning" {
+  OSS_PLATFORM_SERVER=local VERIFY_ROWS="$BATS_TEST_TMPDIR/rows.jsonl" run on_server show-state
+  [ "$status" -eq 0 ]
+  [ "$output" = "ran scripts/show-state.sh on=1 locked=1" ]
+}
+
 @test "the remote command keeps 'a b' and =x intact through zsh and bash, and returns 3" {
   run on_server setup-server 'a b' =x "it's" '$HOME' '*'
   [ "$status" -eq 0 ]

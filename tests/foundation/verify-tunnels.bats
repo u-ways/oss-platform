@@ -57,6 +57,14 @@ verify_tunnels() {
   run ! kill -0 "$pid"
 }
 
+@test "with VERIFY_ROWS set, the rows are exactly its four checks, none from the scripts it runs" {
+  export VERIFY_ROWS="$BATS_TEST_TMPDIR/rows.jsonl"
+  run verify_tunnels
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .check "$VERIFY_ROWS")" = "$(printf 'probe-deployed\ntunnel-path\nprobe-deleted\ntunnel-closed')" ]
+  [[ "$output" != *"VERIFY_ROWS is not sent"* ]]
+}
+
 @test "it refuses to run where the platform lives, before deploying anything" {
   OSS_PLATFORM_SERVER=local run verify_tunnels
   [ "$status" -eq 1 ]

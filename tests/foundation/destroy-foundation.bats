@@ -13,7 +13,8 @@ setup() {
   cp "$REPO_ROOT/scripts/foundation/destroy-foundation.sh" "$CO/scripts/foundation/"
   cp -R "$REPO_ROOT/platform/foundation" "$CO/platform/"
   cp "$REPO_ROOT/versions.env" "$CO/"
-  printf '#!/usr/bin/env bash\necho delete-cluster >>"$CALLS"\nexit "${FAKE_DELETE_STATUS:-0}"\n' >"$CO/scripts/foundation/delete-cluster.sh"
+  # The stub writes a row of its own whenever VERIFY_ROWS reaches it.
+  printf '#!/usr/bin/env bash\necho delete-cluster >>"$CALLS"\n[[ -z "${VERIFY_ROWS:-}" ]] || echo "{\\"check\\":\\"nested\\"}" >>"$VERIFY_ROWS"\nexit "${FAKE_DELETE_STATUS:-0}"\n' >"$CO/scripts/foundation/delete-cluster.sh"
   chmod +x "$CO/scripts/foundation/delete-cluster.sh"
   # shellcheck source=scripts/lib/common.sh
   source "$REPO_ROOT/scripts/lib/common.sh"
@@ -127,6 +128,13 @@ destroy() {
     esac
   done
   [ "${#lines[@]}" -eq 5 ]
+}
+
+@test "with VERIFY_ROWS set, delete-cluster's own checks do not become rows" {
+  export VERIFY_ROWS="$BATS_TEST_TMPDIR/rows.jsonl"
+  run destroy
+  [ "$status" -eq 0 ]
+  [ "$(jq -r .check "$VERIFY_ROWS" | paste -sd' ' -)" = "cluster listeners image rancher/k3s image ghcr.io/k3d-io/k3d-proxy image ghcr.io/k3d-io/k3d-tools state tools" ]
 }
 
 @test "a failed cluster deletion fails the run" {
