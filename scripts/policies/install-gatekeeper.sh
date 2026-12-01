@@ -5,6 +5,10 @@
 # returns only once the webhook has two ready endpoints, so the next layer's objects are
 # evaluated rather than let through by the open failure policy.
 #
+# A release whose latest revision is failed is upgraded. One left pending by an interrupted run
+# is recovered first (Helm refuses to upgrade it): rolled back to its last deployed revision, or
+# uninstalled when a first install never completed.
+#
 # Usage: scripts/policies/install-gatekeeper.sh [--force-upgrade]
 #   --force-upgrade  run helm upgrade even when the release is deployed with the same chart
 #                    and values (otherwise Helm is skipped and no revision is created)
@@ -51,6 +55,31 @@ release_current() {
   if [[ "$values" != "$(gk_expected_values)" ]]; then
     log "    the values of release $GK_RELEASE differ from $GK_DIR/values.yaml and the pins"
     return 1
+  fi
+}
+
+# recover_pending: Helm refuses to upgrade a release whose latest revision is pending ("another
+# operation (install/upgrade/rollback) is in progress"). Server recipes hold the server lock, so a
+# pending revision can only be left by an interrupted run: roll back to the last deployed
+# revision, or uninstall a first install that never completed. The CRDs stay either way (the chart
+# ships them in crds/, which Helm never deletes), and with them the templates and constraints.
+recover_pending() {
+  local status revision
+  status="$(helm get metadata "$GK_RELEASE" --namespace "$GK_NS" -o json 2>/dev/null | jq -r '.status // ""')" ||
+    status=""
+  [[ "$status" == pending-* ]] || return 0
+  revision="$(helm history "$GK_RELEASE" --namespace "$GK_NS" -o json | jq -r '
+    ([.[] | select(.status == "deployed") | .revision] | max)
+    // ([.[] | select(.status == "superseded") | .revision] | max) // empty')" ||
+    die "release $GK_RELEASE is '$status', and its history cannot be read"
+  if [[ -n "$revision" ]]; then
+    log "    release $GK_RELEASE is '$status' (an interrupted run); rolling back to revision $revision"
+    helm rollback "$GK_RELEASE" "$revision" --namespace "$GK_NS" >/dev/null ||
+      die "release $GK_RELEASE is '$status' and the rollback to revision $revision failed; run \`helm rollback $GK_RELEASE $revision -n $GK_NS\`, then this recipe again"
+  else
+    log "    release $GK_RELEASE is '$status' with no deployed revision (an interrupted first install); uninstalling it"
+    helm uninstall "$GK_RELEASE" --namespace "$GK_NS" >/dev/null ||
+      die "release $GK_RELEASE is '$status' and the uninstall failed; run \`helm uninstall $GK_RELEASE -n $GK_NS\`, then this recipe again"
   fi
 }
 
@@ -105,6 +134,7 @@ main() {
   require_cluster
 
   log "==> release"
+  recover_pending
   if [[ -z "$force" ]] && release_current; then
     log "    release $GK_RELEASE is deployed with the pinned chart and values; helm skipped"
   else

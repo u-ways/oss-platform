@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # Tests for scripts/policies/install-gatekeeper.sh against fake helm and kubectl: the chart is
 # verified before any cluster call, Helm is skipped only for a deployed release with the same
-# chart and values, and the ignore label, Config and webhook checks run on every path.
+# chart and values, a pending release is recovered first (the fake refuses to upgrade it, as Helm
+# does), and the ignore label, Config and webhook checks run on every path.
 
 load ../helpers
 
@@ -25,16 +26,35 @@ GATEKEEPER_PROBE_IMAGE_VERSION=8.20.0
 GATEKEEPER_PROBE_IMAGE_DIGEST=sha256:$(printf 'c%.0s' {1..64})
 EOF
   export FAKE_CHART="$BATS_TEST_TMPDIR/chart.tgz"
-  # helm: pull copies the fake chart; get metadata/values answer from FAKE_HELM_META/VALUES
+  # helm: pull copies the fake chart; get metadata/values and history answer from
+  # FAKE_HELM_META/VALUES/HISTORY. A rollback leaves the release deployed and an uninstall
+  # removes it ($HELM_STATE); an upgrade of a pending release fails as Helm 4.3 fails it.
+  export HELM_STATE="$BATS_TEST_TMPDIR/helm-state"
   fake helm '
+meta="${FAKE_HELM_META:-}"
+state="$(cat "$HELM_STATE" 2>/dev/null || true)"
+case "$state" in
+  uninstalled) meta="" ;;
+  deployed) meta="$(jq -c ".status = \"deployed\"" <<<"$meta")" ;;
+esac
 case "$1 $2" in
   "pull gatekeeper")
     while (($#)); do if [[ "$1" == --destination ]]; then cp "$FAKE_CHART" "$2/gatekeeper-3.23.1.tgz"; fi; shift; done ;;
   "get metadata")
-    if [[ -z "${FAKE_HELM_META:-}" ]]; then echo "Error: release: not found" >&2; exit 1; fi
-    printf "%s\n" "$FAKE_HELM_META" ;;
+    if [[ -z "$meta" ]]; then echo "Error: release: not found" >&2; exit 1; fi
+    printf "%s\n" "$meta" ;;
   "get values") printf "%s\n" "${FAKE_HELM_VALUES:-null}" ;;
-  "upgrade --install") exit "${FAKE_HELM_UPGRADE_STATUS:-0}" ;;
+  "history gatekeeper") printf "%s\n" "${FAKE_HELM_HISTORY:-[]}" ;;
+  "rollback gatekeeper")
+    [[ "${FAKE_HELM_ROLLBACK_STATUS:-0}" == 0 ]] || exit "$FAKE_HELM_ROLLBACK_STATUS"
+    echo deployed >"$HELM_STATE" ;;
+  "uninstall gatekeeper") echo uninstalled >"$HELM_STATE" ;;
+  "upgrade --install")
+    if [[ -n "$meta" && "$(jq -r ".status" <<<"$meta")" == pending-* ]]; then
+      echo "Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress" >&2
+      exit 1
+    fi
+    exit "${FAKE_HELM_UPGRADE_STATUS:-0}" ;;
 esac'
   export FAKE_READY_ENDPOINTS=2 FAKE_POLICY=Ignore FAKE_TIMEOUT=3 FAKE_MUTATING=""
   fake kubectl '
@@ -94,16 +114,64 @@ load_versions; gk_expected_values'
   run ! grep -q '^helm upgrade' "$CALLS"
 }
 
-@test "a failed or pending release with the same pins is upgraded" {
-  for state in failed pending-upgrade; do
+@test "a failed release with the same pins is upgraded" {
+  FAKE_HELM_VALUES="$(expected_values)"
+  export FAKE_HELM_META='{"version":"3.23.1","status":"failed"}' FAKE_HELM_VALUES
+  run "$REPO_ROOT/scripts/policies/install-gatekeeper.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"is 'failed', so it is upgraded"* ]]
+  grep -q '^helm upgrade --install gatekeeper' "$CALLS"
+  run ! grep -qE '^helm (rollback|uninstall)' "$CALLS"
+}
+
+@test "an upgrade of a pending release fails, as it does in Helm" {
+  # the fake's behaviour that the recovery below relies on, proven against Helm 4.3 on the server
+  export FAKE_HELM_META='{"version":"3.23.1","status":"pending-upgrade"}'
+  run helm upgrade --install gatekeeper chart.tgz
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"another operation (install/upgrade/rollback) is in progress"* ]]
+}
+
+@test "a release left pending by an interrupted upgrade is rolled back to its last deployed revision" {
+  for state in pending-upgrade pending-rollback; do
     : >"$CALLS"
+    rm -f "$HELM_STATE"
     FAKE_HELM_VALUES="$(expected_values)"
-    export FAKE_HELM_META="{\"version\":\"3.23.1\",\"status\":\"$state\"}" FAKE_HELM_VALUES
+    export FAKE_HELM_META="{\"version\":\"3.23.1\",\"status\":\"$state\",\"revision\":3}" FAKE_HELM_VALUES
+    export FAKE_HELM_HISTORY='[{"revision":1,"status":"superseded"},{"revision":2,"status":"deployed"},{"revision":3,"status":"'"$state"'"}]'
     run "$REPO_ROOT/scripts/policies/install-gatekeeper.sh"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"is '$state', so it is upgraded"* ]]
-    grep -q '^helm upgrade --install gatekeeper' "$CALLS"
+    [[ "$output" == *"release gatekeeper is '$state' (an interrupted run); rolling back to revision 2"* ]]
+    grep -q '^helm rollback gatekeeper 2 --namespace gatekeeper-system$' "$CALLS"
+    # the rollback restored the pinned chart and values, so the converge step has nothing to do
+    [[ "$output" == *"helm skipped"* ]]
+    grep -q '^kubectl label namespace gatekeeper-system admission.gatekeeper.sh/ignore=no-self-managing --overwrite$' "$CALLS"
   done
+  # with --force-upgrade the upgrade runs after the rollback, and succeeds
+  : >"$CALLS"
+  rm -f "$HELM_STATE"
+  run "$REPO_ROOT/scripts/policies/install-gatekeeper.sh" --force-upgrade
+  [ "$status" -eq 0 ]
+  [ "$(grep -nE '^helm (rollback|upgrade)' "$CALLS" | cut -d' ' -f2 | tr '\n' ' ')" = "rollback upgrade " ]
+}
+
+@test "an interrupted first install is uninstalled and installed again" {
+  export FAKE_HELM_META='{"version":"3.23.1","status":"pending-install","revision":1}'
+  export FAKE_HELM_HISTORY='[{"revision":1,"status":"pending-install"}]'
+  run "$REPO_ROOT/scripts/policies/install-gatekeeper.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"release gatekeeper is 'pending-install' with no deployed revision (an interrupted first install); uninstalling it"* ]]
+  [ "$(grep -E '^helm (rollback|uninstall|upgrade)' "$CALLS" | cut -d' ' -f2 | tr '\n' ' ')" = "uninstall upgrade " ]
+  grep -q '^helm uninstall gatekeeper --namespace gatekeeper-system$' "$CALLS"
+}
+
+@test "a failed recovery stops the install with the command that repairs it" {
+  export FAKE_HELM_META='{"version":"3.23.1","status":"pending-upgrade","revision":3}' FAKE_HELM_ROLLBACK_STATUS=1
+  export FAKE_HELM_HISTORY='[{"revision":2,"status":"deployed"},{"revision":3,"status":"pending-upgrade"}]'
+  run "$REPO_ROOT/scripts/policies/install-gatekeeper.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"release gatekeeper is 'pending-upgrade' and the rollback to revision 2 failed; run \`helm rollback gatekeeper 2 -n gatekeeper-system\`, then this recipe again"* ]]
+  run ! grep -q '^helm upgrade' "$CALLS"
 }
 
 @test "changed values or another chart version upgrade the release" {
