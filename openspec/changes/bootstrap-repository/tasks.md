@@ -271,8 +271,8 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   Scorecard are skipped by default. `Security / Result` fails on two findings that need
   the owner's decision before this task can be ticked:
   - Secrets: gitleaks `generic-api-key` flags
-    `openspec/changes/add-osp-cli/design.md:404`, the example image reference
-    `ghcr.io/u-ways/orders-api:3f9c2a1b7d4e` in a sample plan. It is not a secret.
+    `openspec/changes/add-osp-cli/design.md:404`, an example image reference in a sample
+    plan (the `orders-api` image with a 12-hex tag). It is not a secret.
   - SCA (licences): grant denies yamllint 1.38.0 (`GPL-3.0-or-later`) from `tools/uv.lock`
     under the default policy. yamllint is a development-only lint tool and is never
     distributed. check-jsonschema, pathspec and the `oss-platform-tools` project itself
