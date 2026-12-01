@@ -1,0 +1,31 @@
+# Lets Grafana and the Argo Rollouts controller query Prometheus (design D9 of add-observability).
+# Additive: NetworkPolicies are a union, so this only widens what OpenChoreo's
+# observability-plane policy allows. The same-namespace rule repeats that policy, so the adapter
+# and the reloader-web self-scrape keep working if the core is reinstalled with another policy.
+# Kubelet probes, the API server proxy and the operator's admission webhook come from the node,
+# which kube-router admits.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-api
+  namespace: openchoreo-observability-plane
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+      operator.prometheus.io/name: openchoreo-observability
+  policyTypes: [Ingress]
+  ingress:
+    - from: # same namespace, any port: the adapter and the reloader-web self-scrape
+        - podSelector: {}
+    - from: # Grafana queries and AnalysisRuns
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [monitoring, argo-rollouts]
+      ports:
+        - protocol: TCP
+          port: 9090

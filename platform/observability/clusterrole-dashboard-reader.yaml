@@ -1,0 +1,13 @@
+# The only role bound to Grafana's service account (design D4 and D7 of add-observability): the
+# dashboard loader reads labelled ConfigMaps in monitoring and falco-system. The chart binds it
+# (rbac.useExistingClusterRole) and creates no role of its own, whose rules would include Secrets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: grafana-dashboard-reader
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch]
