@@ -121,14 +121,18 @@ check_docs() {
   printf '@AGENTS.md\nmore\n' >"$FIX/CLAUDE.md"
   run check_docs
   [ "$status" -eq 1 ]
-  [ "$output" = "CLAUDE.md:1: must contain exactly the line @AGENTS.md" ]
+  [ "$output" = "CLAUDE.md:1: must exist and contain exactly the line @AGENTS.md" ]
+  rm "$FIX/CLAUDE.md"
+  run check_docs
+  [ "$status" -eq 1 ]
+  [ "$output" = "CLAUDE.md:1: must exist and contain exactly the line @AGENTS.md" ]
 }
 
 @test "AGENTS.md must have both headings" {
   printf '# Agents\n\n## Binding rules\n' >"$FIX/AGENTS.md"
   run check_docs
   [ "$status" -eq 1 ]
-  [ "$output" = "AGENTS.md:1: missing the heading '## Where the truth lives'" ]
+  [ "$output" = "AGENTS.md:1: must exist and have the heading '## Where the truth lives'" ]
 }
 
 @test "a roadmap row out of step with the archive is named" {

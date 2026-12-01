@@ -135,16 +135,14 @@ if [[ -d docs/adr ]]; then
 fi
 
 # Agent entry points
-if [[ -e CLAUDE.md && "$(cat CLAUDE.md; printf x)" != $'@AGENTS.md\nx' ]]; then
-  problem "CLAUDE.md:1: must contain exactly the line @AGENTS.md"
+if [[ ! -f CLAUDE.md || "$(cat CLAUDE.md; printf x)" != $'@AGENTS.md\nx' ]]; then
+  problem "CLAUDE.md:1: must exist and contain exactly the line @AGENTS.md"
 fi
-if [[ -e CLAUDE.md || -e AGENTS.md ]]; then
-  for heading in '## Where the truth lives' '## Binding rules'; do
-    if [[ ! -f AGENTS.md ]] || ! grep -qxF "$heading" AGENTS.md; then
-      problem "AGENTS.md:1: missing the heading '$heading'"
-    fi
-  done
-fi
+for heading in '## Where the truth lives' '## Binding rules'; do
+  if [[ ! -f AGENTS.md ]] || ! grep -qxF "$heading" AGENTS.md; then
+    problem "AGENTS.md:1: must exist and have the heading '$heading'"
+  fi
+done
 
 # README roadmap: Done exactly when the change is archived
 if [[ -f README.md ]]; then

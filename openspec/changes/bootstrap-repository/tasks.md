@@ -211,7 +211,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 9. Documentation and decisions
 
-- [ ] 9.1 Write `AGENTS.md` (D14 outline, generic wording) and `CLAUDE.md` (exactly
+- [x] 9.1 Write `AGENTS.md` (D14 outline, generic wording) and `CLAUDE.md` (exactly
   `@AGENTS.md`). Verify that the `docs` step passes.
 - [ ] 9.2 Write `docs/adr/README.md` (rules, statuses, index) and `000-template.md`
   (D16, sentence-case headings). Verify that the `docs` step passes.
