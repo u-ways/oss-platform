@@ -23,3 +23,9 @@ verify-host *args:
 [positional-arguments]
 create-cluster *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Delete the k3d cluster oss-platform, its network, volume and kubeconfig, and prove they are gone
+[group('server')]
+[positional-arguments]
+delete-cluster *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"

@@ -44,6 +44,16 @@ waits for the node, CoreDNS, the local-path provisioner and metrics-server, and 
 `kubectl top node` works; and applies the CoreDNS hairpin override when it has changed. It ends
 by printing the API URL and the port table.
 
+## Deleting the cluster
+
+`just delete-cluster` deletes the cluster with k3d, then sweeps what an interrupted create can
+leave behind, and proves that nothing is left: no container or volume labelled
+`k3d.cluster=oss-platform`, no network named `k3d-oss-platform`, no listener on a registry port
+and no dedicated kubeconfig. It touches nothing else: other k3d or kind clusters, other networks
+(even `k3d-oss-platform-something`), and a `k3d-oss-platform` network that still has containers
+attached, which it reports as FAIL with their names. With no cluster it says there was nothing
+to delete and exits 0. `~/.kube/config` is never edited.
+
 ## Reboot
 
 The k3d containers use Docker's `unless-stopped` restart policy, so after a server reboot the

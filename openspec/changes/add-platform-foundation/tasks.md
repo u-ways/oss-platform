@@ -233,7 +233,7 @@ Rules for every task:
   after creation" (with `~/.kube/config` checksummed before and after) and "Cluster already
   exists" (second run, no CoreDNS restart) all hold. Document creation and reboot behaviour in
   `docs/platform-foundation.md`, naming only `just create-cluster` for now.
-- [ ] 4.7 Add `scripts/foundation/delete-cluster.sh` (D13) and the `delete-cluster` recipe. Add
+- [x] 4.7 Add `scripts/foundation/delete-cluster.sh` (D13) and the `delete-cluster` recipe. Add
   `tests/foundation/delete-cluster.bats`:
   - a missing cluster gives exit 0 and "nothing to delete";
   - container and volume removals carry the `k3d.cluster=oss-platform` label filter, the network
