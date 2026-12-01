@@ -16,4 +16,4 @@ jobs:
       actions: read # list the run's artifacts (the shared workflow's duplicate check)
       contents: read # check out the code and read the dependency graph
       pull-requests: write # post the sticky findings comment
-      security-events: write # upload SARIF results to code scanning
+      security-events: write # the shared workflow's scan jobs declare it, so the call fails at start-up without it; SARIF upload stays off
