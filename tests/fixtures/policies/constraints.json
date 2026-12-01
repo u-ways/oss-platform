@@ -1,0 +1,39 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "constraints.gatekeeper.sh/v1beta1",
+      "kind": "VulnerabilityScan",
+      "metadata": {"name": "enforce-vulnerability-scanning"},
+      "spec": {"enforcementAction": "deny"},
+      "status": {"auditTimestamp": "2026-12-01T17:40:12Z", "totalViolations": 0}
+    },
+    {
+      "apiVersion": "constraints.gatekeeper.sh/v1beta1",
+      "kind": "FalcoRootPrevention",
+      "metadata": {"name": "enforce-falco-root-prevention"},
+      "spec": {},
+      "status": {
+        "auditTimestamp": "2026-12-01T17:40:12Z",
+        "totalViolations": 22,
+        "violations": [
+          {"enforcementAction": "deny", "group": "", "kind": "Pod", "message": "Container app is configured to run as root (UID: 0). Falco security policy violation.", "name": "root", "namespace": "guardrails-scratch", "version": "v1"},
+          {"enforcementAction": "deny", "group": "apps", "kind": "Deployment", "message": "Container init is configured to run as root (UID: 0). Falco security policy violation.", "name": "api", "namespace": "guardrails-scratch", "version": "v1"}
+        ]
+      }
+    },
+    {
+      "apiVersion": "constraints.gatekeeper.sh/v1beta1",
+      "kind": "K8sRequiredLabels",
+      "metadata": {"name": "ns-must-have-gk"},
+      "spec": {"enforcementAction": "warn"},
+      "status": {
+        "totalViolations": 1,
+        "violations": [
+          {"enforcementAction": "warn", "group": "", "kind": "Namespace", "message": "you must provide labels: {\"admission\"}", "name": "gk-demo-old", "version": "v1"}
+        ]
+      }
+    }
+  ]
+}

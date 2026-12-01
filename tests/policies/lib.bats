@@ -13,15 +13,17 @@ setup() {
   fake helm 'while (($#)); do if [[ "$1" == --destination ]]; then cp "$FAKE_CHART" "$2/gatekeeper-3.23.1.tgz"; fi; shift; done'
 }
 
-# lib <bash source>: run the source with the library loaded and the pins of the tests set
+# lib <bash source> [arg…]: run the source with the library loaded and the pins of the tests set
 lib() {
+  local source=$1
+  shift
   bash -c 'set -euo pipefail
 source "$REPO_ROOT/scripts/lib/common.sh"
 source "$REPO_ROOT/scripts/policies/lib.sh"
 GATEKEEPER_VERSION=3.23.1 GATEKEEPER_CHART_REPO=https://charts.example.test/gk
 GATEKEEPER_CHART_SHA256=$SUM GATEKEEPER_IMAGE_DIGEST=sha256:aaa GATEKEEPER_CRDS_IMAGE_DIGEST=sha256:bbb
 GATEKEEPER_PROBE_IMAGE_VERSION=8.20.0 GATEKEEPER_PROBE_IMAGE_DIGEST=sha256:ccc
-'"$1"
+'"$source" _ "$@"
 }
 
 @test "the chart archive is pulled once into the cache and verified" {
@@ -100,4 +102,45 @@ GATEKEEPER_PROBE_IMAGE_VERSION=8.20.0 GATEKEEPER_PROBE_IMAGE_DIGEST=sha256:ccc
 @test "an unknown fixture namespace fails the lookup" {
   run lib 'fixture_environment team-a'
   [ "$status" -ne 0 ]
+}
+
+@test "each fixture namespace maps to the live namespace its examples are replayed in" {
+  run lib 'for ns in $(fixture_namespaces); do printf "%s=%s\n" "$ns" "$(test_namespace_for "$ns")"; done'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' \
+    dp-default-demo-development-0a1b2c3d=guardrails-test-development \
+    dp-default-demo-staging-5e6f7a8b=guardrails-test-staging \
+    dp-default-demo-production-1a2b3c4d=guardrails-test-production \
+    openchoreo-data-plane=guardrails-test-unpoliced \
+    default=default)" ]
+  run lib 'test_namespace_for team-a'
+  [ "$status" -ne 0 ]
+}
+
+@test "denial parsing extracts every constraint tag of a Gatekeeper denial" {
+  denial='Error from server (Forbidden): error when creating "STDIN": admission webhook "validation.gatekeeper.sh" denied the request: [enforce-vulnerability-scanning] Image httpd:2.4 has 2 critical CVEs, exceeding maximum allowed (0)
+[enforce-vulnerability-scanning] Image httpd:2.4 has 4 high severity CVEs, exceeding maximum allowed (3)
+[enforce-code-coverage-simple] Missing required annotation: commit-sha'
+  run lib 'denial_tags <<<"$1"' "$denial"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf 'enforce-code-coverage-simple\nenforce-vulnerability-scanning')" ]
+  run lib 'denial_tags <<<"deployment.apps/api created (server dry run)"; echo end'
+  [ "$output" = end ]
+}
+
+@test "the capstone check ids map to the examples the design names" {
+  run lib 'for e in vulnerability-scan/denied-deployment-vulnerable code-coverage/denied-deployment-unknown-sha \
+    root-prevention/denied-pod-root require-rollout/allowed-deployment-staging cell-labels/denied-environment-label-override \
+    code-coverage/allowed-deployment; do printf "%s=%s\n" "$e" "$(named_check_for "$e")"; done'
+  [ "$output" = "$(printf '%s\n' vulnerability-scan/denied-deployment-vulnerable=deny-vulnerable-image-deployment \
+    code-coverage/denied-deployment-unknown-sha=deny-unknown-commit-sha root-prevention/denied-pod-root=deny-root-pod \
+    require-rollout/allowed-deployment-staging=allow-deployment-outside-production \
+    cell-labels/denied-environment-label-override=deny-cell-label-override code-coverage/allowed-deployment=)" ]
+}
+
+@test "every example a check id names exists" {
+  while IFS= read -r key; do
+    [ -f "$REPO_ROOT/policies/${key%%/*}/examples/${key#*/}.yaml" ]
+  done < <(sed -n 's/^    \([a-z-]*\/[a-z-]*\)) echo .*/\1/p' "$REPO_ROOT/scripts/policies/lib.sh")
+  [ "$(sed -n 's/^    \([a-z-]*\/[a-z-]*\)) echo .*/\1/p' "$REPO_ROOT/scripts/policies/lib.sh" | wc -l)" -eq 15 ]
 }

@@ -18,3 +18,15 @@ check-policies:
 [positional-arguments]
 apply-policies *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Prove the guardrails live: replay every example, the capstone denials, scope, events, audit (PASS/FAIL/SKIP)
+[group('server')]
+[positional-arguments]
+verify-policies *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# List what Gatekeeper's audit found: per constraint its action, total and last audit, then each violation
+[group('server')]
+[positional-arguments]
+list-violations *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
