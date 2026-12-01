@@ -1,0 +1,38 @@
+# oss-platform: the only command surface. CI, docs and agents call these recipes.
+# [server] recipes run where the platform lives: from a workstation they sync this tree
+# to the server and run the same recipe there over ssh (scripts/on-server.sh, ADR 003).
+# Capability recipes live in just/<capability>.just, imported below. No modules.
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+set dotenv-load
+
+export OSS_PLATFORM_HOME := env("OSS_PLATFORM_HOME", env("XDG_DATA_HOME", home_directory() / ".local/share") / "oss-platform")
+export PATH := (justfile_directory() / ".tools/bin") + ":" + env("PATH")
+export OPENSPEC_TELEMETRY := "0"
+export OPENSPEC_NO_UPDATE_CHECK := "1"
+
+# Later changes add one line each here, for example: import "just/foundation.just"
+
+# List the recipes
+default:
+    @just --list --unsorted
+
+# Install the pinned tools that `just check` needs (checksum-verified, no sudo)
+[group('tools')]
+install-tools:
+    scripts/install-tools.sh check
+
+# Run every offline check, exactly as CI does
+[group('check')]
+check: check-lint check-tests
+
+# Lint scripts, YAML, workflows, versions, justfiles, JSON, docs and OpenSpec (optionally only some steps)
+[group('check')]
+[positional-arguments]
+check-lint *steps:
+    scripts/check-lint.sh "$@"
+
+# Run every bats test under tests/
+[group('check')]
+check-tests:
+    bats --recursive tests

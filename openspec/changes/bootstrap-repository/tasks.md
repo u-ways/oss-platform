@@ -59,7 +59,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 2. Walking skeleton
 
-- [ ] 2.1 Add the skeleton that makes `just check` exist:
+- [x] 2.1 Add the skeleton that makes `just check` exist:
   - `.gitignore` (D1 list, no `!` lines), so `.tools/` and `.env` are ignored from the
     first commit;
   - `versions.env` exactly as in D5;

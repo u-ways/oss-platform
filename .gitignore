@@ -1,0 +1,28 @@
+# Ignore rules: the server sync honours these too, so negation ("!") lines are not allowed.
+
+# Local settings (copy .env.example to .env)
+.env
+
+# Cluster credentials
+*.kubeconfig
+kubeconfig
+kubeconfig.yaml
+
+# Tool links (just install-tools), renders and build output
+.tools/
+.render/
+build/
+
+# Python environments and caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Editor and agent state, nested worktrees
+.claude/settings.local.json
+.claude/worktrees/
+.worktrees/
+.idea/
+.vscode/
