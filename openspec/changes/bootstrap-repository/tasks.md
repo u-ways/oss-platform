@@ -199,7 +199,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 - [x] 8.2 Add `.github/repository.json` (D11) and extend `tests/rulesets.bats`: squash
   only, `PR_TITLE` and `PR_BODY`, auto-merge allowed, read-only workflow token, push
   protection enabled, `immutable_releases` true. Verify that the bats tests pass.
-- [ ] 8.3 Add `scripts/apply-rulesets.sh`, its recipe and `tests/apply-rulesets.bats`
+- [x] 8.3 Add `scripts/apply-rulesets.sh`, its recipe and `tests/apply-rulesets.bats`
   (D9 row). Verify that the bats tests pass.
 - [ ] 8.4 Add `scripts/diff-rulesets.sh` (drift and bypasses), its recipe and
   `tests/diff-rulesets.bats` (D9 row). Verify that the bats tests pass.

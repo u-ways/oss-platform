@@ -49,6 +49,11 @@ setup-server *args:
 sync-server:
     scripts/sync-server.sh
 
+# Create or update the managed rulesets on GitHub from .github/rulesets/
+[group('github')]
+apply-rulesets:
+    scripts/apply-rulesets.sh
+
 # Replace the draft release with one for the next version (CI runs this on main)
 [group('release')]
 draft-release:
