@@ -2,19 +2,22 @@
 # Install pinned tools from versions.env into the shared tool store, verified against their
 # SHA-256 (or git commit), and link them into this checkout's .tools/bin. No sudo.
 #
-# Usage: scripts/install-tools.sh [--quiet] [--link-user-bin] [--list] <group|tool>…
+# Usage: scripts/install-tools.sh [--quiet] [--link-user-bin] [--list] [--print-keys] <group|tool>…
 #   <group>          a tool group from versions.env: "check" is TOOLS_CHECK, "server" is
 #                    TOOLS_SERVER (any TOOLS_<NAME> works); anything else is a tool name
 #   --quiet          print nothing on success
 #   --link-user-bin  also link each command into ~/.local/bin, unless an entry this script
 #                    did not create is already there (reported as kept)
 #   --list           print the tools in the installer table, one per line, and exit
+#   --print-keys     print "<tool> <version key> <checksum or commit key>" for each tool, as
+#                    looked up on this platform, and exit without downloading anything
 # Environment:
 #   OSS_PLATFORM_HOME           tool store (default ${XDG_DATA_HOME:-~/.local/share}/oss-platform)
 #   GITHUB_PATH                 when set (CI), .tools/bin is appended to it
 #   OSS_PLATFORM_VERSIONS_FILE  another versions file (tests only)
 # Output: one line per tool on stdout, "<tool> <version> installed|up to date", plus
-#   "kept ~/.local/bin/<cmd>" when a foreign entry was left alone.
+#   "kept ~/.local/bin/<cmd>" when a foreign entry was left alone. Every installed command
+#   has mode 0755, whatever mode its archive recorded.
 # Exit codes: 0 success; 1 usage error, unknown tool, missing pin, unsupported platform,
 #   download, checksum, commit or unpack failure, or a broken store directory.
 set -euo pipefail
@@ -22,7 +25,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 # The installer table: one entry per tool in tool_spec below.
-TOOLS=(just shellcheck actionlint yq openspec uv bats)
+TOOLS=(just shellcheck actionlint yq openspec uv bats k3d kubectl helm kubectl-argo-rollouts gator occ)
 
 # pick <amd64 name> <arm64 name>: the upstream name of this machine's architecture
 pick() {
@@ -77,6 +80,42 @@ tool_spec() {
       REF="v${v}"
       MEMBERS=("bin/bats=bats")
       ;;
+    k3d)
+      a=$(pick amd64 arm64)
+      KIND=binary
+      URL="https://github.com/k3d-io/k3d/releases/download/v${v}/k3d-linux-${a}"
+      MEMBERS=("k3d=k3d")
+      ;;
+    kubectl)
+      a=$(pick amd64 arm64)
+      KIND=binary
+      URL="https://dl.k8s.io/release/v${v}/bin/linux/${a}/kubectl"
+      MEMBERS=("kubectl=kubectl")
+      ;;
+    helm)
+      a=$(pick amd64 arm64)
+      KIND=tar.gz
+      URL="https://get.helm.sh/helm-v${v}-linux-${a}.tar.gz"
+      MEMBERS=("linux-${a}/helm=helm")
+      ;;
+    kubectl-argo-rollouts)
+      a=$(pick amd64 arm64)
+      KIND=binary
+      URL="https://github.com/argoproj/argo-rollouts/releases/download/v${v}/kubectl-argo-rollouts-linux-${a}"
+      MEMBERS=("kubectl-argo-rollouts=kubectl-argo-rollouts")
+      ;;
+    gator)
+      a=$(pick amd64 arm64)
+      KIND=tar.gz
+      URL="https://github.com/open-policy-agent/gatekeeper/releases/download/v${v}/gator-v${v}-linux-${a}.tar.gz"
+      MEMBERS=("gator=gator")
+      ;;
+    occ)
+      a=$(pick amd64 arm64)
+      KIND=tar.gz
+      URL="https://github.com/openchoreo/openchoreo/releases/download/v${v}/occ_v${v}_linux_${a}.tar.gz"
+      MEMBERS=("occ=occ")
+      ;;
     *)
       return 1
       ;;
@@ -92,6 +131,33 @@ is_tool() {
 upper_key() {
   local key=${1^^}
   printf '%s' "${key//-/_}"
+}
+
+# tool_keys <tool>: set KEY (the tool's key prefix), VKEY (the version key: <KEY>_VERSION, or
+# the key that <KEY>_VERSION_KEY names), PIN_KEY (<KEY>_COMMIT for a git tool, else
+# <KEY>_SHA256_LINUX_<ARCH>, or <KEY>_SHA256_ANY when only that is set) and, through tool_spec,
+# KIND, URL, REF and MEMBERS. The version may still be unset.
+tool_keys() {
+  local tool=$1 vkey_name any
+  KEY="$(upper_key "$tool")"
+  vkey_name="${KEY}_VERSION_KEY"
+  VKEY="${!vkey_name:-${KEY}_VERSION}"
+  tool_spec "$tool" "$(version_of "$VKEY")"
+  if [[ "$KIND" == git ]]; then
+    PIN_KEY="${KEY}_COMMIT"
+  else
+    PIN_KEY="${KEY}_SHA256_LINUX_${ARCH}"
+    any="${KEY}_SHA256_ANY"
+    if [[ -z "${!PIN_KEY:-}" && -n "${!any:-}" ]]; then
+      PIN_KEY=$any
+    fi
+  fi
+}
+
+# version_of <key>: the value of a version key without a leading "v" (empty when unset)
+version_of() {
+  local value="${!1:-}"
+  printf '%s' "${value#v}"
 }
 
 CURRENT_TMP=""
@@ -129,8 +195,8 @@ fetch() {
   fi
   for member in "${MEMBERS[@]}"; do
     path="${member%%=*}"
-    [[ -f "$CURRENT_TMP/tree/$path" && -x "$CURRENT_TMP/tree/$path" ]] ||
-      die "unexpected layout for $tool $v: $path is missing or not executable"
+    [[ -f "$CURRENT_TMP/tree/$path" ]] || die "unexpected layout for $tool $v: $path is missing"
+    chmod 0755 "$CURRENT_TMP/tree/$path"
   done
   printf '%s\n' "$pin" >"$CURRENT_TMP/tree/.pin"
   mv -T "$CURRENT_TMP/tree" "$store" 2>/dev/null ||
@@ -151,25 +217,15 @@ link_user_bin() {
 }
 
 install_tool() {
-  local tool=$1 key vkey_name vkey v pin pin_key store status member kept=()
-  key="$(upper_key "$tool")"
-  vkey_name="${key}_VERSION_KEY"
-  vkey="${!vkey_name:-${key}_VERSION}"
-  [[ -n "${!vkey:-}" ]] || die "missing $vkey in versions.env (needed by $tool)"
-  v="${!vkey#v}"
-  tool_spec "$tool" "$v"
-  if [[ "$KIND" == git ]]; then
-    pin_key="${key}_COMMIT"
-    pin="${!pin_key:-}"
-    [[ -n "$pin" ]] || die "missing $pin_key in versions.env"
-  else
-    pin_key="${key}_SHA256_LINUX_${ARCH}"
-    pin="${!pin_key:-}"
-    if [[ -z "$pin" ]]; then
-      pin_key="${key}_SHA256_ANY"
-      pin="${!pin_key:-}"
-    fi
-    [[ -n "$pin" ]] || die "missing ${key}_SHA256_LINUX_${ARCH} (or ${key}_SHA256_ANY) in versions.env"
+  local tool=$1 v pin store status member kept=()
+  tool_keys "$tool"
+  [[ -n "${!VKEY:-}" ]] || die "missing $VKEY in versions.env (needed by $tool)"
+  v="$(version_of "$VKEY")"
+  pin="${!PIN_KEY:-}"
+  if [[ -z "$pin" && "$KIND" == git ]]; then
+    die "missing $PIN_KEY in versions.env"
+  elif [[ -z "$pin" ]]; then
+    die "missing ${KEY}_SHA256_LINUX_${ARCH} (or ${KEY}_SHA256_ANY) in versions.env"
   fi
 
   store="$OSS_PLATFORM_HOME/tools/$tool/$v"
@@ -198,6 +254,7 @@ install_tool() {
 
 QUIET=0
 LINK_USER_BIN=0
+PRINT_KEYS=0
 targets=()
 while (($#)); do
   case "$1" in
@@ -207,12 +264,13 @@ while (($#)); do
       printf '%s\n' "${TOOLS[@]}"
       exit 0
       ;;
+    --print-keys) PRINT_KEYS=1 ;;
     -*) die "unknown option $1" ;;
     *) targets+=("$1") ;;
   esac
   shift
 done
-((${#targets[@]} > 0)) || die "usage: install-tools.sh [--quiet] [--link-user-bin] [--list] <group|tool>…"
+((${#targets[@]} > 0)) || die "usage: install-tools.sh [--quiet] [--link-user-bin] [--list] [--print-keys] <group|tool>…"
 
 os="$(uname -s)"
 [[ "$os" == Linux ]] || die "unsupported operating system $os: only Linux is supported"
@@ -237,6 +295,18 @@ for target in "${targets[@]}"; do
     die "unknown tool or group '$target' (tools: ${TOOLS[*]})"
   fi
 done
+
+if ((PRINT_KEYS)); then
+  declare -A printed=()
+  for tool in "${tools[@]}"; do
+    [[ -z "${printed[$tool]:-}" ]] || continue
+    printed[$tool]=1
+    is_tool "$tool" || die "unknown tool '$tool' in a tool group (tools: ${TOOLS[*]})"
+    tool_keys "$tool"
+    printf '%s %s %s\n' "$tool" "$VKEY" "$PIN_KEY"
+  done
+  exit 0
+fi
 
 mkdir -p "$OSS_PLATFORM_HOME"
 if command -v flock >/dev/null 2>&1; then

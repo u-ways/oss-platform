@@ -98,7 +98,7 @@ Rules for every task:
 
 ## 2. Installer, pins, offline checks and the port registry
 
-- [ ] 2.1 Extend bootstrap's `scripts/install-tools.sh` (D7) before any pin uses it:
+- [x] 2.1 Extend bootstrap's `scripts/install-tools.sh` (D7) before any pin uses it:
   - a test that bootstrap's `<TOOL>_VERSION_KEY` and `-` to `_` key lookup resolve the three
     shared versions (no new column);
   - mode 0755 for every installed member and plain binary;
@@ -110,6 +110,8 @@ Rules for every task:
   looks up `KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64`; a member archived with mode 0777 is
   installed with 0755; `--print-keys` prints the expected keys and makes no download. Verify with
   `just check-tests`.
+  The six installer table rows land here too, because the cases above need them; 2.2 adds the
+  pins and the group.
 - [ ] 2.2 Add the D15 foundation block to `versions.env`, the six rows from D7 to the
   `install-tools.sh` table, and the six tools to `TOOLS_SERVER`. Verify by running
   `just setup-server` from the workstation: each tool resolves from the pinned tool directory

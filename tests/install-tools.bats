@@ -176,7 +176,7 @@ install() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   run install --list
-  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats')" ]
+  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats\nk3d\nkubectl\nhelm\nkubectl-argo-rollouts\ngator\nocc')" ]
 }
 
 @test "a store directory without a matching stamp is named, not nested" {
@@ -202,4 +202,100 @@ install() {
   [ "$(find "$OSS_PLATFORM_HOME/tools/just/9.9.9" -mindepth 1 -printf '%P ' | LC_ALL=C sort)" = "$(printf '.pin just ' | LC_ALL=C sort)" ]
   [ -L "$CHECKOUT/.tools/bin/just" ]
   [ -L "$BATS_TEST_TMPDIR/second/.tools/bin/just" ]
+}
+
+# archive <name> <mode> <member path>: a tar.gz holding one fake command at <member path>,
+# recorded with <mode>; prints its SHA-256
+archive() {
+  local name=$1 mode=$2 member=$3 dir="$BATS_TEST_TMPDIR/pkg-$1"
+  mkdir -p "$dir/$(dirname "$member")"
+  printf '#!/usr/bin/env bash\necho "%s fake"\n' "$name" >"$dir/$member"
+  chmod "$mode" "$dir/$member"
+  tar -czf "$BATS_TEST_TMPDIR/$name.tar.gz" -C "$dir" "$member"
+  sha256sum "$BATS_TEST_TMPDIR/$name.tar.gz" | cut -d' ' -f1
+}
+
+@test "a shared version key installs that version into the tool's store path" {
+  sum="$(archive gator 0755 gator)"
+  export FAKE_CURL_FILE="$BATS_TEST_TMPDIR/gator.tar.gz"
+  cat >"$CHECKOUT/versions.env" <<VERSIONS
+TOOLS_SERVER="gator"
+GATEKEEPER_VERSION=3.23.1
+GATOR_VERSION_KEY=GATEKEEPER_VERSION
+GATOR_SHA256_LINUX_AMD64=$sum
+VERSIONS
+  run install server
+  [ "$status" -eq 0 ]
+  [ "$output" = "gator 3.23.1 installed" ]
+  [ -x "$OSS_PLATFORM_HOME/tools/gator/3.23.1/gator" ]
+  grep -q 'curl .*https://github.com/open-policy-agent/gatekeeper/releases/download/v3.23.1/gator-v3.23.1-linux-amd64.tar.gz' "$CALLS"
+}
+
+@test "kubectl-argo-rollouts looks up KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64" {
+  printf '#!/usr/bin/env bash\necho rollouts\n' >"$BATS_TEST_TMPDIR/rollouts"
+  sum="$(sha256sum "$BATS_TEST_TMPDIR/rollouts" | cut -d' ' -f1)"
+  export FAKE_CURL_FILE="$BATS_TEST_TMPDIR/rollouts"
+  printf 'ARGO_ROLLOUTS_VERSION=1.10.2\nKUBECTL_ARGO_ROLLOUTS_VERSION_KEY=ARGO_ROLLOUTS_VERSION\n' >"$CHECKOUT/versions.env"
+  run install kubectl-argo-rollouts
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"missing KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64 (or KUBECTL_ARGO_ROLLOUTS_SHA256_ANY) in versions.env"* ]]
+
+  printf 'KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64=%s\n' "$sum" >>"$CHECKOUT/versions.env"
+  run install kubectl-argo-rollouts
+  [ "$status" -eq 0 ]
+  [ "$output" = "kubectl-argo-rollouts 1.10.2 installed" ]
+  [ "$(stat -c %a "$OSS_PLATFORM_HOME/tools/kubectl-argo-rollouts/1.10.2/kubectl-argo-rollouts")" = 755 ]
+  grep -q 'curl .*argo-rollouts/releases/download/v1.10.2/kubectl-argo-rollouts-linux-amd64' "$CALLS"
+}
+
+@test "a member archived with mode 0777 is installed with mode 0755" {
+  sum="$(archive occ 0777 occ)"
+  export FAKE_CURL_FILE="$BATS_TEST_TMPDIR/occ.tar.gz"
+  printf 'OPENCHOREO_VERSION=1.3.3\nOCC_VERSION_KEY=OPENCHOREO_VERSION\nOCC_SHA256_LINUX_AMD64=%s\n' "$sum" >"$CHECKOUT/versions.env"
+  [ "$(tar -tvzf "$FAKE_CURL_FILE" | cut -c1-10)" = "-rwxrwxrwx" ]
+  run install occ
+  [ "$status" -eq 0 ]
+  [ "$(stat -c %a "$OSS_PLATFORM_HOME/tools/occ/1.3.3/occ")" = 755 ]
+  run "$CHECKOUT/.tools/bin/occ"
+  [ "$output" = "occ fake" ]
+}
+
+@test "a member archived without the execute bit is installed with mode 0755" {
+  sum="$(archive helm 0644 linux-amd64/helm)"
+  export FAKE_CURL_FILE="$BATS_TEST_TMPDIR/helm.tar.gz"
+  printf 'HELM_VERSION=4.3.2\nHELM_SHA256_LINUX_AMD64=%s\n' "$sum" >"$CHECKOUT/versions.env"
+  run install helm
+  [ "$status" -eq 0 ]
+  [ "$(stat -c %a "$OSS_PLATFORM_HOME/tools/helm/4.3.2/linux-amd64/helm")" = 755 ]
+  [ "$(readlink "$CHECKOUT/.tools/bin/helm")" = "$OSS_PLATFORM_HOME/tools/helm/4.3.2/linux-amd64/helm" ]
+}
+
+@test "--print-keys resolves the three shared versions and downloads nothing" {
+  cat >"$CHECKOUT/versions.env" <<'VERSIONS'
+TOOLS_SERVER="just kubectl-argo-rollouts gator occ"
+JUST_VERSION=9.9.9
+ARGO_ROLLOUTS_VERSION=1.10.2
+KUBECTL_ARGO_ROLLOUTS_VERSION_KEY=ARGO_ROLLOUTS_VERSION
+GATEKEEPER_VERSION=3.23.1
+GATOR_VERSION_KEY=GATEKEEPER_VERSION
+OPENCHOREO_VERSION=1.3.3
+OCC_VERSION_KEY=OPENCHOREO_VERSION
+VERSIONS
+  run install --print-keys server bats
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "just JUST_VERSION JUST_SHA256_LINUX_AMD64" ]
+  [ "${lines[1]}" = "kubectl-argo-rollouts ARGO_ROLLOUTS_VERSION KUBECTL_ARGO_ROLLOUTS_SHA256_LINUX_AMD64" ]
+  [ "${lines[2]}" = "gator GATEKEEPER_VERSION GATOR_SHA256_LINUX_AMD64" ]
+  [ "${lines[3]}" = "occ OPENCHOREO_VERSION OCC_SHA256_LINUX_AMD64" ]
+  [ "${lines[4]}" = "bats BATS_VERSION BATS_COMMIT" ]
+  [ "${#lines[@]}" -eq 5 ]
+  run ! grep -qE '^(curl|git) ' "$CALLS"
+  [ ! -e "$OSS_PLATFORM_HOME" ]
+}
+
+@test "--print-keys names the ANY checksum key when only that one is set" {
+  printf 'JUST_VERSION=9.9.9\nJUST_SHA256_ANY=%s\n' "$JUST_SUM" >"$CHECKOUT/versions.env"
+  run install --print-keys just
+  [ "$status" -eq 0 ]
+  [ "$output" = "just JUST_VERSION JUST_SHA256_ANY" ]
 }

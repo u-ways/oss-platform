@@ -93,10 +93,10 @@ check_versions() {
 }
 
 @test "a tool missing from the installer table is named" {
-  printf 'TOOLS_SERVER="gator"\nGATOR_VERSION=3.23.1\nGATOR_SHA256_LINUX_AMD64=%s\n' "$SUM_A" >>"$FILE"
+  printf 'TOOLS_SERVER="kind"\nKIND_VERSION=0.31.0\nKIND_SHA256_LINUX_AMD64=%s\n' "$SUM_A" >>"$FILE"
   run check_versions "$FILE"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"gator (TOOLS_SERVER): not in the installer table"* ]]
+  [[ "$output" == *"kind (TOOLS_SERVER): not in the installer table"* ]]
 }
 
 @test "a _VERSION_KEY alias to an existing key is accepted when the tool has an installer row" {
