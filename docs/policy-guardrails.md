@@ -1,8 +1,97 @@
 # Policy guardrails
 
-OPA Gatekeeper admission policies for the workloads that OpenChoreo deploys into its `staging`
-and `production` environments (OpenSpec change `add-policy-guardrails`). The policies themselves,
-their scope and the data they read are described in `policies/README.md`.
+OPA Gatekeeper v3.23.1 admission policies for the workloads that OpenChoreo deploys into its
+`staging` and `production` environments (OpenSpec change `add-policy-guardrails`). What each
+policy denies, its scope, the data it reads and the workload contract are described in
+[`policies/README.md`](../policies/README.md); why the scope follows the environment label and
+why the policies are Rego v1 is in [ADR 008](adr/008-scope-guardrails-by-environment-label.md)
+and [ADR 009](adr/009-write-policies-in-rego-v1.md).
+
+| Path | Holds |
+| --- | --- |
+| [`platform/gatekeeper/values.yaml`](../platform/gatekeeper/values.yaml) | Helm values: two webhook pods, one audit pod, fail-open webhooks, no mutation, denials logged and raised as Events |
+| [`platform/gatekeeper/config.yaml`](../platform/gatekeeper/config.yaml) | the Gatekeeper `Config`: system namespaces excluded from every Gatekeeper process |
+| [`policies/`](../policies/) | one folder per policy: template, constraint, gator suite and examples |
+| `versions.env` (`# --- policy-guardrails ---`) | the chart repository and checksum, and every image digest |
+
+## Recipes
+
+| Recipe | Runs | Does |
+| --- | --- | --- |
+| `just install-gatekeeper [--force-upgrade]` | server | Pulls the chart into `~/.cache/oss-platform/charts/`, checks its SHA-256 before any cluster call, and installs or converges release `gatekeeper` with every image pinned by `tag@digest`. Helm is skipped when the release is `deployed` with the same chart and values; `--force-upgrade` always runs it. Returns once the webhook Service has two ready endpoints, then labels `gatekeeper-system` with the ignore label, applies the `Config` and checks that both webhooks fail open. |
+| `just apply-policies` | server | Applies every template, waits until both webhook pods have loaded each one at its current generation and its CRD is Established, then applies every constraint (retrying while Gatekeeper does not know its template yet) and waits until every pod enforces it. Deletes templates of this layer that left `policies/`. Prints a summary table. |
+| `just verify-policies [--require-rollouts]` | server | The live proof, one PASS, FAIL or SKIP row per check (ids in `scripts/policies/verify-policies.sh`): Gatekeeper and webhook state, the scope checks, a server dry run of every example in throwaway namespaces labelled like OpenChoreo's environments, the capstone's named denials, the parked-Deployment scale, the denial Event and log line, the system-namespace and `Config` safety nets, and a clean audit. Rollout rows are SKIP while the Rollout CRD is absent, FAIL with `--require-rollouts`. |
+| `just list-violations` | server | Per constraint: enforcement action, `totalViolations` and last audit time, then each violation as `<kind> <namespace>/<name>: <message>`. |
+| `just check-policies` | anywhere, part of `just check` | Offline: the pins, the layout rules, every gator suite, the cross-policy isolation of every example, and the chart rendered with every image pinned by digest. |
+
+`just create-platform` runs `install-gatekeeper` and `apply-policies` straight after the
+OpenChoreo core, so a fresh platform comes up with the guardrails in force.
+
+## Reading a denial
+
+A denied request fails with Gatekeeper's message, each line tagged with the constraint:
+
+```text
+Error from server (Forbidden): admission webhook "validation.gatekeeper.sh" denied the request:
+[enforce-vulnerability-scanning] Image httpd:2.4 has 2 critical CVEs, exceeding maximum allowed (0)
+```
+
+When OpenChoreo applies a workload, the denial surfaces in three more places:
+
+- **OpenChoreo status.** The ProjectReleaseBinding or the component's release binding reports
+  that its resources are not ready; `occ` and the portal show that status.
+- **Events in the workload's namespace.** Every denial, server dry runs included, becomes an
+  Event with reason `FailedAdmission` whose message names the constraint:
+  `kubectl -n <cell namespace> get events --field-selector reason=FailedAdmission` (through
+  `just run-kubectl` from the workstation).
+- **The controller-manager log**, one JSON line per denial with `denied admission` and
+  `"constraint_name"`.
+
+Objects that were admitted before a policy existed, or while Gatekeeper was down, are reported
+by the audit every 60 seconds: `just list-violations` lists them.
+
+## Introducing or changing a policy
+
+1. Write it as `policies/README.md` ("Adding a policy") describes and keep `just check` green.
+2. On your branch, set its constraint to `enforcementAction: warn` and run
+   `just apply-policies`: the delegated recipe syncs the working tree, so no commit is needed.
+   Denials become warnings, and the audit still reports. (`just check-policies` accepts only
+   `deny`, so a `warn` constraint never reaches the main branch.)
+3. Wait for an audit and run `just list-violations`. Fix or move every workload it names.
+4. Set `enforcementAction: deny` again, run `just apply-policies` and `just verify-policies`,
+   and open the pull request.
+
+Tightening a policy never evicts running workloads: their next update is denied, and the audit
+lists them until then.
+
+## Rollback
+
+- **One policy:** set its constraint to `enforcementAction: warn` and run `just apply-policies`
+  (the audit keeps reporting), or delete its folder and run `just apply-policies`, which prunes
+  the template and with it the CRD and the constraint.
+- **Everything:** `helm uninstall gatekeeper -n gatekeeper-system`, then
+  `kubectl delete crd -l gatekeeper.sh/system=yes`, and drop the two steps from
+  `scripts/openchoreo/create-platform.sh`.
+
+## Fail-open window and the ignore label
+
+Both validating webhooks (`validation.gatekeeper.sh` and `check-ignore-label.gatekeeper.sh`)
+use `failurePolicy: Ignore` with a 3-second timeout. On this single-node cluster a full
+Gatekeeper outage (a reboot, an image pull, an eviction) would otherwise block every write that
+the webhooks see, including OpenChoreo creating and patching cells and later layers creating
+namespaces. The price is a window in which everything is admitted:
+
+- `install-gatekeeper` returns only once both webhook endpoints are ready, so a bring-up never
+  races the policies.
+- The audit reports, every 60 seconds once Gatekeeper is back, what got through.
+- `verify-policies` proves enforcement and the scope: `scope-cells-labelled` names a cell that
+  lost its environment label while admission was open, and `scope-ignore-label` names any
+  namespace other than `gatekeeper-system` that gained `admission.gatekeeper.sh/ignore`
+  (the accepted risk: during an outage someone allowed to edit a namespace could add that label
+  and take the namespace out of the webhook's view; the audit still evaluates it).
+
+An object that is being deleted is never judged again, so that its controllers can remove
+their finalizers even when it no longer complies (see the 2026-12-01 record below).
 
 ## Verified on
 
@@ -80,3 +169,88 @@ The second run left every template's and constraint's `metadata.generation` at 1
 `coverageData` key server-side applied with `--field-manager=capstone-golden-path` (generation
 2) was still there after the third run, which did not change the generation again; applying
 the constraint as `capstone-golden-path` without the key then removed it (generation 3).
+
+### 2026-12-01: live verification (tasks 5.3 to 5.5)
+
+`just verify-policies` on the server, with the six policies applied and no Rollout CRD:
+
+```text
+PASS gatekeeper-ready
+PASS policies-enforced
+PASS webhooks-fail-open
+PASS scope-env-labels
+PASS scope-cells-labelled
+PASS scope-ignore-label
+PASS demo-required-labels
+PASS schema-rejects-bad-parameter
+… one example:<policy>/<file> row per top-level example (56): 41 PASS, 15 SKIP (kind Rollout)
+PASS deny-vulnerable-image-deployment
+SKIP deny-vulnerable-image-rollout: the Rollout CRD (rollouts.argoproj.io) is not installed yet
+PASS deny-missing-commit-sha-deployment
+SKIP deny-missing-commit-sha-rollout: the Rollout CRD (rollouts.argoproj.io) is not installed yet
+PASS deny-unknown-commit-sha
+PASS deny-root-container-deployment
+SKIP deny-root-container-rollout: the Rollout CRD (rollouts.argoproj.io) is not installed yet
+PASS deny-root-pod
+PASS deny-plain-deployment-in-production
+SKIP deny-rollout-without-strategy: the Rollout CRD (rollouts.argoproj.io) is not installed yet
+PASS deny-replicaset-in-production
+PASS deny-bare-pod-in-production
+PASS deny-cell-label-override
+PASS allow-replicas-zero-in-production
+PASS allow-deployment-outside-production
+PASS deny-scale-parked-deployment
+PASS denial-event
+PASS denial-logged
+PASS scope-system-namespace
+PASS scope-config-safety-net
+PASS audit-clean
+66 passed, 0 failed, 19 skipped
+```
+
+Every id of the spec's "Stable verification report" appears exactly once, and
+`kubectl get ns -l oss-platform.dev/verify=policy-guardrails` is empty afterwards. As an extra
+check outside the tasks, the upstream v1.10.2 Rollout CRD was applied on its own for one run of
+`just verify-policies --require-rollouts`: all 85 rows passed, including every Rollout example
+and the four Rollout ids; the CRD was deleted again (`add-progressive-delivery` installs it).
+
+Failure paths:
+
+- `just verify-policies --require-rollouts`, typed on the workstation, delegated with the flag
+  and exited 1: the 15 Rollout examples and the four Rollout ids were FAIL with "the Rollout
+  CRD (rollouts.argoproj.io) is not installed, and --require-rollouts was given".
+- A run sent SIGINT to its whole process group (as Ctrl+C does) right after it had created its
+  five test namespaces exited 130, and no namespace labelled
+  `oss-platform.dev/verify=policy-guardrails` was left.
+- A hand-made namespace `guardrails-leftover` labelled
+  `oss-platform.dev/verify=policy-guardrails` was swept and logged by the next run ("sweeping
+  namespace guardrails-leftover left by an earlier run"). In the same run a namespace
+  `guardrails-other-layer` labelled `oss-platform.dev/verify=other-layer` and
+  `openchoreo.dev/environment=production` passed `scope-env-labels` and was not deleted.
+- With `gatekeeper-controller-manager` scaled to 0, `kubectl create namespace` succeeded, and so
+  did a ProjectReleaseBinding `smoke-staging` with `namespaceLabels:
+  {openchoreo.dev/environment: none}`, which rendered `dp-default-smoke-staging-80dc4d8c`
+  labelled `none`. After scaling back to 2, `just verify-policies` failed `scope-cells-labelled`
+  ("the cell dp-default-smoke-staging-80dc4d8c of binding default/smoke-staging carries
+  openchoreo.dev/environment=none, not staging") and `audit-clean` (the binding, under
+  `protect-cell-environment-labels`).
+- **Finding:** deleting that binding then hung. OpenChoreo's controller removes its finalizer
+  with an update, and Gatekeeper denied the update because the object still broke
+  `protect-cell-environment-labels` (a `FailedAdmission` Event in `default`). The same would
+  happen to any non-compliant object with a finalizer, such as a Deployment deleted in the
+  foreground. Every template now leaves objects that are being deleted alone (a
+  `metadata.deletionTimestamp` guard, with an `examples/reviews/allowed-update-while-deleting`
+  case per policy); after `just apply-policies` rolled the templates to generation 2, the
+  binding and its cell were gone within seconds.
+- A namespace `guardrails-scratch` with a Pod running as UID 0, labelled
+  `openchoreo.dev/environment=staging` afterwards: after the next audit `just list-violations`
+  printed
+
+  ```text
+  enforce-falco-root-prevention (FalcoRootPrevention): deny, totalViolations 1, last audit 2026-12-01T17:31:54Z
+    Pod guardrails-scratch/root: Container app is configured to run as root (UID: 0). Falco security policy violation.
+  ```
+
+  and `just verify-policies` failed only `audit-clean`, naming the Pod. With the namespace
+  deleted, the next run passed again (66 passed, 0 failed, 19 skipped), which also closed the
+  outage check above.
