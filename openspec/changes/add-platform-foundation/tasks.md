@@ -334,7 +334,7 @@ Rules for every task:
 
 ## 8. Integration and hand-over
 
-- [ ] 8.1 Update the README Quick start, the annotated Layout (`platform/foundation/`,
+- [x] 8.1 Update the README Quick start, the annotated Layout (`platform/foundation/`,
   `scripts/lib/`, the new docs) and this change's Roadmap row. In `docs/capstone.md`, set the Proof
   cell of row `AREA-1` to `just verify-foundation` for the cluster half (Grafana's half follows in
   `add-observability`; the document has no status column). Verify that
