@@ -77,7 +77,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   line with `sha256sum -c`.
 - [x] 2.2 Add `tests/install-tools.bats` (D9 row). Verify that it passes and that
   `just check` is green.
-- [ ] 2.3 Add `.gitattributes`, `.editorconfig`, `.env.example`
+- [x] 2.3 Add `.gitattributes`, `.editorconfig`, `.env.example`
   (`OSS_PLATFORM_SERVER=u-server` plus commented `OSS_PLATFORM_REMOTE_DIR` and
   `OSS_PLATFORM_HOME`) and `.project-version` (`0`), and the `gitignore` lint step.
   Verify with `git -c core.excludesFile=/dev/null status --ignored --short` (so personal

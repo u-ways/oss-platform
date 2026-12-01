@@ -7,7 +7,8 @@
 #   report_exit                   print "<passed> passed, <failed> failed" and return 1 if
 #                                 anything failed
 #
-# Neither check stops the run. The full output of a failed command goes to stderr, indented.
+# Neither check stops the run. The full output of a failed command, when it has more than one
+# line, goes to stderr, indented.
 # The command runs where errexit is off (it is on the left of ||), so a function used as a
 # check must return non-zero itself when it finds a problem.
 
@@ -27,7 +28,7 @@ _report_run() {
   reason="$(printf '%s\n' "$out" | sed -n '/[^[:space:]]/{s/^[[:space:]]*//;p;q;}')"
   [[ -n "$reason" ]] || reason="exit status $status"
   printf '%s %s: %s\n' "$level" "$name" "$reason"
-  if [[ -n "$out" ]]; then
+  if [[ "$out" == *$'\n'* ]]; then
     printf '%s\n' "$out" | sed 's/^/    /' >&2
   fi
   if [[ "$level" == WARN ]]; then

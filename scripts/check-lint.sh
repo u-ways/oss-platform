@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck openspec)
+STEPS=(shellcheck gitignore openspec)
 
 cd "$ROOT"
 
@@ -52,6 +52,18 @@ step_shellcheck() {
   if ((${#tests[@]} > 0)); then
     shellcheck --severity=style --external-sources --exclude=SC2030,SC2031 "${tests[@]}" || status=1
   fi
+  return "$status"
+}
+
+# rsync reads a leading "!" as "clear the rules", not as a negation, so the sync could
+# never honour one: reject them.
+step_gitignore() {
+  local file status=0
+  while IFS= read -r file; do
+    if grep -n '^!' "$file" | sed "s|^|$file:|;s|\$| (negation patterns are not allowed: the server sync cannot honour them)|" | grep .; then
+      status=1
+    fi
+  done < <(list_files '.gitignore' '*/.gitignore')
   return "$status"
 }
 
