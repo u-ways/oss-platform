@@ -115,8 +115,19 @@ assumed. Task 1.1 re-reads the merged files and stops the change if any of them 
 
 The type is our own file. It reuses the structure of the upstream sample `service` type
 (Apache-2.0, credited in NOTICE): Service, HTTPRoutes and the file and secret resources are
-unchanged. We change the Deployment template, the env handling (D3), the validations, and add
-the Rollout and the Prometheus scrape NetworkPolicy (D5).
+unchanged, apart from one rule in the external HTTPRoute. We change the Deployment template, the
+env handling (D3), the validations, and add the Rollout, the Prometheus scrape NetworkPolicy (D5)
+and that rule.
+
+Upstream's external HTTPRoute sends every path under `/<component>-<endpoint>` to the Service.
+On this type the same port also serves `/metrics` (D10), and apps such as fastapi-app-template
+serve it without authentication. Without a change, anyone who reaches the gateway could read the
+build version, per-route error rates and the canary's state: any pod, and any browser page
+through the route's CORS `*` filter (issue #9). So the external HTTPRoute gets a first rule that
+matches `PathPrefix` `/${metadata.componentName}-${endpoint.key}/metrics` and has no
+`backendRefs` and no filters. Gateway API prefers the longest matching prefix, so the gateway
+answers that path itself with an error and never forwards it. Prometheus scrapes the pods
+directly (D5) and needs no route. An allow-list lost because the type cannot know an app's paths.
 
 ### D2. "Production" is decided by the environment name, not by a developer setting
 
@@ -436,7 +447,11 @@ parameter could disagree with the endpoint, and then the Service (F14), OpenChor
 - Container: `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`,
   `readOnlyRootFilesystem: true`; emptyDir `tmp` on `/tmp`; port `{name: http,
   containerPort: <endpoint port>}`; readiness and liveness `httpGet` on port `http`;
-  `resources` and `imagePullPolicy` from the environment configuration.
+  readiness with `timeoutSeconds: 3`, because an app's `/health` may wait up to about 2 s on a
+  slow dependency check and should then report a warning rather than leave service (the
+  fastapi-app-template readiness contract, issue #7), and `allowedTraits: []` leaves teams no
+  `health-probes` trait to change it; liveness keeps Kubernetes' defaults; `resources` and
+  `imagePullPolicy` from the environment configuration.
 - `commit-sha` (Deployment and Rollout `metadata.annotations`): `parameters.commitSha` when
   set, otherwise the image tag when the reference, with any `@digest` removed, ends in `:` and
   exactly 40 lower-case hex characters, otherwise `oc_omit()`. With `ref` standing for
@@ -611,9 +626,10 @@ docs/adr/NNN-production-canary-through-workloadref.md   # next free number
     expression mention `production`; exact steps; `workloadRef` name equals the Deployment name;
     `scaleDown: never`; analysis reference and four arguments; no `spec.paused`; inline env and
     no env ConfigMap resource; container port from the HTTP endpoint and the two port
-    validations; every security default; parameter patterns (and negative cases for
-    `requestsMetric` and `errorFilter`); the `prometheus-scrape` policy rendered in every
-    environment with a `from` block equal to observability's canonical file;
+    validations; every security default; readiness `timeoutSeconds: 3`; parameter patterns
+    (and negative cases for `requestsMetric` and `errorFilter`); the `prometheus-scrape` policy
+    rendered in every environment with a `from` block equal to observability's canonical file;
+    the external HTTPRoute's first rule for `/metrics` with no `backendRefs` (D1);
     `allowedTraits: []`; no ServiceMonitor or Grafana dashboard anywhere under
     `platform/progressive-delivery/`.
   - `test_analysis_query.py`: reads the committed ClusterAnalysisTemplate, substitutes the
@@ -696,6 +712,12 @@ F13 and F15 re-checked (task 1.1, then spike 4.1).
 - [The dashboard has no authentication] → Read-only RBAC, an ingress policy that refuses pods,
   a loopback-only host port and the ssh tunnel. The docs state that promote and abort happen
   only through the recipes.
+- [The metrics rule (D1) matches the path as sent. The app may decode a percent-encoded
+  `/metrics` (`/%6Detrics`), which would pass the rule] → Task 5.11 sends that path through the
+  gateway. If it reaches the app, turn on path normalisation on the data-plane gateway's
+  listener, or adopt the template's separate metrics port (u-ways/fastapi-app-template#6).
+  Record the choice in "Verified behaviour" before 5.11 is ticked. With an endpoint `basePath`
+  other than `/`, the rule also hides the app's own `<basePath>/metrics`; the docs say so.
 - [A cluster rebuild runs `apply-releases` before components are registered] → Owner checks
   skip them with a WARN; snapshots embed the type spec they were cut with (F12), so registered
   components render without waiting for the live type.

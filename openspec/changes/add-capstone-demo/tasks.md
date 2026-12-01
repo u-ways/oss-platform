@@ -61,8 +61,9 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
 - [ ] 1.9 Spike S11 (needs the demo app, before group 3): fetch a client-credentials token for
   `oss-platform-automation`, decode its `iss` and `aud`, check from a development pod that the JWKS
   URL answers through the data-plane network policies, and call the protected route with the token,
-  without one and with a forged RS256 token. Verify: the outcome and any `workload.yaml` override
-  taken are recorded in design D15.
+  without one and with a forged RS256 token. Verify: the outcome and any fallback taken
+  (`oidc_jwks_url` or `oidc_audience` in `verify/capstone.toml`, issue #8) are recorded in design
+  D15, the demo repository's `workload.yaml` is unchanged, and its latest `CI.yml` run is green.
 - [ ] 1.10 Spike S9 (needs the demo app): commit a `.project-version` patch bump through the
   contents API and record whether the demo repository's ruleset accepts it. Verify: the chosen commit
   path is recorded in design D7.
@@ -206,6 +207,17 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   go-ahead, the confirmation and relay options, making the package public as the primary path, each
   stage with its evidence, timings from the live run, and how to commit the release record with the
   policy data. Verify: the documented commands match `just --list` (the docs check in `check-lint`).
+- [ ] 4.10 Implement the D15 identity fallbacks (issue #8), used only when 1.9 recorded them: pass
+  `oidc_jwks_url` from `verify/capstone.toml` as `OSP_APP_OIDC_JWKS_URL` to every `osp app create`
+  call (stages 1, 2 and 10); set `oidc_audience` as a `workloadOverrides.container.env` entry on
+  `capstone-api-development` and `capstone-api-staging`, and in
+  `releases/team-payments/capstone-api/production.yaml` before the first `release-canary`; and never
+  write an `OIDC_*` variable to the demo repository's `workload.yaml`. Verify: unit tests prove the
+  `osp` environment carries `OSP_APP_OIDC_JWKS_URL` only when `oidc_jwks_url` is set, the binding
+  and record edits carry `OIDC_AUDIENCE` only when `oidc_audience` is set, and no stage writes
+  `workload.yaml`; live (needs the demo app, only if a fallback was taken), the demo repository's
+  latest `CI.yml` run is green and the protected route answers 200 with the token in development and
+  production.
 
 ## 5. Capstone drill
 
