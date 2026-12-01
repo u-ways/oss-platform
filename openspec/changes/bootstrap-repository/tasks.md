@@ -253,10 +253,12 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 10. Integration and roll-out
 
-- [ ] 10.1 Run a clean-clone check. Clone the branch into a temporary directory, then
+- [x] 10.1 Run a clean-clone check. Clone the branch into a temporary directory, then
   run `scripts/install-tools.sh just`, `just install-tools` and `just check`. Verify that
   all exit 0 with no pre-existing `.tools/` or `tools/.venv`.
-- [ ] 10.2 Review the full diff, the commit messages and the pull request description
+  Outcome (2026-12-01): passed from a fresh clone with an empty tool store as well: every
+  download matched its checksum, 13 lint steps passed and 204 bats tests passed.
+- [x] 10.2 Review the full diff, the commit messages and the pull request description
   against `AGENTS.md`: independence, no tool attribution, British English, no secrets.
   Verify that `git log --format=%B origin/main..HEAD` shows only Conventional Commits
   with no co-author or "generated" trailers.
