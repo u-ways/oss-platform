@@ -12,7 +12,7 @@ copied here.
 - **The big picture:** [`docs/masterplan.drawio`](docs/masterplan.drawio).
 - **Commands:** the [`justfile`](justfile) and `just/*.just`; `just` lists them.
 - **Versions:** [`versions.env`](versions.env).
-- **Capstone coverage:** `docs/capstone.md`.
+- **Capstone coverage:** [`docs/capstone.md`](docs/capstone.md).
 - **GitHub settings:** [`.github/rulesets/`](.github/rulesets/) and
   [`.github/repository.json`](.github/repository.json).
 

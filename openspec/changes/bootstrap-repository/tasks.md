@@ -224,7 +224,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 - [x] 9.5 Write ADR 003 "Use just as the only command surface" (D16), including
   delegation, imports and the `install-tools`/`setup-server` split. Verify the links and
   the `docs` step as in 9.3.
-- [ ] 9.6 Write `docs/capstone.md` with the D16 seed rows. Verify that the `docs` step
+- [x] 9.6 Write `docs/capstone.md` with the D16 seed rows. Verify that the `docs` step
   passes (unique IDs, every delivering change exists).
 - [ ] 9.7 Add `scripts/export-diagrams.sh`, the `export-diagrams` recipe and
   `tests/export-diagrams.bats`. For each `docs/*.drawio` the script reads the page names
