@@ -13,6 +13,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 STEPS=(
   scripts/foundation/create-cluster.sh
   scripts/openchoreo/install-openchoreo.sh
+  scripts/policies/install-gatekeeper.sh
+  scripts/policies/apply-policies.sh
 )
 
 (($# == 0)) || die "usage: create-platform.sh"
