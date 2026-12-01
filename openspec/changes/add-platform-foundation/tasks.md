@@ -157,7 +157,7 @@ Rules for every task:
 
 ## 3. Shared shell library
 
-- [ ] 3.1 Extend bootstrap's `scripts/lib/report.sh` (D11) with `skip_check` and the
+- [x] 3.1 Extend bootstrap's `scripts/lib/report.sh` (D11) with `skip_check` and the
   `VERIFY_ROWS` rows, without changing its printed output. Extend bootstrap's
   `tests/lib/report.bats`: `report_exit` returns 1 after any FAIL and 0 after only PASS, WARN and
   SKIP lines; with `VERIFY_ROWS` set, two checks append exactly two valid JSON lines with `"v":1`,
