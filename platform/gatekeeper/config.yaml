@@ -1,0 +1,25 @@
+# The Gatekeeper Config (design D3 of add-policy-guardrails): a safety net that keeps the
+# platform's system namespaces out of every Gatekeeper process (webhook, audit and sync), even if
+# one of them gains an openchoreo.dev/environment label by mistake. The workload constraints
+# already select only namespaces with that label, which system namespaces never carry.
+# Later layers may add their namespaces here; none needs to while they carry no environment label.
+apiVersion: config.gatekeeper.sh/v1alpha1
+kind: Config
+metadata:
+  name: config
+  namespace: gatekeeper-system
+spec:
+  match:
+    - processes: ["*"]
+      excludedNamespaces:
+        - kube-*
+        - gatekeeper-system
+        - openchoreo-*
+        - cert-manager
+        - external-secrets
+        - thunder
+        - openbao
+        - oss-platform-* # oss-platform-system, the teams' namespaces and the foundation's probe
+        - argo-rollouts
+        - falco-system
+        - monitoring

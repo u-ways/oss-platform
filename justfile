@@ -14,6 +14,7 @@ export OPENSPEC_NO_UPDATE_CHECK := "1"
 # Later changes add one line each here.
 import "just/foundation.just"
 import "just/openchoreo.just"
+import "just/policy-guardrails.just"
 
 # List the recipes
 default:
