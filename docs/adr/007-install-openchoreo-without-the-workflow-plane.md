@@ -2,7 +2,7 @@
 
 | Status | Date | Owner | Deciders | Ticket |
 | --- | --- | --- | --- | --- |
-| Proposed | 2026-12-01 | u-ways | u-ways | none |
+| Accepted | 2026-12-01 | u-ways | u-ways | none |
 
 ## Problem statement
 
@@ -41,7 +41,8 @@ about 1.5 to 2 GiB of memory, four ClusterWorkflows and their build pods.
 
 **Negative:**
 
-- This deviates from the original four-plane decision and needs the owner's confirmation.
+- This deviates from the original four-plane decision; the project's plan settled it on
+  2026-12-01, when this ADR was accepted.
 - The portal shows no build or workflow views; builds are seen in the application's CI instead.
 
 **Neutral:**

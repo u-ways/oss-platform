@@ -36,5 +36,5 @@ The index is the only place where supersession is recorded.
 | [003](003-use-just-as-the-only-command-surface.md) | Use just as the only command surface | Accepted |
 | [004](004-bind-platform-ports-to-loopback.md) | Bind every platform port to loopback and reach UIs through same-port tunnels | Accepted |
 | [005](005-pull-images-from-public-registries.md) | Pull images from public registries and run no local registry | Accepted |
-| [006](006-keep-platform-credentials-out-of-the-workload-secret-store.md) | Keep platform credentials out of the workload secret store | Proposed |
-| [007](007-install-openchoreo-without-the-workflow-plane.md) | Install OpenChoreo without the workflow plane | Proposed |
+| [006](006-keep-platform-credentials-out-of-the-workload-secret-store.md) | Keep platform credentials out of the workload secret store | Accepted |
+| [007](007-install-openchoreo-without-the-workflow-plane.md) | Install OpenChoreo without the workflow plane | Accepted |
