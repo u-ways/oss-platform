@@ -161,6 +161,12 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `.github/workflows/security.yml` pinned to the release's commit SHA with its
   `# vX.Y.Z` comment and the permissions its README lists, each commented. Verify that
   `just check` is green.
+  Status (2026-12-01): blocked. `gh release list -R u-ways/oss-security-workflows` is
+  empty and its `security.yml` is still in a draft pull request. The caller is wired as
+  the spec says (job "Security", the four base permissions of that repository's
+  security-workflow spec, each commented), but pinned to that repository's current `main`
+  commit, which has no `security.yml` yet, so the Security workflow cannot start until it
+  is repinned to the v1.0.0 release commit. This task stays open until then.
 
 ## 7. Releases
 
