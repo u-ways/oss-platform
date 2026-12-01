@@ -95,7 +95,7 @@ endpoints, the bring-up recipe) written down and verified.
 
 ### Modified Capabilities
 
-None. `openspec/specs/` is empty. This change consumes `repository-workflow` (justfile,
+None. This change consumes `repository-workflow` (justfile,
 `versions.env`, delegation, `just check`) and `platform-foundation` (cluster, port registry,
 hairpin, tunnels, tool install, helm and occ pins, secret strength rule) without changing their
 requirements.
@@ -103,14 +103,15 @@ requirements.
 ## Impact
 
 - **New files:** `platform/openchoreo/` (values, manifests, vendored upstream resources and their
-  checksums, the namespace contract), `scripts/openchoreo/` (install, credentials, verification,
-  render), entry scripts in `scripts/` for each recipe, `tests/*.bats` and
+  checksums, the namespace contract), `scripts/openchoreo/` (one script per recipe, plus the
+  credentials tool, render and render checks), `tests/openchoreo/*.bats` and
   `tests/fixtures/openchoreo/`, `just/openchoreo.just`, `docs/platform-core.md`, two ADRs, and
   `NOTICE` and `LICENSES/Apache-2.0.txt` if they do not exist yet.
 - **Edited files:** `versions.env` (OpenChoreo block; `helm` added to `TOOLS_CHECK`, bootstrap's pinned `yq` to
   `TOOLS_SERVER`),
   `platform/foundation/ports.tsv` (the `check` URLs of the `openchoreo` and `observer` rows),
-  `scripts/lib/kube.sh` (`stray_environment_namespaces`), the CI workflow (a chart cache step),
+  `scripts/lib/kube.sh` (`stray_environment_namespaces`) and `tests/lib/kube.bats`, `.yamllint.yaml`
+(the vendored files stay byte-identical), the CI workflow (a chart cache step),
   `docs/access.md` (regenerated table), the Proof cells of `docs/capstone.md` rows `AREA-3`,
   `RUB-T3` and `RUB-T5`, `README.md` layout,
   `docs/masterplan.drawio` page 2 and its PNG, and the `openspec/config.yaml` context.

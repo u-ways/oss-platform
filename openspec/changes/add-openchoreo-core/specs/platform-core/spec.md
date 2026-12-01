@@ -150,7 +150,7 @@ than adding another bring-up recipe.
 - **WHEN** `just check-lint` inspects the justfile
 - **THEN** `create-platform`, `install-openchoreo`, `verify-openchoreo`,
   `show-openchoreo-credentials` and `show-mcp-token` each have `[positional-arguments]`, the body
-  `@scripts/on-server.sh {{ recipe_name() }} "$@"` and an executable `scripts/<recipe>.sh`
+  `@scripts/on-server.sh {{ recipe_name() }} "$@"` and an executable `scripts/openchoreo/<recipe>.sh`
 
 ### Requirement: Generated platform credentials
 
@@ -472,7 +472,8 @@ host names and on loopback hosts MUST NOT use port 8080.
 - **WHEN** `just check-openchoreo` inspects the rendered releases and the values files
 - **THEN** it fails on any `openchoreo.localhost` or `openchoreoapis.localhost` URL that does not use
   its gateway's port (8180, 11080 or 19080), and on any `localhost` or `127.0.0.1` URL other than the
-  three client callbacks of `occ` and the interactive MCP clients
+  three client callbacks of `occ` and the interactive MCP clients and OpenBao's in-pod API address
+  `http://127.0.0.1:8200`
 - **AND** it passes an in-cluster Service URL such as
   `http://openchoreo-api.openchoreo-control-plane.svc.cluster.local:8080`
 
