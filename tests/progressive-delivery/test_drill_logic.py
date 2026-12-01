@@ -159,6 +159,32 @@ class RestoreTest(unittest.TestCase):
         self.assertEqual(drill.restore_actions(self.state(phase="Healthy", canary="c")), ["promote-full"])
 
 
+class RenderedTest(unittest.TestCase):
+    """The drill waits until a binding change reached the parked Deployment and the Rollout."""
+
+    def objects(self, env, dep_gen=7, seen="7"):
+        dep = {"metadata": {"generation": dep_gen},
+               "spec": {"template": {"spec": {"containers": [{"env": [{"name": k, "value": v} for k, v in env.items()]}]}}}}
+        ro = {"metadata": {"annotations": {"rollout.argoproj.io/workload-generation": seen}}}
+        return dep, ro
+
+    def test_rendered_and_seen(self):
+        dep, ro = self.objects({"APP_VERSION": "1.1.0", "FAULT_EVERY": "0", "OTHER": "x"})
+        self.assertTrue(drill.rendered(dep, ro, {"APP_VERSION": "1.1.0", "FAULT_EVERY": "0"}))
+
+    def test_not_yet_rendered(self):
+        dep, ro = self.objects({"APP_VERSION": "1.0.0", "FAULT_EVERY": "0"})
+        self.assertFalse(drill.rendered(dep, ro, {"APP_VERSION": "1.1.0"}))
+        dep, ro = self.objects({"APP_VERSION": "1.0.0"})
+        self.assertFalse(drill.rendered(dep, ro, {"APP_VERSION": "1.0.0", "FAULT_EVERY": "2"}))
+
+    def test_not_yet_seen_by_the_rollout(self):
+        dep, ro = self.objects({"APP_VERSION": "1.1.0"}, dep_gen=8, seen="7")
+        self.assertFalse(drill.rendered(dep, ro, {"APP_VERSION": "1.1.0"}))
+        dep, ro = self.objects({"APP_VERSION": "1.1.0"}, dep_gen=8, seen=None)
+        self.assertFalse(drill.rendered(dep, ro, {"APP_VERSION": "1.1.0"}))
+
+
 class RowsTest(unittest.TestCase):
     def test_lines_and_json_rows(self):
         with tempfile.TemporaryDirectory() as tmp:

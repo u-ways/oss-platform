@@ -161,6 +161,13 @@ def analysis_ended(run, phase, metric=None):
     return metric is None or analysis_counts(run).get(metric, {}).get("phase") == phase
 
 
+def rendered(deployment, rollout, want):
+    """True when the Deployment's container env holds want and the Rollout has seen its generation."""
+    env = {e["name"]: e.get("value") for e in deployment["spec"]["template"]["spec"]["containers"][0].get("env", [])}
+    seen = rollout.get("metadata", {}).get("annotations", {}).get("rollout.argoproj.io/workload-generation")
+    return all(env.get(k) == v for k, v in want.items()) and seen == str(deployment["metadata"]["generation"])
+
+
 def restore_actions(s):
     """What the restore must do after re-applying the record, from the Rollout's state."""
     if s["phase"] == "Healthy" and s["canary"] == s["stable"]:
@@ -233,6 +240,7 @@ class Drill:
         self.first_run = False
         self.rollout_ns = self.rollout_name = None
         self.failsafe_ns = None
+        self._release_env = None
         self.hashes_seen = set()
         self.meta = {"component": component, "namespace": namespace}
         versions = self._versions()
@@ -310,8 +318,34 @@ class Drill:
             return predicate(s), describe(s) if describe else s
         return self.wait(check, probe, timeout)
 
-    def apply_binding(self, env):
+    def apply_binding(self, env, check="binding-rendered"):
+        """Apply the record with these overrides, then wait until they reached the Rollout."""
         self.k.apply(build_override(self.binding, env))
+        if self.rollout_name:
+            self.wait_rendered(check, env)
+
+    def expected_env(self, overrides):
+        """The plain env the Deployment renders for the bound release plus these overrides."""
+        if self._release_env is None:
+            rel = self.k.json("-n", self.ns, "get", "componentreleases.openchoreo.dev", self.binding["spec"]["releaseName"])
+            self._release_env = {e["key"]: e["value"] for e in rel["spec"]["workload"]["container"].get("env", [])
+                                 if "value" in e}
+        env = dict(self._release_env)
+        env.update({k: str(v) for k, v in overrides.items()})
+        return env
+
+    def wait_rendered(self, check, overrides, timeout=120):
+        """OpenChoreo re-renders asynchronously: wait until the parked Deployment carries the
+        expected env and the Rollout has seen that Deployment generation, so a state read
+        afterwards is about this change and not the one before."""
+        want = self.expected_env(overrides)
+
+        def probe():
+            ro = self.k.json("-n", self.rollout_ns, "get", "rollouts.argoproj.io", self.rollout_name)
+            dep = self.k.json("-n", self.rollout_ns, "get", "deployment", ro["spec"]["workloadRef"]["name"])
+            return rendered(dep, ro, want), "the Deployment or the Rollout does not show the change yet"
+
+        self.wait(check, probe, timeout)
 
     def service_url(self):
         svc = self.k.json("-n", self.rollout_ns, "get", "service", self.component)
@@ -374,7 +408,7 @@ class Drill:
         if self.component == "rollout-drill" and self.ns == "default":
             self.timed("apply-drill", lambda: self._script_ok("scripts/progressive-delivery/apply-drill.sh"))
         self.timed("baseline-applied", self._apply_baseline)
-        self.timed("baseline-healthy", lambda: (self.find_rollout(), self._healthy_note(240))[1])
+        self.timed("baseline-healthy", self._baseline_healthy)
         self.timed("policies-clean", self._no_violations)
         self.timed("plain-deployment-denied", self._plain_deployment_denied)
 
@@ -407,6 +441,18 @@ class Drill:
         print(f"first run: no record at {record.relative_to(ROOT)}; bound {release} in memory. Record it from the "
               f"workstation with: just release-canary {self.component} {release} {self.ns}", flush=True)
         return f"first run, in-memory baseline {release}"
+
+    def _baseline_healthy(self):
+        self.find_rollout()
+        self.wait_rendered("baseline-healthy", {})
+        # A record that differs from what runs (a drill killed part-way) starts a canary: take it
+        # through, as the restore would.
+        actions = restore_actions(self.state())
+        if "retry" in actions:
+            self.k.plugin("-n", self.rollout_ns, "retry", "rollout", self.rollout_name, check=False)
+        if "promote-full" in actions:
+            self.k.plugin("-n", self.rollout_ns, "promote", self.rollout_name, "--full", check=False)
+        return self._healthy_note(240)
 
     def _healthy_note(self, timeout):
         s = self.until_state("baseline-healthy", healthy, timeout)
@@ -685,8 +731,9 @@ class Drill:
             if self.binding is None:
                 self.rows.record("restore", True, 0, "nothing was changed")
                 return True
-            self.apply_binding({})
+            self.k.apply(build_override(self.binding, {}))
             if self.rollout_name:
+                self.wait_rendered("restore", {})
                 deadline = self.clock() + 240
                 while True:
                     s = self.state()
@@ -715,6 +762,8 @@ class Drill:
                 step()
         except CheckFailed as e:
             failed = e
+            if not any(r["check"] == e.check for r in self.rows.rows):
+                self.rows.record(e.check, False, 0, e.detail)
         except Exception as e:  # noqa: BLE001 - any surprise still restores, records and fails the run
             failed = CheckFailed("unexpected-error", f"{type(e).__name__}: {e}")
             self.rows.record("unexpected-error", False, 0, failed.detail)

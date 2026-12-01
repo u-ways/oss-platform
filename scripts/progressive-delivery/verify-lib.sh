@@ -4,6 +4,7 @@
 # progressive-delivery/lib.sh, and call load_versions first. Every function is read-only and
 # returns non-zero with one reason line when its check fails.
 
+# shellcheck disable=SC2034 # read by verify-progressive-delivery.sh
 VERIFY_CHECKS=(rollouts-crds controller-available dashboard-available plugin-version dashboard-api
   dashboard-read-only dashboard-ingress-policy analysis-template pod-monitor component-type agent-rbac
   rollouts-metrics production-rollouts-healthy)
