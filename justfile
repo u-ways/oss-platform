@@ -38,6 +38,12 @@ check-lint *steps:
 check-tests:
     bats --recursive tests
 
+# Install the pinned server tools on the server and report the host and tools
+[group('server')]
+[positional-arguments]
+setup-server *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
 # Copy this working tree to the server (ignored files such as .env never leave)
 [group('server')]
 sync-server:

@@ -118,7 +118,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 - [x] 4.2 Add `scripts/on-server.sh` (D3) and `tests/on-server.bats` (D9 row). Verify
   that the bats tests pass, including the `=x` argument through `zsh -c` on the
   workstation.
-- [ ] 4.3 Add `scripts/setup-server.sh` (D6), the `setup-server` recipe and
+- [x] 4.3 Add `scripts/setup-server.sh` (D6), the `setup-server` recipe and
   `tests/setup-server.bats`. Verify from the workstation:
   - `just setup-server` reports host `u-server` and just 1.59.0 installed;
   - `ssh u-server 'readlink ~/.local/bin/just'` points into `~/.local/share/oss-platform`,
