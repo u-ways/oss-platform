@@ -30,7 +30,7 @@ install-tools:
 
 # Run every offline check, exactly as CI does
 [group('check')]
-check: check-lint check-tests check-foundation check-openchoreo check-policies check-observability
+check: check-lint check-tests check-foundation check-openchoreo check-policies check-observability check-progressive-delivery
 
 # Lint scripts, YAML, workflows, versions, justfiles, JSON, docs and OpenSpec (optionally only some steps)
 [group('check')]

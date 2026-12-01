@@ -1,0 +1,37 @@
+# Controller hardening (design D6): an explicit non-root UID and GID (the image's USER 999, which
+# upstream leaves implicit, so root prevention would read it as -1), seccomp, no privilege
+# escalation, no capabilities, a read-only root filesystem, requests and limits (upstream's
+# 1Gi ephemeral-storage limit kept), and no pull on every restart (the image is pinned by digest).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argo-rollouts
+spec:
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: argo-rollouts
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+              ephemeral-storage: 1Gi
