@@ -170,7 +170,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 
 ## 7. Releases
 
-- [ ] 7.1 Add `scripts/next-version.sh` (D13) and `tests/next-version.bats` against a
+- [x] 7.1 Add `scripts/next-version.sh` (D13) and `tests/next-version.bats` against a
   temporary git repository (helpers' git isolation, lightweight tags): no tag gives
   `v0.1.0`, `v0.3.2` gives `v0.4.0`, major 1 over `v0.9.0` gives `v1.0.0`, non-release
   tags are ignored, and a higher-major tag is an error. Verify that the bats tests pass.
