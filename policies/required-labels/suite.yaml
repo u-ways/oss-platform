@@ -22,3 +22,7 @@ tests:
           - violations: 1
           - message: '^you must provide labels: \{"admission"\}$'
             violations: 1
+      - name: allowed-update-while-deleting
+        object: examples/reviews/allowed-update-while-deleting.yaml
+        assertions:
+          - violations: "no"

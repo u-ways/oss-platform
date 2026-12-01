@@ -17,7 +17,9 @@
 #      assert a message; namespaced cases list ../_fixtures/namespaces.yaml as inventory
 #   7. examples: one document; a namespaced object sits in a fixture namespace; an
 #      AdmissionReview (only under examples/reviews/) has request.namespace equal to
-#      request.object.metadata.namespace, and that is a fixture namespace
+#      request.object.metadata.namespace, and that is a fixture namespace (a review of a
+#      cluster-scoped Namespace has no object namespace, and a request namespace, if any, equal
+#      to the Namespace's name; like a Namespace example, it needs no inventory)
 #   8. policies/README.md mentions every constraint name
 #   9. data keys: no vulnerabilityData key holds a digest (@); every coverageData key is 7 to 40
 #      lower-case hex characters and quoted in the file
@@ -266,28 +268,35 @@ check_coverage_keys() {
 
 # scope_of <file>: "cluster", "review" or "namespaced"
 scope_of() {
-  case "$(json_of "$1" | jq -r '.kind // ""' 2>/dev/null)" in
-    Namespace) echo cluster ;;
-    AdmissionReview) echo review ;;
+  case "$(json_of "$1" | jq -r 'if .kind == "AdmissionReview" then "review/\(.request.object.kind // "")" else (.kind // "") end' 2>/dev/null)" in
+    Namespace | review/Namespace) echo cluster ;;
+    review/*) echo review ;;
     *) echo namespaced ;;
   esac
 }
 
 check_example() {
-  local file=$1 kind ns rns ons
+  local file=$1 kind ns rns ons okind oname
   if [[ "${DOCS[$file]:-0}" != 1 ]]; then
     problem "$file" "an example holds exactly one YAML document (found ${DOCS[$file]:-0})"
     return 0
   fi
-  IFS="$TAB" read -r kind ns rns ons < <(json_of "$file" | jq -r '[(.kind // "-"), (.metadata.namespace // "-"),
-    (.request.namespace // "-"), (.request.object.metadata.namespace // "-")] | map(tostring | if . == "" then "-" else . end) | @tsv')
+  IFS="$TAB" read -r kind ns rns ons okind oname < <(json_of "$file" | jq -r '[(.kind // "-"), (.metadata.namespace // "-"),
+    (.request.namespace // "-"), (.request.object.metadata.namespace // "-"), (.request.object.kind // "-"),
+    (.request.object.metadata.name // "-")] | map(tostring | if . == "" then "-" else . end) | @tsv')
   case "$kind" in
     Namespace) ;;
     AdmissionReview)
       [[ "$file" == */examples/reviews/* ]] ||
         problem "$file" "an AdmissionReview belongs under examples/reviews/ (gator verify runs it, the cross-policy check and the live replay cannot)"
-      [[ "$rns" == "$ons" && -n "${FIXTURE_NS[$rns]:-}" ]] ||
-        problem "$file" "request.namespace '$rns' and request.object.metadata.namespace '$ons' must be the same fixture namespace"
+      if [[ "$okind" == Namespace ]]; then
+        # a Namespace is cluster-scoped: no object namespace, and a request namespace, if any, is its name
+        [[ "$ons" == - && ("$rns" == - || "$rns" == "$oname") ]] ||
+          problem "$file" "a Namespace review has no request.object.metadata.namespace, and request.namespace, if set, is the Namespace's name '$oname' (found '$rns' and '$ons')"
+      else
+        [[ "$rns" == "$ons" && -n "${FIXTURE_NS[$rns]:-}" ]] ||
+          problem "$file" "request.namespace '$rns' and request.object.metadata.namespace '$ons' must be the same fixture namespace"
+      fi
       ;;
     *)
       if [[ "$file" == */examples/reviews/* ]]; then

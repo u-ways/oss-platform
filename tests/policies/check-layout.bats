@@ -191,6 +191,16 @@ fails_with() {
   fails_with "policies/require-rollout/examples/reviews/denied-scale-deployment.yaml: request.namespace 'dp-default-demo-staging-5e6f7a8b' and request.object.metadata.namespace 'dp-default-demo-production-1a2b3c4d' must be the same fixture namespace"
 }
 
+@test "rule 7: a Namespace review whose request namespace is not the Namespace itself is rejected" {
+  yq -i '.request.namespace = "default"' "$TREE/required-labels/examples/reviews/allowed-update-while-deleting.yaml"
+  layout
+  fails_with "policies/required-labels/examples/reviews/allowed-update-while-deleting.yaml: a Namespace review has no request.object.metadata.namespace, and request.namespace, if set, is the Namespace's name 'gk-demo-unlabelled' (found 'default' and '-')"
+  # its own name is accepted, and like a Namespace example it needs no inventory
+  yq -i '.request.namespace = "gk-demo-unlabelled"' "$TREE/required-labels/examples/reviews/allowed-update-while-deleting.yaml"
+  layout
+  [ "$status" -eq 0 ]
+}
+
 @test "rule 7: an AdmissionReview outside examples/reviews/ is rejected" {
   mv "$TREE/require-rollout/examples/reviews/denied-scale-deployment.yaml" "$TREE/require-rollout/examples/"
   yq -i '(.tests[0].cases[] | select(.name == "denied-scale-deployment") | .object) = "examples/denied-scale-deployment.yaml"' "$TREE/require-rollout/suite.yaml"
