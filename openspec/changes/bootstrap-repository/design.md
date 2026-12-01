@@ -312,6 +312,8 @@ quietly run server recipes locally. Instead `ci.yml` and `draft-release.yml` set
 `OSS_PLATFORM_SERVER` defaults to `u-server` (`: "${OSS_PLATFORM_SERVER=u-server}"`), so
 the owner's checkouts and worktrees delegate with no `.env`. Anyone else sets it in
 `.env`. `OSS_PLATFORM_REMOTE_DIR` defaults to `oss-platform`, relative to the remote home.
+`OSS_PLATFORM_LOCK_WAIT` (default 900) shortens how long the local locks wait; only the tests
+set it. The remote preflight and `--rsync-path` keep a fixed 900, so no local value travels.
 
 `scripts/on-server.sh <recipe> [--run <command> [<fixed-arg>…] --] [<recipe-arg>…]`:
 
@@ -725,12 +727,14 @@ ShellCheck it finds on `PATH`) and reads `.github/actionlint.yaml` by itself.
 `scripts/check-lint.sh [step…]` runs every step through `report.sh`'s `check`, so each
 prints `PASS <step>` or `FAIL <step>: <reason>`, then the summary from `report_exit`, and
 exits 1 if any step failed. Named steps run only those, which the tests and quick local
-runs use. Files come from `git ls-files --cached --others --exclude-standard`, so
-ignored and vendored paths are never linted.
+runs use; a step's name is its row below in kebab case (`justfile-format`,
+`justfile-conventions`, `script-tests`). Files come from
+`git ls-files --cached --others --exclude-standard`, so ignored and vendored paths are
+never linted.
 
 | Step | Command | Scope |
 | --- | --- | --- |
-| shellcheck | `shellcheck --severity=style` | `*.sh`, `*.bash`, `*.bats`, `versions.env` |
+| shellcheck | `shellcheck --severity=style --external-sources`; for `*.bats` also `--exclude=SC2016,SC2030,SC2031` (each `@test` is a subshell, and tests write literal shell into fakes) | `*.sh`, `*.bash`, `*.bats`, `versions.env` |
 | yamllint | `tools/.venv/bin/yamllint --strict -c .yamllint.yaml` | `*.yml`, `*.yaml` |
 | actionlint | `actionlint` | `.github/workflows/` (config `.github/actionlint.yaml`) |
 | workflows | `scripts/check-workflows.sh` | `.github/workflows/` (D8) |
@@ -934,6 +938,7 @@ Both scripts use whatever login `gh` has; the owner runs them with
   },
   "topics": ["internal-developer-platform", "platform-engineering", "openchoreo", "kubernetes",
              "k3d", "gatekeeper", "falco", "argo-rollouts", "openspec", "just"],
+  "labels": [{ "name": "dependencies", "color": "0366d6", "description": "Dependency updates (release notes group them)" }],
   "vulnerability_alerts": true,
   "automated_security_fixes": true,
   "immutable_releases": true,
@@ -947,9 +952,16 @@ Both scripts use whatever login `gh` has; the owner runs them with
 2. `PUT repos/$repo/automated-security-fixes`
 3. `PATCH repos/$repo` with `.repository`
 4. `PUT repos/$repo/topics` with `{names: .topics}`
-5. `PUT repos/$repo/actions/permissions/workflow`
-6. `PUT repos/$repo/immutable-releases` ("Enable immutable releases" in the REST
+5. each label in `.labels`: `PATCH repos/$repo/labels/<name>` when it exists, else
+   `POST repos/$repo/labels`. The repository had no `dependencies` label (checked on
+   2026-12-01), and Dependabot ignores a configured label that does not exist, so without
+   it the release notes' "Dependency updates" category would stay empty.
+6. `PUT repos/$repo/actions/permissions/workflow`
+7. `PUT repos/$repo/immutable-releases` ("Enable immutable releases" in the REST
    reference), then `GET` the same path and require `enabled: true`.
+
+A setting that the file sets to `false` (`vulnerability_alerts`, `automated_security_fixes`,
+`immutable_releases`) is switched off with `DELETE` on the same path.
 
 Every call is idempotent. A squash commit message taken from the pull request body keeps
 the What/Why/How/Test text in the history of `main`. Immutable releases lock a published
@@ -963,11 +975,13 @@ still proves it.
 `scripts/merge-pr.sh <number>`:
 
 1. The repository is resolved as in D10.
-2. `gh pr view <n> --json state,isDraft,headRefOid,mergeStateStatus`. Refuse unless the
-   pull request is open and not a draft.
+2. `gh pr view <n> --json state,isDraft,headRefOid,mergeStateStatus,baseRefName`. Refuse
+   unless the pull request is open and not a draft.
 3. Read the required checks from GitHub, not from the checkout:
-   `gh api repos/$repo/rules/branches/main`, taking the contexts and integration ids of
-   the `required_status_checks` rule.
+   `gh api repos/$repo/rules/branches/<base>` (`main` for every pull request here), taking
+   the contexts and integration ids of the `required_status_checks` rule. Refuse when the
+   base branch has none, because then nothing would hold the merge back (the rulesets
+   are not applied yet).
 4. For the head commit, list the check runs (`gh api --paginate
    "repos/$repo/commits/<sha>/check-runs?filter=latest"`). Refuse, naming the check and the
    commit, unless every required context has a completed run from its integration with
