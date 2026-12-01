@@ -1,0 +1,16 @@
+# The drill's component (design D12): the platform-owned probe on the golden-path type. autoDeploy
+# binds every new release to development; production is bound by releases/default/rollout-drill/.
+apiVersion: openchoreo.dev/v1alpha1
+kind: Component
+metadata:
+  name: rollout-drill
+  namespace: default
+spec:
+  owner:
+    projectName: rollout-drill
+  autoDeploy: true
+  componentType:
+    kind: ClusterComponentType
+    name: deployment/rollout-service
+  parameters:
+    runAsUser: 65532 # the distroless nonroot user of the probe image
