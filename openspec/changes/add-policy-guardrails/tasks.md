@@ -33,8 +33,8 @@ recipe group. Design references (D1 to D13, S1 to S5) point to `design.md`.
 
 ## 4. Ordered live apply
 
-- [ ] 4.1 Write `scripts/apply-policies.sh` and the `apply-policies` recipe (server group) per D9: component labels on templates and constraints, phase 1 with the per-webhook-pod, generation, error and Established waits, phase 2 with the retry on a missing template and the per-pod enforcement wait, server-side apply with the field manager `policy-guardrails` and no `--force-conflicts`, prune of labelled templates that left the repository, summary table; add `tests/apply-policies.bats` covering the D9 table row; verify `just check` is green.
-- [ ] 4.2 Run `just apply-policies` twice on the server; confirm all six constraints enforced on every Gatekeeper pod and that the second run leaves every template's and constraint's `metadata.generation` unchanged; then server-side apply one extra `coverageData` key with `--field-manager=capstone-golden-path`, run `just apply-policies` again, confirm the key is kept, and remove it; paste the summary table and the outcome into "Verified on".
+- [x] 4.1 Write `scripts/apply-policies.sh` and the `apply-policies` recipe (server group) per D9: component labels on templates and constraints, phase 1 with the per-webhook-pod, generation, error and Established waits, phase 2 with the retry on a missing template and the per-pod enforcement wait, server-side apply with the field manager `policy-guardrails` and no `--force-conflicts`, prune of labelled templates that left the repository, summary table; add `tests/apply-policies.bats` covering the D9 table row; verify `just check` is green.
+- [x] 4.2 Run `just apply-policies` twice on the server; confirm all six constraints enforced on every Gatekeeper pod and that the second run leaves every template's and constraint's `metadata.generation` unchanged; then server-side apply one extra `coverageData` key with `--field-manager=capstone-golden-path`, run `just apply-policies` again, confirm the key is kept, and remove it; paste the summary table and the outcome into "Verified on".
 
 ## 5. Live verification
 

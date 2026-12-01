@@ -59,3 +59,24 @@ From a scratch directory outside the repository, with the `vulnerabilityscan` an
   `default` passed OpenChoreo's own admission.
 
 The scratch templates, constraints, binding and namespace were deleted afterwards.
+
+### 2026-12-01: ordered apply (task 4.2)
+
+`just apply-policies` ran three times on the server. Every run applied the six templates, waited
+until both webhook pods reported each one at its generation and its CRD was Established, then
+applied the six constraints without needing a retry, and printed:
+
+```text
+POLICY               TEMPLATE                 CONSTRAINT                           ACTION  ENFORCED  GENERATION
+cell-labels          protectedcelllabels      protect-cell-environment-labels      deny    3/3       1/1
+code-coverage        codecoveragesimple       enforce-code-coverage-simple         deny    3/3       1/1
+require-rollout      k8srequireargorollout    production-requires-argo-rollouts    deny    3/3       1/1
+required-labels      k8srequiredlabels        ns-must-have-gk                      deny    3/3       1/1
+root-prevention      falcorootprevention      enforce-falco-root-prevention        deny    3/3       1/1
+vulnerability-scan   vulnerabilityscan        enforce-vulnerability-scanning       deny    3/3       1/1
+```
+
+The second run left every template's and constraint's `metadata.generation` at 1. A
+`coverageData` key server-side applied with `--field-manager=capstone-golden-path` (generation
+2) was still there after the third run, which did not change the generation again; applying
+the constraint as `capstone-golden-path` without the key then removed it (generation 3).

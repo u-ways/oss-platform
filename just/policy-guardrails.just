@@ -12,3 +12,9 @@ install-gatekeeper *args:
 [group('check')]
 check-policies:
     scripts/policies/check-policies.sh
+
+# Apply every policy in order: templates, then constraints once each Gatekeeper pod has loaded them
+[group('server')]
+[positional-arguments]
+apply-policies *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"

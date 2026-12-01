@@ -40,6 +40,14 @@
 #                                or nothing
 #   gk_pods <selector>           the names of the Running Gatekeeper pods with that label
 #                                (needs kube.sh)
+#   template_state <name>        "ready" once the ConstraintTemplate is created and every running
+#                                webhook pod reports it at its current generation without
+#                                errors; "errors: <pod>: <message>…" when any pod reports
+#                                errors; otherwise "waiting: <reason>" (needs kube.sh)
+#   constraint_state <kind> <name>
+#                                "ready" once every running Gatekeeper pod (webhook and audit)
+#                                reports the constraint enforced at its current generation;
+#                                otherwise "waiting: <reason>" (needs kube.sh)
 
 # shellcheck disable=SC2034 # used by the scripts that source this file
 {
@@ -180,4 +188,47 @@ named_check_for() {
 gk_pods() {
   kubectl -n "$GK_NS" get pods -l "$1" --field-selector=status.phase=Running \
     -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}'
+}
+
+# _pods_json <selector>…: the Running Gatekeeper pods with any of the labels, as a JSON array
+_pods_json() {
+  local selector
+  for selector in "$@"; do
+    gk_pods "$selector"
+  done | sed '/^$/d' | jq -R . | jq -cs .
+}
+
+template_state() {
+  local name=$1 json pods
+  pods="$(_pods_json "$GK_WEBHOOK_SELECTOR")" || pods='[]'
+  if ! json="$(kubectl get constrainttemplate "$name" -o json 2>/dev/null)"; then
+    printf 'waiting: ConstraintTemplate %s not found\n' "$name"
+    return 0
+  fi
+  jq -r --argjson pods "$pods" '
+    .metadata.generation as $g | (.status.byPod // []) as $by
+    | [$by[] | select((.errors // []) | length > 0) | "\(.id): \([.errors[] | .message // tostring] | join("; "))"] as $errs
+    | if ($errs | length) > 0 then "errors: " + ($errs | join(" | "))
+      elif .status.created != true then "waiting: status.created is not true"
+      elif ($pods | length) == 0 then "waiting: no running webhook pod"
+      else [$pods[] | . as $p | select([$by[] | select(.id == $p and .observedGeneration == $g)] | length == 0)] as $missing
+        | if ($missing | length) > 0 then "waiting: not loaded at generation \($g) by " + ($missing | join(", "))
+          else "ready" end
+      end' <<<"$json"
+}
+
+constraint_state() {
+  local kind=$1 name=$2 json pods
+  pods="$(_pods_json "$GK_WEBHOOK_SELECTOR" "$GK_AUDIT_SELECTOR")" || pods='[]'
+  if ! json="$(kubectl get "${kind,,}.constraints.gatekeeper.sh" "$name" -o json 2>/dev/null)"; then
+    printf 'waiting: %s %s not found\n' "$kind" "$name"
+    return 0
+  fi
+  jq -r --argjson pods "$pods" '
+    .metadata.generation as $g | (.status.byPod // []) as $by
+    | if ($pods | length) == 0 then "waiting: no running Gatekeeper pod"
+      else [$pods[] | . as $p | select([$by[] | select(.id == $p and .enforced == true and .observedGeneration == $g)] | length == 0)] as $missing
+        | if ($missing | length) > 0 then "waiting: not enforced at generation \($g) by " + ($missing | join(", "))
+          else "ready" end
+      end' <<<"$json"
 }
