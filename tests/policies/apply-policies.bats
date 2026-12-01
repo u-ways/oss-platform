@@ -37,9 +37,11 @@ case "$*" in
     for p in $pods; do
       gen=2
       if [[ "$p" == "${FAKE_LATE_POD:-}" ]] && ((n <= ${FAKE_LATE_POLLS:-999})); then continue; fi
-      if [[ "$p" == "${FAKE_STALE_POD:-}" ]]; then gen=1; fi
+      if [[ "$p" == "${FAKE_STALE_POD:-}" ]] && ((n <= ${FAKE_STALE_POLLS:-999})); then gen=1; fi
       err="null"
-      if [[ -n "${FAKE_TEMPLATE_ERROR:-}" && "$p" == gk-webhook-a ]]; then err="[{\"code\":\"ingest_error\",\"message\":\"$FAKE_TEMPLATE_ERROR\"}]"; fi
+      if [[ -n "${FAKE_TEMPLATE_ERROR:-}" && "$p" == gk-webhook-a ]] && ((n <= ${FAKE_ERROR_POLLS:-999})); then
+        err="[{\"code\":\"ingest_error\",\"message\":\"$FAKE_TEMPLATE_ERROR\"}]"
+      fi
       by+="${by:+,}{\"id\":\"$p\",\"observedGeneration\":$gen,\"errors\":$err}"
     done
     printf "{\"metadata\":{\"name\":\"%s\",\"generation\":2},\"status\":{\"created\":true,\"byPod\":[%s]}}\n" "$3" "$by" ;;
@@ -106,6 +108,18 @@ applied() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"timed out after 0s waiting for ConstraintTemplate codecoveragesimple (not loaded at generation 2 by gk-webhook-b)"* ]]
   [ -z "$(applied CodeCoverageSimple)$(applied K8sRequiredLabels)" ]
+}
+
+@test "an error left from an older generation is waited out, not reported" {
+  # a re-run after a fix: the first poll still shows gk-webhook-a's entry for the broken
+  # generation 1 with its compile error; the next poll shows generation 2 without errors
+  export FAKE_STALE_POD=gk-webhook-a FAKE_STALE_POLLS=1 FAKE_ERROR_POLLS=1 \
+    FAKE_TEMPLATE_ERROR="rego_parse_error: unexpected eof token"
+  apply
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"failed in Gatekeeper"* ]]
+  [ "$(cat "$STATE/template.codecoveragesimple")" -ge 2 ]
+  [ "$(applied CodeCoverageSimple)" = enforce-code-coverage-simple ]
 }
 
 @test "a webhook pod at an older generation is not enough" {

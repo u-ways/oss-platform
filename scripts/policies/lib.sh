@@ -43,7 +43,9 @@
 #   template_state <name>        "ready" once the ConstraintTemplate is created and every running
 #                                webhook pod reports it at its current generation without
 #                                errors; "errors: <pod>: <message>…" when any pod reports
-#                                errors; otherwise "waiting: <reason>" (needs kube.sh)
+#                                errors at the current generation (an error of an older
+#                                generation only means "not loaded yet"); otherwise
+#                                "waiting: <reason>" (needs kube.sh)
 #   constraint_state <kind> <name>
 #                                "ready" once every running Gatekeeper pod (webhook and audit)
 #                                reports the constraint enforced at its current generation;
@@ -164,6 +166,7 @@ denial_tags() {
   grep -oE '\[[a-z0-9]([-a-z0-9]*[a-z0-9])?\]' | tr -d '[]' | LC_ALL=C sort -u || true
 }
 
+
 named_check_for() {
   case "$1" in
     vulnerability-scan/denied-deployment-vulnerable) echo deny-vulnerable-image-deployment ;;
@@ -205,9 +208,12 @@ template_state() {
     printf 'waiting: ConstraintTemplate %s not found\n' "$name"
     return 0
   fi
+  # Only errors reported at the current generation count: after a fixed template is applied, the
+  # pods' entries of the previous generation still hold the old error until they reconcile.
   jq -r --argjson pods "$pods" '
     .metadata.generation as $g | (.status.byPod // []) as $by
-    | [$by[] | select((.errors // []) | length > 0) | "\(.id): \([.errors[] | .message // tostring] | join("; "))"] as $errs
+    | [$by[] | select(.observedGeneration == $g and ((.errors // []) | length > 0))
+        | "\(.id): \([.errors[] | .message // tostring] | join("; "))"] as $errs
     | if ($errs | length) > 0 then "errors: " + ($errs | join(" | "))
       elif .status.created != true then "waiting: status.created is not true"
       elif ($pods | length) == 0 then "waiting: no running webhook pod"
