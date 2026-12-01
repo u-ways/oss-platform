@@ -7,3 +7,8 @@
 [positional-arguments]
 install-gatekeeper *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Check the policies offline: pins, layout, gator suites, cross-policy isolation and the chart render
+[group('check')]
+check-policies:
+    scripts/policies/check-policies.sh

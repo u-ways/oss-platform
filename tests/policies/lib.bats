@@ -71,3 +71,33 @@ GATEKEEPER_PROBE_IMAGE_VERSION=8.20.0 GATEKEEPER_PROBE_IMAGE_DIGEST=sha256:ccc
   # sorted keys, so Helm's answer compares as text
   [ "$output" = "$(jq -cS . <<<"$output")" ]
 }
+
+@test "policy discovery lists every policy folder but _fixtures, sorted" {
+  run lib 'policy_dirs'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf "$REPO_ROOT/policies/%s\n" cell-labels code-coverage require-rollout required-labels root-prevention vulnerability-scan)" ]
+}
+
+@test "the examples of a policy are its top-level allowed and denied files, not the reviews" {
+  run lib 'policy_examples "$POLICIES_DIR/require-rollout"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"/require-rollout/examples/allowed-deployment-replicas-zero.yaml"* ]]
+  [[ "$output" == *"/require-rollout/examples/denied-bare-pod-in-production.yaml"* ]]
+  [[ "$output" != *reviews* ]]
+  [ "${#lines[@]}" -eq 12 ]
+}
+
+@test "the fixture lookups read the namespace labels" {
+  run lib 'fixture_namespaces'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '%s\n' dp-default-demo-development-0a1b2c3d dp-default-demo-staging-5e6f7a8b dp-default-demo-production-1a2b3c4d openchoreo-data-plane default)" ]
+  run lib 'fixture_environment dp-default-demo-production-1a2b3c4d; fixture_environment openchoreo-data-plane; echo end'
+  [ "$output" = "$(printf 'production\n\nend')" ]
+  run lib 'fixture_is_control_plane default && echo yes; fixture_is_control_plane openchoreo-data-plane || echo no'
+  [ "$output" = "$(printf 'yes\nno')" ]
+}
+
+@test "an unknown fixture namespace fails the lookup" {
+  run lib 'fixture_environment team-a'
+  [ "$status" -ne 0 ]
+}
