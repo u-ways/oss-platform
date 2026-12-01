@@ -7,6 +7,7 @@ setup() {
   common_setup
   MAIN="$REPO_ROOT/.github/rulesets/main.json"
   TAGS="$REPO_ROOT/.github/rulesets/release-tags.json"
+  SETTINGS="$REPO_ROOT/.github/repository.json"
 }
 
 @test "every ruleset file is named with the Managed: prefix" {
@@ -45,4 +46,26 @@ setup() {
   [ "$(jq -c '.conditions.ref_name.include' "$TAGS")" = '["refs/tags/v*"]' ]
   [ "$(jq -r '[.rules[].type] | join(" ")' "$TAGS")" = "deletion non_fast_forward update" ]
   [ "$(jq -c '.bypass_actors' "$TAGS")" = '[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"}]' ]
+}
+
+@test "the repository allows squash merges only, titled and described by the pull request" {
+  repo='.repository'
+  [ "$(jq -r "[$repo.allow_squash_merge, $repo.allow_merge_commit, $repo.allow_rebase_merge] | map(tostring) | join(\" \")" "$SETTINGS")" = "true false false" ]
+  [ "$(jq -r "$repo.squash_merge_commit_title + \" \" + $repo.squash_merge_commit_message" "$SETTINGS")" = "PR_TITLE PR_BODY" ]
+  [ "$(jq -r "$repo.allow_auto_merge" "$SETTINGS")" = "true" ]
+  [ "$(jq -r "$repo.delete_branch_on_merge" "$SETTINGS")" = "true" ]
+}
+
+@test "the workflow token is read-only and cannot approve pull requests" {
+  [ "$(jq -c '.actions_workflow_permissions' "$SETTINGS")" = '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}' ]
+}
+
+@test "secret scanning with push protection, Dependabot alerts and fixes, and immutable releases are on" {
+  [ "$(jq -r '.repository.security_and_analysis.secret_scanning.status' "$SETTINGS")" = "enabled" ]
+  [ "$(jq -r '.repository.security_and_analysis.secret_scanning_push_protection.status' "$SETTINGS")" = "enabled" ]
+  [ "$(jq -r '[.vulnerability_alerts, .automated_security_fixes, .immutable_releases] | map(tostring) | join(" ")' "$SETTINGS")" = "true true true" ]
+}
+
+@test "the dependencies label that Dependabot and the release notes use is managed" {
+  [ "$(jq -r '.labels[].name' "$SETTINGS")" = "dependencies" ]
 }

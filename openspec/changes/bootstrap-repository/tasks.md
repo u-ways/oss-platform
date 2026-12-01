@@ -196,7 +196,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   - tag rules `deletion`, `non_fast_forward` and `update` on `refs/tags/v*`.
 
   Verify that the bats tests pass.
-- [ ] 8.2 Add `.github/repository.json` (D11) and extend `tests/rulesets.bats`: squash
+- [x] 8.2 Add `.github/repository.json` (D11) and extend `tests/rulesets.bats`: squash
   only, `PR_TITLE` and `PR_BODY`, auto-merge allowed, read-only workflow token, push
   protection enabled, `immutable_releases` true. Verify that the bats tests pass.
 - [ ] 8.3 Add `scripts/apply-rulesets.sh`, its recipe and `tests/apply-rulesets.bats`

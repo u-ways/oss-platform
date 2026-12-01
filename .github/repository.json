@@ -1,0 +1,43 @@
+{
+  "repository": {
+    "description": "An open-source internal developer platform on OpenChoreo: golden paths, guardrails, progressive delivery and observability on one k3d cluster.",
+    "has_issues": true,
+    "has_projects": false,
+    "has_wiki": false,
+    "has_discussions": false,
+    "allow_squash_merge": true,
+    "allow_merge_commit": false,
+    "allow_rebase_merge": false,
+    "allow_auto_merge": true,
+    "allow_update_branch": true,
+    "delete_branch_on_merge": true,
+    "squash_merge_commit_title": "PR_TITLE",
+    "squash_merge_commit_message": "PR_BODY",
+    "security_and_analysis": {
+      "secret_scanning": { "status": "enabled" },
+      "secret_scanning_push_protection": { "status": "enabled" }
+    }
+  },
+  "topics": [
+    "internal-developer-platform",
+    "platform-engineering",
+    "openchoreo",
+    "kubernetes",
+    "k3d",
+    "gatekeeper",
+    "falco",
+    "argo-rollouts",
+    "openspec",
+    "just"
+  ],
+  "labels": [
+    { "name": "dependencies", "color": "0366d6", "description": "Dependency updates (release notes group them)" }
+  ],
+  "vulnerability_alerts": true,
+  "automated_security_fixes": true,
+  "immutable_releases": true,
+  "actions_workflow_permissions": {
+    "default_workflow_permissions": "read",
+    "can_approve_pull_request_reviews": false
+  }
+}
