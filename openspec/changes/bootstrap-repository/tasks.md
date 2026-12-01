@@ -1,0 +1,274 @@
+# Tasks
+
+Each task is one focused, signed, Conventional Commit. The spikes in group 1 run before
+any justfile exists and change no tracked file beyond recording their outcome in this
+file, so they are exempt from the `just check` rule. From task 2.1 on, a task is done
+only when `just check` is green as well as its own verification, and every new script
+arrives with its bats test. Design references (D1–D18) point into `design.md`.
+
+## 1. Spikes
+
+- [ ] 1.1 Confirm the masterplan is present: `git ls-files docs/` (or the working tree,
+  if the spec pull request has not landed it) lists `docs/masterplan.drawio`,
+  `docs/masterplan-1-golden-path.png`, `docs/masterplan-2-platform-by-plane.png` and
+  `docs/masterplan-3-build-roadmap.png`. Record any name difference in this task and use
+  the real names in tasks 9.7 and 9.8. If the diagram is missing, stop and report it as
+  a blocker, because it is drawn outside this change.
+- [ ] 1.2 Spike the sync against the server (D4), with the exact flags of
+  `sync_rsync_args` including `--rsync-path` and the personal excludes file built from
+  `~/.config/git/ignore` and `.git/info/exclude`.
+  - Create scratch `.env`, `.tools/x`, `.claude/settings.local.json` and
+    `.claude/worktrees/w/README.md`, run the rsync with `-n -i`, and check that none of
+    them appears.
+  - Sync for real, create `~/oss-platform/tools/.venv/marker` on the server, delete a
+    scratch tracked file locally, sync again, and confirm the scratch file is gone and the
+    marker remains.
+  - In a second terminal hold the server lock
+    (`ssh u-server 'mkdir -p ~/.local/state/oss-platform && flock ~/.local/state/oss-platform/server.lock sleep 30'`)
+    and confirm that a sync started meanwhile waits until the hold ends.
+
+  If any check fails, switch `sync_rsync_args` to the fallback in D4 (exclude list plus
+  protect rules) and record the switch here.
+- [ ] 1.3 Spike the Dependabot schema. Validate a draft `.github/dependabot.yml` (D14)
+  with `uvx check-jsonschema@0.40.0 --builtin-schema vendor.dependabot .github/dependabot.yml`.
+  If `cooldown` is rejected, drop it and the 7-day wording from the spec. If
+  `package-ecosystem: uv` is rejected, try the newest check-jsonschema; failing that, drop
+  the schema part of the `dependabot` step and rely on GitHub's own validation after
+  merge. Record the outcome here.
+- [ ] 1.4 Spike bats from git. In a scratch directory, run
+  `git clone --depth 1 --branch v1.14.0 https://github.com/bats-core/bats-core.git src`,
+  check that `git -C src rev-parse HEAD` prints
+  `eb7f42f8d608ac693d7a4b67474f6714ea68cfc5`, remove `src/.git`, link
+  `scratch/.tools/bin/bats` to `src/bin/bats`, and check that running
+  `scratch/.tools/bin/bats --version` through the link prints `Bats 1.14.0`. If the link
+  breaks bats' root detection, install a two-line wrapper that `exec`s the store path
+  instead, and record the switch here.
+
+## 2. Walking skeleton
+
+- [ ] 2.1 Add the skeleton that makes `just check` exist:
+  - `.gitignore` (D1 list, no `!` lines), so `.tools/` and `.env` are ignored from the
+    first commit;
+  - `versions.env` exactly as in D5;
+  - `scripts/lib/common.sh` and `scripts/lib/report.sh` (D1);
+  - `scripts/install-tools.sh` (D6);
+  - `scripts/check-lint.sh` with only the `shellcheck` and `openspec` steps, run-all
+    behaviour and step selection;
+  - the `justfile` header, settings, `default`, `install-tools` (without the `uv sync`
+    line, which 2.4 adds), `check`, `check-lint` and `check-tests` (D2);
+  - `tests/helpers.bash` (D9), `tests/lib/common.bats` and `tests/lib/report.bats`.
+
+  Verify: `scripts/install-tools.sh just`, then `just install-tools` and `just check`
+  exit 0; `ls -l ~/.local/bin` is the same before and after; `.tools/bin/just --version`
+  prints `just 1.59.0`. Also re-download the actionlint archive and check it against its
+  line with `sha256sum -c`.
+- [ ] 2.2 Add `tests/install-tools.bats` (D9 row). Verify that it passes and that
+  `just check` is green.
+- [ ] 2.3 Add `.gitattributes`, `.editorconfig`, `.env.example`
+  (`OSS_PLATFORM_SERVER=u-server` plus commented `OSS_PLATFORM_REMOTE_DIR` and
+  `OSS_PLATFORM_HOME`) and `.project-version` (`0`), and the `gitignore` lint step.
+  Verify with `git -c core.excludesFile=/dev/null status --ignored --short` (so personal
+  excludes do not count) that scratch
+  `.env`, `.tools/x`, `.claude/settings.local.json` and `.claude/worktrees/w/README.md`
+  are ignored, and that adding `!foo` to `.gitignore` makes `just check-lint gitignore`
+  fail (then revert).
+- [ ] 2.4 Add `tools/pyproject.toml` (D7), create `tools/uv.lock` with the pinned
+  `uv lock --project tools`, add the `uv sync` line to `install-tools`, and add
+  `.yamllint.yaml` with the `yamllint` step. Verify that
+  `tools/.venv/bin/yamllint --version` prints `yamllint 1.38.0` and `just check` is green.
+- [ ] 2.5 Add `scripts/check-versions.sh` (D9), `tests/check-versions.bats` and the
+  `versions` step, plus `install-tools.sh --list`. Verify that the bats tests pass, that a
+  scratch duplicate `UV_VERSION` line makes `just check-lint versions` name both line
+  numbers, and that `just check` is green after reverting it.
+
+## 3. Justfile conventions
+
+- [ ] 3.1 Add `scripts/check-justfile.sh` (D2 rules, read from
+  `just --dump --dump-format json`, with an optional justfile argument),
+  `tests/check-justfile.bats` with its fixtures, the `justfile format` step (every
+  tracked `justfile` and `*.just`, each with `--justfile`), the `justfile conventions`
+  step, and the `format-justfile` recipe. Add `tests/justfile.bats`. Verify that the bats
+  tests pass and that a badly formatted fixture `just/example.just` imported by a scratch
+  copy of the justfile makes the format step fail and name it.
+- [ ] 3.2 Add the `script tests` step and `tests/check-lint.bats` (run-all, PASS and
+  FAIL lines, summary, step selection, a script without a test). Verify that the bats
+  tests pass and that a scratch `scripts/x/y.sh` without a test makes
+  `just check-lint` fail and name it.
+
+## 4. Server delegation
+
+- [ ] 4.1 Add `scripts/lib/delegate.sh` (D3, D4), `scripts/sync-server.sh`, the
+  `sync-server` recipe, `tests/lib/delegate.bats` and `tests/sync-server.bats` (D9 rows,
+  with a real local rsync). Verify that the bats tests pass and that `just sync-server`
+  from the workstation leaves no `.env`, `.claude/settings.local.json` or
+  `.claude/worktrees/` in `~/oss-platform` (`ssh u-server 'ls -A ~/oss-platform ~/oss-platform/.claude 2>&1'`).
+- [ ] 4.2 Add `scripts/on-server.sh` (D3) and `tests/on-server.bats` (D9 row). Verify
+  that the bats tests pass, including the `=x` argument through `zsh -c` on the
+  workstation.
+- [ ] 4.3 Add `scripts/setup-server.sh` (D6), the `setup-server` recipe and
+  `tests/setup-server.bats`. Verify from the workstation:
+  - `just setup-server` reports host `u-server` and just 1.59.0 installed;
+  - `ssh u-server 'readlink ~/.local/bin/just'` points into `~/.local/share/oss-platform`,
+    and `ssh u-server 'zsh -ic "command -v just"'` prints `~/.local/bin/just` expanded;
+  - a second run reports up to date;
+  - `ssh u-server 'cd ~/oss-platform && ~/.local/bin/just setup-server'` runs in place;
+  - `CI=true just setup-server` still delegates (the report names `u-server`);
+  - `OSS_PLATFORM_SERVER=nonexistent.invalid just setup-server` fails with the D3
+    message;
+  - while `ssh u-server 'flock ~/.local/state/oss-platform/server.lock sleep 20'` holds
+    the lock, `just setup-server` waits and then succeeds.
+
+## 5. Workflow and documentation checks
+
+- [ ] 5.1 Add `.github/actionlint.yaml` (D8), `scripts/check-workflows.sh` (D8 rules,
+  using yq), `tests/check-workflows.bats` with its fixtures, and the `actionlint` and
+  `workflows` steps. Verify that the bats tests pass, and that the pinned actionlint run
+  on a fixture workflow with `runs-on: ubuntu-26.04` passes with the config and fails
+  without it.
+- [ ] 5.2 Add `scripts/check-docs.sh` (D9), `tests/check-docs.bats` with its fixtures,
+  and the `docs` step. Verify that the bats tests and `just check-lint` pass.
+
+## 6. CI, security and contribution files
+
+- [ ] 6.1 Add `.github/workflows/ci.yml` exactly as in D8. Verify that
+  `just check-lint actionlint workflows yamllint` passes and `just check` is green.
+- [ ] 6.2 Add `.github/dependabot.yml` (D14, as settled by spike 1.3) and the
+  `dependabot` step with the one-entry-per-uv-project rule, and extend
+  `tests/check-lint.bats` with a fixture whose second `uv.lock` has no entry. Verify that
+  the bats tests and `just check` pass.
+- [ ] 6.3 Add `.github/PULL_REQUEST_TEMPLATE.md` (D14), `.github/release.yml` (D13) and
+  `tests/repository-files.bats` (four headings, the three checklist items, category
+  order with dependencies first and `*` last, `.project-version` an integer). Verify that
+  the bats tests pass.
+- [ ] 6.4 Adopt the shared security workflow (D18). Check
+  `GH_TOKEN="$(gh auth token -u u-ways)" gh release list -R u-ways/oss-security-workflows`.
+  If no release exists, record the blocker in this task and report it; groups 7 to 9 may
+  go on, but task 10.3 (opening the pull request for merge) waits until a release exists
+  and this task is done. Otherwise add
+  `.github/workflows/security.yml` pinned to the release's commit SHA with its
+  `# vX.Y.Z` comment and the permissions its README lists, each commented. Verify that
+  `just check` is green.
+
+## 7. Releases
+
+- [ ] 7.1 Add `scripts/next-version.sh` (D13) and `tests/next-version.bats` against a
+  temporary git repository (helpers' git isolation, lightweight tags): no tag gives
+  `v0.1.0`, `v0.3.2` gives `v0.4.0`, major 1 over `v0.9.0` gives `v1.0.0`, non-release
+  tags are ignored, and a higher-major tag is an error. Verify that the bats tests pass.
+- [ ] 7.2 Add `scripts/draft-release.sh`, the `draft-release` recipe,
+  `.github/workflows/draft-release.yml` (D8) and `tests/draft-release.bats` with a fake
+  `gh`. Verify that the bats tests pass and `just check` is green.
+- [ ] 7.3 Add `scripts/publish-release.sh`, the `publish-release` recipe and
+  `tests/publish-release.bats`. Verify that the bats tests pass.
+- [ ] 7.4 Write `docs/RELEASING.md`: the version rule, what the draft workflow does, how
+  to publish with `just publish-release`, how to make a patch release by editing the
+  draft's tag, how to cut a new major (an ADR plus an edit of `.project-version`), and that
+  published releases are immutable. Verify that the `docs` step passes.
+
+## 8. Repository settings, merging and drift
+
+- [ ] 8.1 Add `.github/rulesets/main.json` and `.github/rulesets/release-tags.json`
+  (D10), and `tests/rulesets.bats` with jq assertions:
+  - the `Managed: ` prefix;
+  - rule types present;
+  - `allowed_merge_methods == ["squash"]` and 0 approvals;
+  - `Result` and `Security / Result`, each with `integration_id` 15368;
+  - the admin bypass in `pull_request` mode on `main`;
+  - tag rules `deletion`, `non_fast_forward` and `update` on `refs/tags/v*`.
+
+  Verify that the bats tests pass.
+- [ ] 8.2 Add `.github/repository.json` (D11) and extend `tests/rulesets.bats`: squash
+  only, `PR_TITLE` and `PR_BODY`, auto-merge allowed, read-only workflow token, push
+  protection enabled, `immutable_releases` true. Verify that the bats tests pass.
+- [ ] 8.3 Add `scripts/apply-rulesets.sh`, its recipe and `tests/apply-rulesets.bats`
+  (D9 row). Verify that the bats tests pass.
+- [ ] 8.4 Add `scripts/diff-rulesets.sh` (drift and bypasses), its recipe and
+  `tests/diff-rulesets.bats` (D9 row). Verify that the bats tests pass.
+- [ ] 8.5 Add `scripts/apply-repo-settings.sh`, its recipe and
+  `tests/apply-repo-settings.bats` (D9 row). Verify that the bats tests pass.
+- [ ] 8.6 Add `scripts/merge-pr.sh` (D12), its recipe and `tests/merge-pr.bats` (D9
+  row). Verify that the bats tests pass and that no test path reaches `gh pr merge`
+  unless every required check is green.
+
+## 9. Documentation and decisions
+
+- [ ] 9.1 Write `AGENTS.md` (D14 outline, generic wording) and `CLAUDE.md` (exactly
+  `@AGENTS.md`). Verify that the `docs` step passes.
+- [ ] 9.2 Write `docs/adr/README.md` (rules, statuses, index) and `000-template.md`
+  (D16, sentence-case headings). Verify that the `docs` step passes.
+- [ ] 9.3 Write ADR 001 "Build the IDP on OpenChoreo" (D16), Accepted, under about 100
+  lines. Verify that every cited URL resolves (`curl -fsIL <url>` exits 0) and that the
+  `docs` step passes.
+- [ ] 9.4 Write ADR 002 "Adopt spec-driven development with OpenSpec" as
+  `002-adopt-spec-driven-development-with-openspec.md` (D16). Verify the links and the
+  `docs` step as in 9.3.
+- [ ] 9.5 Write ADR 003 "Use just as the only command surface" (D16), including
+  delegation, imports and the `install-tools`/`setup-server` split. Verify the links and
+  the `docs` step as in 9.3.
+- [ ] 9.6 Write `docs/capstone.md` with the D16 seed rows. Verify that the `docs` step
+  passes (unique IDs, every delivering change exists).
+- [ ] 9.7 Add `scripts/export-diagrams.sh`, the `export-diagrams` recipe and
+  `tests/export-diagrams.bats`. For each `docs/*.drawio` the script reads the page names
+  from the file's `<diagram name="…">` elements, because an index past the last page
+  silently renders the last page. For page `i` (1-based, as `--page-index` expects) it
+  runs `drawio --export --format png --page-index <i> --output docs/<base>-<slug>.png`,
+  where `<slug>` is the page name in lower-case kebab form ("1 Golden path" becomes
+  `1-golden-path`). With neither `DISPLAY` nor `WAYLAND_DISPLAY` set it uses `xvfb-run`,
+  and it fails with a clear message when `drawio` is missing, or when no display and no
+  `xvfb-run` exist. Verify on the workstation that `just export-diagrams` re-creates the
+  three PNG names from 1.1.
+- [ ] 9.8 Write `README.md` (D15), with every roadmap row Planned. Verify that the
+  `docs` step passes (every relative link resolves, every `just` recipe shown exists, the
+  roadmap matches the archive) and that `just check` passes.
+
+## 10. Integration and roll-out
+
+- [ ] 10.1 Run a clean-clone check. Clone the branch into a temporary directory, then
+  run `scripts/install-tools.sh just`, `just install-tools` and `just check`. Verify that
+  all exit 0 with no pre-existing `.tools/` or `tools/.venv`.
+- [ ] 10.2 Review the full diff, the commit messages and the pull request description
+  against `AGENTS.md`: independence, no tool attribution, British English, no secrets.
+  Verify that `git log --format=%B origin/main..HEAD` shows only Conventional Commits
+  with no co-author or "generated" trailers.
+- [ ] 10.3 Push the branch and open the pull request using the template. Verify that
+  `Check`, `Result` and `Security / Result` pass on GitHub.
+- [ ] 10.4 With the owner's token, run `just apply-repo-settings`, then
+  `just apply-rulesets` twice (the first creates, the second updates), then
+  `just diff-rulesets`. Verify that:
+  - `diff-rulesets` exits 0;
+  - `gh api repos/u-ways/oss-platform` reports squash-only merges, `allow_auto_merge` and
+    `delete_branch_on_merge: true`;
+  - `gh api repos/u-ways/oss-platform/immutable-releases` reports `enabled: true`. If the
+    `PUT` was refused, record the response here, ask the owner to switch immutable
+    releases on in the repository settings, and re-check.
+- [ ] 10.5 Prove the protection works:
+  - `gh api repos/u-ways/oss-platform/rules/branches/main` lists the D10 rules with both
+    required checks;
+  - `gh api repos/u-ways/oss-platform/rulesets/<id>` for "Managed: release tags" shows
+    `enforcement: active`, target `tag`, `refs/tags/v*` and the three rules;
+  - pushing an empty signed commit based on `origin/main` (`git push origin <sha>:main`)
+    is rejected by the ruleset. If it is accepted, stop, report the misconfiguration and
+    revert it through a pull request;
+  - the pull request shows squash as the only merge method and requests no approval.
+- [ ] 10.6 Prove the merge guard. Open a throwaway pull request whose `Result` fails (a
+  scratch script with a ShellCheck warning). Verify that `just merge-pr <n>` exits
+  non-zero naming `Result` and that the pull request stays open. Record here its
+  `mergeStateStatus` (`gh pr view <n> --json mergeStateStatus`) and GraphQL
+  `viewerCanMergeAsAdmin`; if the latter is true, the raw merge API would let the owner's
+  token bypass the red check, as the Risks section assumes. Close the pull request,
+  delete its branch, and verify that `just diff-rulesets` still exits 0.
+- [ ] 10.7 Prove the secret gate. Open a throwaway pull request adding a file with a fake
+  generic credential (a random 40-character value assigned to `api_key`), which the
+  shared workflow's gitleaks flags. Verify that `Security / Result` fails and
+  `just merge-pr <n>` refuses. If push protection blocks the push first, record that and
+  use another generic form. Close the pull request and delete its branch.
+- [ ] 10.8 Archive the change in the pull request (`openspec archive bootstrap-repository -y`),
+  flip this change's README roadmap row to Done, and check that
+  `openspec/specs/repository-workflow/spec.md` exists with this Purpose. Verify that
+  `just check` passes and CI is green again.
+- [ ] 10.9 Merge with `just merge-pr <n>`. Verify that the pull request is squash-merged,
+  that the `Draft release` workflow on `main` leaves exactly one draft, `v0.1.0`,
+  targeting the merge commit (`gh release list`), and that `just diff-rulesets` exits 0.
+- [ ] 10.10 Publish the first release with `just publish-release`. Verify that
+  `gh api repos/u-ways/oss-platform/releases/tags/v0.1.0 --jq .immutable` prints `true`
+  and that the tag points at the merge commit.

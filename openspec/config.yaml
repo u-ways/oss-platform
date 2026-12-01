@@ -1,0 +1,42 @@
+schema: spec-driven
+
+context: |
+  oss-platform is an open-source Internal Developer Platform (IDP) built on OpenChoreo (control, data,
+  workflow and observability planes, its Backstage-based portal, ThunderID as identity provider) on a
+  single-node k3d cluster on a headless Ubuntu homelab server ("the server"). It also satisfies a
+  platform-engineering capstone: OPA Gatekeeper guardrails (CVE scan data, code coverage via a
+  commit-sha annotation, non-root, and "production workloads must use an Argo Rollout"), Falco runtime
+  security, Argo Rollouts canary delivery with Prometheus AnalysisTemplate auto-rollback, and
+  Prometheus/Grafana observability. Policies cover both apps/Deployment and argoproj.io/Rollout.
+  The platform's own components must pass the same guardrails (scope policies deliberately).
+  Developers use the osp CLI (Python, uv) on their workstation: it creates an app repository from
+  u-ways/fastapi-app-template with the local gh login, assigns an owning team, and registers the app
+  with OpenChoreo. Apps' CI calls u-ways/oss-security-workflows security.yml.
+  The workstation reaches the server only over ssh (port 22); every UI is opened with ssh -L tunnels to
+  NodePorts bound to 127.0.0.1. The server has docker, kubectl, helm, k3d/kind, yq, jq and make, but no
+  sudo for automation: extra tools install user-space into ~/.local/bin with pinned versions + sha256.
+  The server never holds GitHub credentials; the workstation rsyncs the working tree to it.
+  Conventions: just is the only command surface (recipes named [verb]-[noun], default lists recipes),
+  every version pin lives in one versions file, secrets are generated per cluster into Kubernetes
+  Secrets (never committed), ADRs in docs/adr/NNN-kebab.md, British English, plain direct prose,
+  Conventional Commits, squash-merged PRs with a What/Why/How/Test description.
+rules:
+  proposal:
+    - State the problem, the outcome, and what is explicitly out of scope.
+    - Cite only public, verifiable sources (upstream docs, release notes, CVEs); never private or internal material.
+  design:
+    - Record each significant decision with the alternatives considered and why they lost.
+    - Name exact versions and pin them in one place.
+  specs:
+    - Use SHALL/MUST for requirements; every requirement has at least one WHEN/THEN scenario that a test or check can prove.
+  tasks:
+    - Use checkbox tasks (- [ ] N.M) small enough for one focused commit each.
+    - Every task ends with the repo's just check recipe green; add or update the test that proves the scenario.
+operations:
+  apply:
+    guidance:
+      - Run just check before marking a task complete, and keep the change's tasks.md ticked as you go.
+      - Commits follow Conventional Commits, are signed, and carry no AI attribution.
+  archive:
+    guidance:
+      - Archive only after the implementation PR is green; the archive commit goes in the same PR.
