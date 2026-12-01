@@ -401,7 +401,7 @@ an API `409` and a stale `expectedHeadOid` all lead to observing again.
   ! set     topics      u-ways/orders-api                    team-payments -> team-catalogue
   ! commit  ownership   u-ways/orders-api                    owner group:default/catalogue
   + create  component   team-catalogue/orders-api            deployment/rollout-service, project catalogue
-  + create  workload    team-catalogue/orders-api-workload   ghcr.io/u-ways/orders-api:3f9c2a1b7d4e (current)
+  + create  workload    team-catalogue/orders-api-workload   ghcr.io/u-ways/orders-api:<sha now running>
   - delete  workload    team-payments/orders-api-workload
   - delete  component   team-payments/orders-api
   Plan: 2 to create, 2 to change, 2 to delete. Waits: development.
