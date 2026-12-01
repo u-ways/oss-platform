@@ -1,0 +1,113 @@
+# Platform foundation
+
+The foundation is the layer every other part of oss-platform runs on: one single-node k3d
+cluster on the server, its pinned tools, a dedicated kubeconfig, loopback-only host ports
+listed in one registry, an in-cluster hairpin to the published gateways, and tunnels from the
+workstation. The OpenSpec change `add-platform-foundation` describes it.
+
+## Spike results (2026-12-01)
+
+Before any recipe was written, five spikes ran on the server (Ubuntu 26.04.1, kernel 7.0,
+Docker 29.9.2 with API 1.56 and the containerd image store) against a throwaway cluster
+`oss-platform-spike`, created by k3d 5.9.0 from a draft of the k3d config with only the ports
+`127.0.0.1:8180:8180` and `127.0.0.1:30000:30000`.
+
+### S1: cluster, ports, kubeconfig, image and Docker 29
+
+| What | Result |
+| --- | --- |
+| k3d 5.9.0 download | SHA-256 matches the pin; `k3d version` prints `k3d version v5.9.0` |
+| Docker 29 | k3d's v28 client negotiates with the 29.9.2 daemon; `k3d cluster create` took 45 s |
+| `tag@digest` image | accepted: k3d pulled `docker.io/rancher/k3s:v1.36.6-k3s1@sha256:88d3…ae2a0` itself |
+| `docker ps` port bindings | `127.0.0.1:8180->8180/tcp, 127.0.0.1:30000->30000/tcp, 127.0.0.1:6550->6443/tcp` on the load balancer only; its unpublished `80/tcp` shows as `null` in `NetworkSettings.Ports` |
+| Listeners on the server | `127.0.0.1:6550`, `127.0.0.1:8180`, `127.0.0.1:30000`; nothing on any other address |
+| Kubeconfig | `k3d kubeconfig get` prints `server: https://127.0.0.1:6550` and sets `current-context` to the cluster's context |
+| `~/.kube/config` after create | unchanged (same size and modification time) |
+| Node container image | `.Config.Image` is the `tag@digest` reference; `.Image` is `sha256:88d3…ae2a0`, the index digest |
+| `docker image inspect` of `K3S_IMAGE` | `Id` is the index digest; `RepoTags` and `RepoDigests` both hold only `rancher/k3s@sha256:88d3…ae2a0` (no tag) |
+| Network labels | `{"app":"k3d"}` only; the containers and the image volume carry `k3d.cluster` |
+| Node | Ready, `v1.36.6+k3s1`, containerd 2.3.7; `kubectl top node` answers |
+| Traefik | no HelmChart, Deployment, Service or IngressClass |
+| Default StorageClass | `local-path` |
+| `/etc/machine-id` in the node | absent: the create recipe has to write it |
+| `/etc/rancher/k3s/registries.yaml` | absent |
+| Restart policy | `unless-stopped` on the server and load balancer containers |
+| `k3d cluster list -o json` fields | `name`, `serversCount`, `serversRunning`, `agentsCount`, `agentsRunning`, `hasLoadbalancer`, `imageVolume`, `network`, `InitNode`, `nodes[]` (`name`, `role`, `State.Running`, `State.Status`) |
+
+The digest comparison in design D1 holds: `.Image` equals the `@sha256:` part of `K3S_IMAGE`.
+
+### S2: hairpin
+
+The probe (podinfo 6.17.0 from GHCR) ran behind NodePort 30000 and a LoadBalancer Service on
+8180, with the CoreDNS override pointing at `k3d-oss-platform-spike-server-0`.
+
+| From | Request | Result |
+| --- | --- | --- |
+| probe pod | `getent hosts probe.openchoreo.localhost` and `probe.openchoreoapis.localhost` | `172.19.0.2`, the server node's IP on the cluster network |
+| probe pod | busybox `wget` to `probe.openchoreo.localhost:30000`, `probe.openchoreo.localhost:8180`, `probe.openchoreoapis.localhost:30000` | HTTP 200 each |
+| probe pod | busybox `wget` to `host.k3d.internal:30000` | fails (timeout): nothing listens on the Docker gateway |
+| probe pod | `curl` to `probe.openchoreo.localhost:30000` | fails at once: curl answers `*.localhost` with the pod's own loopback |
+| server | `curl` to `192.168.1.140:30000` (first global IPv4) | connection refused |
+| server | `curl` to `127.0.0.1:30000` and `127.0.0.1:8180` | HTTP 200 |
+
+The rewrite regex is not anchored, so the search-path forms of a name (for example
+`probe.openchoreo.localhost.oss-platform-probe.svc.cluster.local`) are rewritten too. The answer
+is the same IP, so this is harmless.
+
+**Restart finding.** After `docker restart` of the server node, `/etc/machine-id` kept its value
+and the node IP stayed `172.19.0.2`, but the hairpin broke: k3s re-applies its packaged CoreDNS
+manifest at start, which has no `NodeHosts` key, so the ConfigMap lost every k3d host entry.
+New CoreDNS pods could not mount their configuration (`configmap references non-existent config
+key: NodeHosts`), and the hairpin names returned `bad address`. k3s restored only the node's own
+line after about six minutes (371 s in a second run). `k3d cluster start` on the running
+cluster does not re-inject the entries; `k3d cluster stop` followed by `k3d cluster start` does,
+within 30 s, after which every hairpin check passed again. A server reboot restarts the
+containers the same way, so the create recipe repairs this (design D13).
+
+### S3: workstation tunnel
+
+`ssh -N -T -o ExitOnForwardFailure=yes -o ControlMaster=no -o ControlPath=none -L 127.0.0.1:8180:127.0.0.1:8180 -L 127.0.0.1:30000:127.0.0.1:30000 u-server`
+from the workstation:
+
+| Check | Result |
+| --- | --- |
+| `curl http://probe.openchoreo.localhost:8180/healthz` | HTTP 200 (curl resolves `*.localhost` to the forward on loopback) |
+| `curl http://127.0.0.1:30000/healthz` | HTTP 200 |
+| A forward with nothing behind its server port | ssh logs `connect failed: Connection refused`; curl exits 56 (`Recv failure: Connection reset by peer`) with status `000` |
+| Workstation port 30000 already in use | the second ssh exits 255 at once: `bind [127.0.0.1]:30000: Address already in use` |
+| SIGINT | ssh exits 255; no ssh process and no listener remain on the workstation; the server's `sshd-session` count returns to its earlier value |
+
+A script that starts ssh in the background without job control has SIGINT ignored in the
+child, so the tunnel recipe stops its own background session with SIGTERM.
+
+### S4: tool smoke
+
+Every download matched its pinned SHA-256. Version output, which the health checks match on:
+
+| Tool | Command | Output |
+| --- | --- | --- |
+| k3d | `k3d version` | `k3d version v5.9.0` |
+| kubectl | `kubectl version --client` | `Client Version: v1.36.6` |
+| helm | `helm version --short` | `v4.3.2+g8346aaa` |
+| kubectl-argo-rollouts | `kubectl-argo-rollouts version --short` | `kubectl-argo-rollouts: v1.10.2+be8a622` |
+| gator | `gator --version` | `gator version v3.23.1 (Feature State: beta), opa/v1.17.1, …` |
+| occ | `occ version` | `Client:` then `  Version:      1.3.3` |
+
+Archive members as unpacked: `linux-amd64/helm` 0755, `gator` 0755, `occ` recorded as 0777 and
+unpacked as 0775 under the server's umask, so the installer sets 0755 itself.
+
+### S5: teardown
+
+| Check | Result |
+| --- | --- |
+| `k3d cluster delete oss-platform-spike` | no labelled container or volume and no `k3d-oss-platform-spike` network left |
+| Images left | `rancher/k3s` (untagged, by digest), `ghcr.io/k3d-io/k3d-proxy:5.9.0`, `ghcr.io/k3d-io/k3d-tools:5.9.0` |
+| `~/.kube/config` | **rewritten** by the delete ("Removing cluster details from default kubeconfig") even though the config never wrote to it; k3d follows `KUBECONFIG`, so the recipes point it at the dedicated kubeconfig |
+| Pre-created network `k3d-oss-platform-spike` (label `app=k3d`) | survives `k3d cluster delete` ("No nodes found"); removed by exact name after checking it has no containers |
+| `docker rmi rancher/k3s:v1.36.6-k3s1` | `No such image`: the image has no tag |
+| `docker rmi rancher/k3s@sha256:88d3…ae2a0` | removes the image |
+| `docker rmi <image ID>` (k3d-proxy) and `docker rmi <repo:tag>` (k3d-tools) | each removes the image |
+| An image used by a stopped container | `conflict: unable to delete … (must be forced) - container 2e572952f796 is using its referenced image` |
+
+The temporary directory was removed, and no container, volume or network of the spike cluster
+was left.

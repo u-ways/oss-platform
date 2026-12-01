@@ -168,6 +168,14 @@ differs from the digest in `K3S_IMAGE`.
 - **WHEN** `just create-cluster` runs
 - **THEN** it starts the existing cluster, waits until the node is Ready, and exits 0
 
+#### Scenario: Node restarted outside k3d
+
+- **GIVEN** the server node container was restarted by Docker rather than by k3d, so the CoreDNS
+  `NodeHosts` entries no longer list `k3d-oss-platform-server-0`
+- **WHEN** `just create-cluster` runs
+- **THEN** it restarts the cluster through k3d, `NodeHosts` lists the server node again, and it
+  exits 0
+
 #### Scenario: Stale node image
 
 - **GIVEN** an `oss-platform` cluster whose server node runs an image with a different digest
@@ -331,6 +339,12 @@ Cluster creation SHALL write a kubeconfig at
 - **THEN** the dedicated kubeconfig exists with mode 0600, current context `k3d-oss-platform` and
   server `https://127.0.0.1:6550`
 - **AND** `~/.kube/config` has the same content as before the recipe ran
+
+#### Scenario: Kubeconfig after deletion
+
+- **WHEN** `just delete-cluster` completes
+- **THEN** the dedicated kubeconfig is gone and `~/.kube/config` has the same content as before
+  the recipe ran
 
 ### Requirement: Recipes target only the platform cluster
 

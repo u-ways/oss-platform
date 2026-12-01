@@ -138,7 +138,8 @@ pinned kubectl is 1.36.6, the same version as the node (D7).
 - kind: dropped by the user's decision. OpenChoreo's local guide targets k3d, whose built-in
   servicelb gives LoadBalancer Services real ports.
 
-**Spike S1** confirms that k3d accepts a `tag@digest` image. If it does not, the pin in
+**Spike S1** confirms that k3d accepts a `tag@digest` image (it did, on 2026-12-01, so the
+fallback below is not used). If it does not, the pin in
 `versions.env` stays `tag@digest`. `create-cluster` then pulls `rancher/k3s@<digest>`, tags it
 with the tag part, and passes the tag in `K3S_IMAGE`'s place for the `k3d cluster create` call
 only. k3d uses a local image without pulling it again.
@@ -148,7 +149,9 @@ only. k3d uses a local image without pulling it again.
 compare it with the `@sha256:` part of `K3S_IMAGE`. If S1 shows otherwise, they fall back to
 checking that `docker image inspect` of the container's image lists `rancher/k3s@<digest>` in
 `RepoDigests`. Both work for the tag-only fallback, because the local tag points at the same
-image. A string comparison of `.Config.Image` is not used.
+image. A string comparison of `.Config.Image` is not used. S1 showed `.Image` equal to the
+index digest, so the primary comparison applies; the `RepoDigests` fallback stays for other
+image stores.
 
 ### D2. Loopback-only host ports, with the k3d config checked against a port registry
 
@@ -242,7 +245,19 @@ browsers answer `*.localhost` with loopback themselves, and so will Go programs 
   re-opens a non-loopback listener.
 
 **Spike S2** proves the primary path with `wget` and `getent`, checks that the DNS answer is the
-server node's IP, records what curl does, and records which option is in use.
+server node's IP, records what curl does, and records which option is in use. On 2026-12-01 the
+primary target worked, so no fallback is used.
+
+**`NodeHosts` does not survive a restart outside k3d (S2 finding).** The rewrite target is
+resolved by CoreDNS's `hosts` plugin from the `NodeHosts` key that k3d injects into the
+`kube-system/coredns` ConfigMap. When the node container restarts without k3d (`docker restart`,
+or Docker's restart policy after a server reboot), k3s re-applies its packaged CoreDNS manifest,
+which has no `NodeHosts`. New CoreDNS pods then cannot mount their configuration, and the
+hairpin names fail until k3s re-adds only the node's own line, about six minutes later.
+`k3d cluster start` on a running cluster does not re-inject the entries, but `k3d cluster stop`
+followed by `k3d cluster start` does. `create-cluster` therefore checks `NodeHosts` on every
+run and, when the server node is missing from it, restarts the cluster through k3d (D13), and
+`verify-foundation`'s hairpin checks name `just create-cluster` as the fix.
 
 ### D5. A dedicated kubeconfig; the workstation gets none
 
@@ -253,6 +268,11 @@ current context to `k3d-oss-platform`. `scripts/lib/kube.sh`, which only Kuberne
 scripts source, exports `KUBECONFIG` to that file and `HELM_KUBECONTEXT=k3d-oss-platform`
 unconditionally, so the caller's environment cannot redirect a recipe. Scripts that do not touch
 Kubernetes are unaffected.
+
+Spike S5 showed that `k3d cluster delete` rewrites the default kubeconfig ("Removing cluster
+details from default kubeconfig") even when the cluster never wrote to it, and that k3d takes
+that path from `KUBECONFIG`. Because `delete-cluster` sources `kube.sh`, k3d edits the dedicated
+kubeconfig, which the recipe then removes, and `~/.kube/config` is never touched.
 
 **Alternatives:**
 
@@ -493,7 +513,12 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
    `k3d cluster create --config platform/foundation/k3d-config.yaml` with `K3S_IMAGE` exported.
 3. Write the kubeconfig as in D5.
 4. Write the machine ID: `docker exec k3d-oss-platform-server-0 sh -c '[ -s /etc/machine-id ] || cat /proc/sys/kernel/random/uuid | tr -d - > /etc/machine-id'`.
-5. Wait: run `kubectl wait --for=condition=Ready node --all --timeout=180s`, then
+5. Wait: run `kubectl wait --for=condition=Ready node --all --timeout=180s`. Then check that
+   the `NodeHosts` key of `kube-system/coredns` lists `k3d-oss-platform-server-0` (D4). If it
+   does not, which happens after the node restarted outside k3d, run
+   `k3d cluster stop oss-platform` and `k3d cluster start oss-platform` once so k3d re-injects
+   the entries, wait for the node again, and fail if the entry is still missing. A healthy
+   cluster only reads the ConfigMap. Then run
    `wait_for_deployments kube-system coredns local-path-provisioner metrics-server`, then poll
    `kubectl get --raw /apis/metrics.k8s.io/v1beta1/nodes` until it lists the node (at most
    120 s), so `kubectl top node` works as soon as the recipe returns.
@@ -504,7 +529,9 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 
 **`delete-cluster`:**
 
-1. Run `k3d cluster delete oss-platform` if `k3d cluster list` finds it.
+1. Run `k3d cluster delete oss-platform` if any container carries `k3d.cluster=oss-platform`.
+   `KUBECONFIG` points at the dedicated kubeconfig (D5), so k3d's kubeconfig clean-up never
+   reaches `~/.kube/config`.
 2. Sweep leftovers, touching nothing else:
    - containers labelled `k3d.cluster=oss-platform` (`docker rm -f`);
    - the network named exactly `k3d-oss-platform` that carries `app=k3d`
@@ -522,16 +549,20 @@ and `on-server.sh` finds `scripts/<recipe>.sh`. The recipes with arguments (`sho
 2. Images: `K3S_IMAGE`, `ghcr.io/k3d-io/k3d-proxy:${K3D_VERSION}` and
    `ghcr.io/k3d-io/k3d-tools:${K3D_VERSION}`. Resolve each with `docker image inspect`. "No such
    image" counts as PASS. An image that any container, running or stopped, still uses is
-   reported as kept with the container names. Otherwise remove every reference
-   (`docker rmi <repo:tag>` and `<repo@digest>`). Spike S5 records which form works on the
-   containerd image store.
-3. Remove `OSS_STATE_DIR`.
+   reported as kept with the container names. Otherwise remove every reference of the pinned
+   repository that `docker image inspect` lists in `RepoTags` and `RepoDigests`
+   (`docker rmi <repo:tag>` and `<repo@digest>`). Spike S5 showed that the k3s image, pulled
+   by digest, has no tag, and that `<repo@digest>` removes it on the containerd image store.
+3. Remove the foundation's files from `OSS_STATE_DIR` (the kubeconfig and anything else but
+   `server.lock`), then the directory itself if it is empty. `server.lock` belongs to
+   bootstrap's server lock (capability `repository-workflow`), which the running recipe holds;
+   deleting it would let a second sync start while the destroy runs, so it stays.
 4. Without `--tools`, list the six foundation tools as kept, with "rerun with `--tools` to
    remove them". With `--tools`, remove each tool's store directory
-   `$OSS_PLATFORM_HOME/tools/<tool>/` and its links in `$OSS_PLATFORM_HOME/bin` and
-   `~/.local/bin`. A `~/.local/bin` entry is removed only when it is a symlink into
-   `$OSS_PLATFORM_HOME`. just is bootstrap's and is never removed. `just setup-server`
-   reinstalls the tools.
+   `$OSS_PLATFORM_HOME/tools/<tool>/` and its links in the checkout's `.tools/bin` (where
+   bootstrap's installer links them) and in `~/.local/bin`. A link is removed only when it is a
+   symlink into `$OSS_PLATFORM_HOME`, so a regular file in `~/.local/bin` is kept and reported.
+   just is bootstrap's and is never removed. `just setup-server` reinstalls the tools.
 5. Print PASS/FAIL for each item.
 
 ### D14. Checks
@@ -843,8 +874,11 @@ New checksum keys follow bootstrap's platform suffix, so on this server and in C
   `RepoDigests` fallback, and S1 records both fields, so the idempotent path cannot be broken by
   a string format.
 - **[The hairpin target becomes stale after a Docker restart]** The server node's IP is static
-  and `NodeHosts` is persisted in the node's manifests directory. → Spike S2 restarts the node
-  and re-tests. `verify-foundation` catches any regression. The fallbacks are listed in D4.
+  and survived a restart in Spike S2, but `NodeHosts` did not: k3s re-applies its CoreDNS
+  manifest without it, and only the node's own line returns, about six minutes later. →
+  `create-cluster` detects the missing entry and restarts the cluster through k3d, which
+  re-injects it (D4, D13). `verify-foundation` catches any regression. The fallbacks for the
+  target itself are listed in D4.
 - **[Clients that resolve `*.localhost` themselves]** curl and browsers do today, and Go 1.28
   will. → Live checks use `wget` and `getent`. In-cluster callers use Service URLs or
   `hostAliases` (D4, C1), and the OpenChoreo pin is re-checked on every upgrade.
@@ -869,9 +903,9 @@ New checksum keys follow bootstrap's platform suffix, so on this server and in C
   nothing. The registry keeps them owned and documented, and `open-tunnels --check` reports such
   rows as "not installed".
 - **[Server reboot]** k3d containers use Docker's `unless-stopped` policy, so the cluster comes
-  back by itself. `just create-cluster` (idempotent) starts a stopped cluster, and
-  `just verify-foundation` confirms its health. This is documented in
-  `docs/platform-foundation.md`.
+  back by itself, but without CoreDNS's `NodeHosts` (Spike S2). `just create-cluster`
+  (idempotent) starts a stopped cluster and repairs `NodeHosts`, and `just verify-foundation`
+  confirms its health. This is documented in `docs/platform-foundation.md`.
 
 ## Migration Plan
 

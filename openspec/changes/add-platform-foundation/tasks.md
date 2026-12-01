@@ -17,7 +17,7 @@ Rules for every task:
 
 ## 1. Spikes on the server (run first, before any recipe is written)
 
-- [ ] 1.1 Spike S1: cluster, ports, kubeconfig, image and Docker 29.
+- [x] 1.1 Spike S1: cluster, ports, kubeconfig, image and Docker 29.
   - Download k3d 5.9.0 into a new temporary directory on the server and check it against
     `06d8f25b…800a0` from design D7.
   - Create a throwaway cluster `oss-platform-spike` from a draft of the D15 config, holding only
@@ -39,7 +39,9 @@ Rules for every task:
     - the field names in `k3d cluster list -o json`.
   - If anything fails, apply the D1/D2 fallback and update `design.md` in the same commit. Done
     when the results table is committed.
-- [ ] 1.2 Spike S2: hairpin.
+  - Result: no fallback needed. The metrics timing is measured by `create-cluster` itself and
+    recorded with task 4.6.
+- [x] 1.2 Spike S2: hairpin.
   - On the spike cluster, deploy the probe from D10 (NodePort 30000), plus a LoadBalancer Service
     on port 8180 that targets it.
   - Apply the D15 CoreDNS override with the target `k3d-oss-platform-spike-server-0`, then restart
@@ -58,7 +60,10 @@ Rules for every task:
     and confirm `/etc/machine-id` is unchanged.
   - If the server-node target fails, try the fallbacks from D4 in order, and record which one
     works in `design.md`. Done when the results are committed.
-- [ ] 1.3 Spike S3: workstation tunnel.
+  - Result: the server-node target works, but `docker restart` drops CoreDNS's `NodeHosts`
+    (k3s re-applies its manifest); `k3d cluster stop` and `start` restore it. D4, D13 and the
+    spec ("Node restarted outside k3d") now cover the repair.
+- [x] 1.3 Spike S3: workstation tunnel.
   - Run
     `ssh -N -T -o ExitOnForwardFailure=yes -o ControlMaster=no -o ControlPath=none -L 127.0.0.1:8180:127.0.0.1:8180 -L 127.0.0.1:30000:127.0.0.1:30000 u-server`.
   - Record:
@@ -70,13 +75,13 @@ Rules for every task:
     - that after Ctrl+C no ssh process remains on the workstation and no new process remains on
       the server.
   - Done when the results are committed.
-- [ ] 1.4 Spike S4: tool smoke.
+- [x] 1.4 Spike S4: tool smoke.
   - Download kubectl, helm, kubectl-argo-rollouts, gator and occ at the D7 pins into the
     temporary directory and check each against its SHA-256.
   - Record each version command's exact output, which `verify-host` and `verify-foundation`
     match on, and the mode of each archive member as unpacked.
   - Done when the outputs are in `docs/platform-foundation.md`.
-- [ ] 1.5 Spike S5: teardown.
+- [x] 1.5 Spike S5: teardown.
   - Run `k3d cluster delete oss-platform-spike`.
   - Record any containers and volumes still labelled `k3d.cluster=oss-platform-spike`, whether
     the network `k3d-oss-platform-spike` remains, and the k3d images left in Docker.
