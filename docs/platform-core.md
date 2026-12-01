@@ -30,7 +30,8 @@ Pods → *.openchoreo.localhost → CoreDNS hairpin (foundation) → node IP →
 
 controller-manager ── cluster-gateway (WebSocket, mTLS) ── cluster-agent (data plane)
                                                        └── cluster-agent (observability plane)
-ClusterSecretStore "default" → OpenBao (dev mode, root token revoked): workload secrets only
+ClusterSecretStore "default" → OpenBao (dev mode, root token revoked, reachable from External
+  Secrets only, its log never collected): workload secrets only
 Secret oss-platform-system/openchoreo-credentials → derived Secrets in thunder,
   openchoreo-control-plane and openchoreo-observability-plane
 ```
@@ -47,14 +48,16 @@ just verify-openchoreo smoke footprint    # only the named checks
 
 `just create-platform` is the platform's only bring-up recipe: later layers append their install
 step to `scripts/openchoreo/create-platform.sh`. A fresh install takes about 15 minutes, most of
-it pulling images; a second `just install-openchoreo` takes about 30 seconds and restarts nothing.
+it pulling images; a second `just install-openchoreo` takes about 30 seconds and restarts nothing
+(only the OpenSearch modules' setup Jobs run again). `just reset-identity` and
+`just reset-opensearch` start ThunderID or OpenSearch over (see "Runbooks").
 
 The install runs seven phases, each waiting until its objects are ready:
 
 | Phase | What it does |
 | --- | --- |
 | `credentials` | Generates missing keys of Secret `oss-platform-system/openchoreo-credentials` and applies the Secrets derived from it |
-| `prerequisites` | Gateway API CRDs (sha256-checked), cert-manager, External Secrets, kgateway, OpenBao and ClusterSecretStore `default` |
+| `prerequisites` | Gateway API CRDs (sha256-checked), cert-manager, External Secrets, kgateway, OpenBao behind its NetworkPolicy, and ClusterSecretStore `default` |
 | `identity` | ThunderID, bootstrapped from `platform/openchoreo/identity/values-thunder.yaml` |
 | `control-plane` | Control-plane CRDs and release, the cluster-gateway CA copy, the automation client's role binding, the `default` namespace label |
 | `defaults` | Environments, the deployment pipeline, Projects `default` and `smoke`, and OpenChoreo's ComponentTypes and Traits |
@@ -244,20 +247,20 @@ any fails (rows for the aggregate verify through `VERIFY_ROWS`, as every layer d
 | `pods` | Every workload in the system namespaces is ready, and no container is crash-looping or failing to pull |
 | `planes` | Both cluster agents are connected, the data plane references the observability plane, the observer answers |
 | `defaults` | The environments and promotion order, Projects, ComponentTypes and Traits, no workflow plane, every ProjectReleaseBinding Ready |
-| `credentials` | Every derived Secret equals its source, no value is a published default, OpenSearch and OpenBao reject the published credentials |
-| `secrets` | The writer role accepts only its ServiceAccount, and a value written to OpenBao arrives through an ExternalSecret |
+| `credentials` | Every derived Secret equals its source, no value is a published default, OpenSearch and OpenBao reject the published credentials (OpenBao's own refusal only), and no stored log holds OpenBao's start banner |
+| `secrets` | The writer role accepts only its ServiceAccount, a value written to OpenBao arrives through an ExternalSecret, and the check's namespace and OpenBao path are removed again |
 | `identity` | The issuer, the OAuth applications, self-registration off, and a sign-in with the generated password (the published one fails) |
 | `portal`, `api` | The portal answers; the API's `/health` needs no token, everything else does, and the automation token works |
 | `occ` | occ signs in with client credentials and lists the Projects |
 | `mcp` | Both MCP servers refuse a request without a token and list their tools with one; the token lives at most one hour |
 | `namespaces` | The namespace contract holds on the live cluster |
-| `smoke` | podinfo deploys through `occ apply` to development, answers through the data-plane gateway with its pinned version, shows up in the observer's logs and in the audit trail, and is removed again |
+| `smoke` | podinfo deploys through `occ apply` to development, answers through the data-plane gateway with its pinned version, shows up in the observer's logs and in the audit trail from this run, and is removed again |
 | `footprint` | The layer's pods use at most 6 GiB (prints the total and the five largest) |
 
 `just check-openchoreo`, part of `just check`, renders every release with the pinned charts and
-checks the output offline: no floating image, the same-URL rule, no published default, the
-security-relevant values of the charts that have no values schema, and the vendored files and
-their attribution.
+checks the output offline: no floating image, the same-URL rule (also on our values files and
+manifests), no published default, the security-relevant values of the charts that have no values
+schema, and the vendored files and their attribution.
 
 ## Runbooks
 
@@ -265,20 +268,23 @@ their attribution.
 successful setup Job deletes itself. To start identity over (for example after deleting a user):
 
 ```bash
-just run-kubectl -n thunder get pvc                 # note the claims
-# on the server, with the platform's kubeconfig:
-helm uninstall thunder -n thunder
-kubectl -n thunder delete pvc --all
-just install-openchoreo identity control-plane
+just reset-identity      # uninstall thunder, delete its claims, run the identity and control-plane phases
 ```
 
-The users keep their passwords, which come from the source Secret. To generate new ones, delete
-the user keys from `oss-platform-system/openchoreo-credentials` first and run
-`just install-openchoreo credentials identity control-plane` after the uninstall.
+The users keep their passwords, which come from the source Secret. To generate new ones, remove
+the user keys from the source Secret first, then reset (the credentials tool adds missing keys
+only):
+
+```bash
+just run-kubectl -n oss-platform-system patch secret openchoreo-credentials --type=json \
+  -p '[{"op": "remove", "path": "/data/user-admin-password"}]'
+just install-openchoreo credentials
+just reset-identity
+```
 
 **A failed first identity install.** `helm upgrade` never re-runs ThunderID's `pre-install`
-bootstrap, so a first install that failed half-way cannot be repaired by re-running it. Uninstall
-the release and delete the setup hook's claim as above, then run `just install-openchoreo identity`.
+bootstrap, so a first install that failed half-way cannot be repaired by re-running it. Run
+`just reset-identity`.
 
 **Rotate a console password.** Change it in the ThunderID console as `admin`. The source Secret
 then no longer matches; `just show-openchoreo-credentials` keeps showing the old value.
@@ -291,8 +297,15 @@ install replaces `openbao-0` only when its pod template really changed.
 **The OpenSearch admin password.** OpenSearch reads its users from Secret
 `openchoreo-observability-plane/opensearch-internal-users` on its first start only. It holds just
 `admin`, with a bcrypt hash of the generated password; the image's demo users are never created.
-To start OpenSearch over, uninstall `observability-logs-opensearch`, delete its claim and the
-Secret, and run `just install-openchoreo observability-plane`.
+To start OpenSearch over, run `just reset-opensearch`: it uninstalls the logs module, deletes its
+claim and that Secret, and runs the `observability-plane` phase again. Every stored log, trace,
+event and audit record is lost.
+
+**OpenBao's start banner in the logs.** The OpenBao dev server prints its root token on every
+start. Its pod is excluded from log collection and only External Secrets can reach its API, but
+Fluent Bit caches pod metadata by pod name: on a cluster whose `openbao-0` first started without
+that exclusion, `just verify-openchoreo credentials` fails, naming banner records in OpenSearch.
+Run `just reset-opensearch` once; it removes them and restarts Fluent Bit with fresh metadata.
 
 **Rebuild.** `just delete-cluster`, then `just create-platform`. Credentials are regenerated.
 

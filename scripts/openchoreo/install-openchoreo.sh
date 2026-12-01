@@ -11,7 +11,7 @@
 # Output: "==> <phase>" per phase and the tools' own progress on stderr; a timeout names the
 #   phase and the object it waited for.
 # Exit codes: 0 every phase succeeded; 1 a phase failed (later phases do not run), the cluster
-#   is not the platform cluster, or another install holds the lock.
+#   is not the platform cluster, or another install or reset holds the lock.
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
@@ -321,9 +321,7 @@ main() {
   load_versions OPENCHOREO_VERSION GATEWAY_CRDS_VERSION GATEWAY_CRDS_SHA256
   require_cmd kubectl helm jq yq curl python3 tar sha256sum
   require_cluster
-  mkdir -p "$OSS_STATE_DIR"
-  exec 8>"$OSS_STATE_DIR/install-openchoreo.lock"
-  flock -n 8 || die "another install-openchoreo is running on this machine"
+  oc_install_lock
   TMP_DIR="$(mktemp -d)"
 
   for phase in "${PHASES[@]}"; do

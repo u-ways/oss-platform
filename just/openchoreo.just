@@ -32,6 +32,18 @@ show-openchoreo-credentials *args:
 show-mcp-token *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
 
+# Start ThunderID over: uninstall it, delete its claims, then run the identity and control-plane phases
+[group('server')]
+[positional-arguments]
+reset-identity *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Start OpenSearch over (every stored log is lost): uninstall it, delete its claim and users, reinstall
+[group('server')]
+[positional-arguments]
+reset-opensearch *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
 # Render every OpenChoreo release with the pinned charts and check the output (offline once cached)
 [group('check')]
 check-openchoreo:

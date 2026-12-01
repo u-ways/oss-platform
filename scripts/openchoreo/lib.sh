@@ -17,6 +17,12 @@
 #                                chart and both checksums, so nothing is left to apply.
 #   fetch_gateway_api            the same for the Gateway API standard-install.yaml
 #   oc_apply [kubectl args…]     kubectl apply --server-side --field-manager=oss-platform
+#   oc_install_lock              hold the layer's install lock on fd 8, or die (needs kube.sh).
+#                                A script that then execs install-openchoreo.sh hands it over.
+#   oc_uninstall <release> <timeout>
+#                                helm uninstall the release from its namespace (an absent one
+#                                is fine) and wait, then delete the PersistentVolumeClaims
+#                                labelled app.kubernetes.io/instance=<release> there
 #   oc_ca_bundle <ns> <secret>   print ca.crt of a Secret, decoded (needs kube.sh)
 #   oc_url_problems <file>…      print "<file>: <url>: <reason>" for every URL that breaks the
 #                                same-URL rule (design D3): gateway hosts only on their own
@@ -120,6 +126,22 @@ fetch_gateway_api() {
 
 oc_apply() {
   kubectl apply --server-side --field-manager=oss-platform "$@"
+}
+
+oc_install_lock() {
+  mkdir -p "$OSS_STATE_DIR"
+  exec 8>"$OSS_STATE_DIR/install-openchoreo.lock"
+  flock -n 8 || die "another install-openchoreo or reset is running on this machine"
+}
+
+oc_uninstall() {
+  local release=$1 timeout=$2
+  oc_release "$release"
+  log "    helm uninstall $release from $REL_NAMESPACE, then its claims"
+  helm uninstall "$release" --namespace "$REL_NAMESPACE" --ignore-not-found --wait --timeout "$timeout" >/dev/null ||
+    die "cannot uninstall release $release from $REL_NAMESPACE within $timeout"
+  kubectl -n "$REL_NAMESPACE" delete pvc -l "app.kubernetes.io/instance=$release" --ignore-not-found \
+    --wait=true --timeout=120s >/dev/null || die "cannot delete the claims of release $release in $REL_NAMESPACE"
 }
 
 oc_ca_bundle() {
