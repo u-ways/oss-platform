@@ -27,8 +27,14 @@ DP_NS=openchoreo-data-plane
 OP_NS=openchoreo-observability-plane
 CREDENTIALS=(python3 "$ROOT/scripts/openchoreo/credentials.py")
 TMP_DIR=""
+# The one-off pod that hashes the OpenSearch admin password, while it may exist; the EXIT trap
+# deletes it, also after Ctrl+C or a dropped ssh session.
+HASH_POD=""
 
 cleanup() {
+  if [[ -n "$HASH_POD" ]]; then
+    kubectl -n "$OP_NS" delete pod "$HASH_POD" --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  fi
   if [[ -n "$TMP_DIR" ]]; then rm -rf "$TMP_DIR"; fi
 }
 trap cleanup EXIT
@@ -113,10 +119,15 @@ copy_gateway_ca() {
 }
 
 # render_plane <template> <namespace of the agent> [--without-observability]: the plane
-# manifest with the agent's CA filled in, on stdout
+# manifest with the agent's CA filled in, on stdout. It runs on the left of a pipe, where
+# errexit is off, so it returns non-zero itself when the CA is missing.
 render_plane() {
   local template=$1 ns=$2 ca expr='.spec.clusterAgent.clientCA.value = strenv(AGENT_CA)'
-  ca="$(oc_ca_bundle "$ns" cluster-agent-tls)"
+  ca="$(oc_ca_bundle "$ns" cluster-agent-tls)" || return 1
+  [[ "$ca" == *"BEGIN CERTIFICATE"* ]] || {
+    log "error: Secret $ns/cluster-agent-tls holds no certificate in ca.crt"
+    return 1
+  }
   if [[ "${3:-}" == --without-observability ]]; then expr+=' | del(.spec.observabilityPlaneRef)'; fi
   AGENT_CA="$ca" yq "$expr" "$template"
 }
@@ -213,7 +224,7 @@ phase_defaults() {
 }
 
 phase_data_plane() {
-  local without=()
+  local without=() bindings=()
   copy_gateway_ca "$DP_NS"
   release openchoreo-data-plane 5m
   wait_for 120 "Certificate $DP_NS/cluster-agent-dataplane-tls to be Ready" -n "$DP_NS" \
@@ -223,8 +234,13 @@ phase_data_plane() {
     fail "cannot apply ClusterDataPlane default"
   wait_for 180 "ClusterDataPlane default to connect" \
     '--for=jsonpath={.status.agentConnection.connected}=true' clusterdataplane/default
-  kubectl -n default wait --for=condition=Ready projectreleasebinding --all --timeout=300s >/dev/null ||
-    fail "timed out after 300s waiting for every ProjectReleaseBinding in default to be Ready"
+  # Only the platform's own bindings: a tenant's binding that cannot become Ready must not stop
+  # the platform from converging (the defaults check reports it).
+  mapfile -t bindings < <(yq -N -r 'select(.kind == "ProjectReleaseBinding") | "projectreleasebinding/" + .metadata.name' \
+    "$OC_DIR/defaults/projects.yaml")
+  ((${#bindings[@]} > 0)) || fail "platform/openchoreo/defaults/projects.yaml holds no ProjectReleaseBinding"
+  kubectl -n default wait --for=condition=Ready "${bindings[@]}" --timeout=300s >/dev/null ||
+    fail "timed out after 300s waiting for the ProjectReleaseBindings ${bindings[*]#*/} in default to be Ready"
 }
 
 # OpenSearch's image installs demo users with published passwords unless it is given its own
@@ -233,7 +249,7 @@ phase_data_plane() {
 # pod that reads the password from the derived Secret. Create-only: the security index is
 # initialised from it on OpenSearch's first start, and the password never changes.
 ensure_opensearch_users() {
-  local archive image hash overrides
+  local archive image hash overrides err
   if kubectl -n "$OP_NS" get secret opensearch-internal-users >/dev/null 2>&1; then
     return 0
   fi
@@ -248,10 +264,19 @@ ensure_opensearch_users() {
       command: ["/usr/share/opensearch/plugins/opensearch-security/tools/hash.sh", "-env", "OPENSEARCH_PASSWORD"],
       env: [{name: "OPENSEARCH_PASSWORD", valueFrom: {secretKeyRef: {name: "opensearch-admin-credentials", key: "password"}}}],
       securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}}]}}')"
+  # A pod left by an interrupted run (kubectl's --rm does not survive a signal) would make
+  # `kubectl run` fail with AlreadyExists, so it goes first; the EXIT trap removes this one.
+  kubectl -n "$OP_NS" delete pod opensearch-hash --ignore-not-found --wait=true >/dev/null ||
+    fail "cannot delete the pod $OP_NS/opensearch-hash left by an earlier run"
+  HASH_POD=opensearch-hash
+  err="$TMP_DIR/opensearch-hash.err"
   # shellcheck disable=SC2016 # a literal bcrypt prefix
   hash="$(kubectl -n "$OP_NS" run opensearch-hash --image="$image" --restart=Never --rm -i --quiet \
-    --pod-running-timeout=5m --overrides="$overrides" 2>/dev/null | grep -E '^\$2[aby]\$[0-9]{2}\$' | tail -n1)" || hash=""
-  [[ -n "$hash" ]] || fail "cannot compute the OpenSearch admin hash with $image"
+    --pod-running-timeout=5m --overrides="$overrides" 2>"$err" | grep -E '^\$2[aby]\$[0-9]{2}\$' | tail -n1)" || hash=""
+  kubectl -n "$OP_NS" delete pod opensearch-hash --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  HASH_POD=""
+  [[ -n "$hash" ]] ||
+    fail "cannot compute the OpenSearch admin hash with $image: $(sed -n '/[^[:space:]]/{p;q;}' "$err" 2>/dev/null)"
   jq -n --arg ns "$OP_NS" --arg hash "$hash" '{apiVersion: "v1", kind: "Secret", type: "Opaque",
     metadata: {name: "opensearch-internal-users", namespace: $ns,
       labels: {"app.kubernetes.io/managed-by": "oss-platform"},
@@ -280,6 +305,8 @@ phase_observability_plane() {
   if kubectl get clusterdataplane default >/dev/null 2>&1; then
     render_plane "$OC_DIR/data-plane/cluster-data-plane.yaml" "$DP_NS" | oc_apply -f - >/dev/null ||
       fail "cannot link ClusterDataPlane default to the observability plane"
+    wait_for 180 "ClusterDataPlane default to stay connected after the link" \
+      '--for=jsonpath={.status.agentConnection.connected}=true' clusterdataplane/default
   fi
   wait_url 120 http://observer.openchoreo.localhost:11080/health
 }

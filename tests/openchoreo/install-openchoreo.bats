@@ -135,3 +135,82 @@ esac'
   [ "$(printf '%s\n' "$output" | grep -c -- '--force-conflicts')" -eq 1 ]
   [[ "$output" != *"--set "* && "$output" != *--reuse-values* ]]
 }
+
+# hash_fakes: a logs module whose StatefulSet runs FAKE_IMAGE and no opensearch-internal-users
+# Secret yet; `kubectl run` prints a bcrypt hash, or fails with FAKE_RUN_ERROR on stderr
+hash_fakes() {
+  export FAKE_IMAGE=opensearchproject/opensearch:3.3.0
+  fake helm 'printf "apiVersion: apps/v1\nkind: StatefulSet\nspec:\n  template:\n    spec:\n      containers:\n        - name: opensearch\n          image: %s\n" "$FAKE_IMAGE"'
+  fake kubectl 'case "$*" in
+  "-n openchoreo-observability-plane get secret opensearch-internal-users") exit 1 ;;
+  *" run opensearch-hash "*)
+    if [[ -n "${FAKE_RUN_ERROR:-}" ]]; then printf "%s\n" "$FAKE_RUN_ERROR" >&2; exit 1; fi
+    printf "%s\n" "**************************************************************************" "\$2y\$12\$abcdefghijklmnopqrstuuabcdefghijklmnopqrstuvwxyz01234" ;;
+esac'
+}
+
+HASH='fetch_chart() { echo /dev/null; }; TMP_DIR="$(mktemp -d)"; PHASE=observability-plane; ensure_opensearch_users'
+
+@test "a hash pod left by an interrupted run is deleted before the next one starts" {
+  hash_fakes
+  run drive "$HASH"
+  [ "$status" -eq 0 ]
+  delete="$(grep -n 'kubectl -n openchoreo-observability-plane delete pod opensearch-hash --ignore-not-found --wait=true' "$CALLS" | cut -d: -f1)"
+  start="$(grep -n 'kubectl -n openchoreo-observability-plane run opensearch-hash ' "$CALLS" | cut -d: -f1)"
+  [ -n "$delete" ] && [ -n "$start" ] && [ "$delete" -lt "$start" ]
+  grep -q 'kubectl -n openchoreo-observability-plane delete pod opensearch-hash --ignore-not-found --wait=false' "$CALLS"
+  grep -q '"name": "opensearch-internal-users"' "$KUBECTL_STDIN_LOG"
+}
+
+@test "a hash pod that cannot run names kubectl's error and is removed" {
+  hash_fakes
+  export FAKE_RUN_ERROR='Error from server (AlreadyExists): pods "opensearch-hash" already exists'
+  run drive "$HASH"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"phase observability-plane: cannot compute the OpenSearch admin hash with opensearchproject/opensearch:3.3.0: Error from server (AlreadyExists)"* ]]
+  grep -q 'delete pod opensearch-hash --ignore-not-found --wait=false' "$CALLS"
+  run ! grep -q 'create -f -' "$CALLS"
+}
+
+@test "an existing users Secret is kept and no hash pod runs" {
+  hash_fakes
+  fake kubectl
+  run drive "$HASH"
+  [ "$status" -eq 0 ]
+  run ! grep -q 'opensearch-hash' "$CALLS"
+}
+
+@test "a plane is never applied with an empty or non-certificate agent CA" {
+  fake kubectl 'case "$*" in *"get secret cluster-agent-tls"*) printf %s "${FAKE_CA:-}" ;; esac'
+  APPLY='PHASE=data-plane; render_plane "$OC_DIR/data-plane/cluster-data-plane.yaml" openchoreo-data-plane | oc_apply -f - >/dev/null || fail "cannot apply ClusterDataPlane default"'
+  run drive "$APPLY"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Secret openchoreo-data-plane/cluster-agent-tls has no ca.crt"* ]]
+  [[ "$output" == *"phase data-plane: cannot apply ClusterDataPlane default"* ]]
+  FAKE_CA="$(printf 'not a certificate' | base64 -w0)"
+  export FAKE_CA
+  run drive "$APPLY"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Secret openchoreo-data-plane/cluster-agent-tls holds no certificate in ca.crt"* ]]
+  run ! grep -q clientCA "$KUBECTL_STDIN_LOG"
+}
+
+@test "the data-plane phase waits for the platform's own ProjectReleaseBindings only" {
+  run drive 'copy_gateway_ca() { :; }; release() { :; }; wait_for() { :; }
+render_plane() { cat "$1"; }
+PHASE=data-plane; phase_data_plane'
+  [ "$status" -eq 0 ]
+  grep -qx 'kubectl -n default wait --for=condition=Ready projectreleasebinding/default-development projectreleasebinding/default-staging projectreleasebinding/default-production projectreleasebinding/smoke-development --timeout=300s' "$CALLS"
+  run ! grep -q -- '--all' "$CALLS"
+}
+
+@test "OpenBao's NetworkPolicy is applied before OpenBao is installed" {
+  printf 'kind: CustomResourceDefinition\nmetadata:\n  name: gateways.gateway.networking.k8s.io\n' >"$BATS_TEST_TMPDIR/gateway-api.yaml"
+  run drive 'fetch_gateway_api() { echo "$BATS_TEST_TMPDIR/gateway-api.yaml"; }; wait_for() { :; }
+release() { echo "release $1" >>"$CALLS"; }; restart_openbao_if_changed() { :; }
+CREDENTIALS=(echo placeholder); TMP_DIR="$(mktemp -d)"; PHASE=prerequisites; phase_prerequisites'
+  [ "$status" -eq 0 ]
+  policy="$(grep -n 'kubectl apply --server-side --field-manager=oss-platform -f .*/prerequisites/network-policy-openbao.yaml' "$CALLS" | cut -d: -f1)"
+  openbao="$(grep -nx 'release openbao' "$CALLS" | cut -d: -f1)"
+  [ -n "$policy" ] && [ -n "$openbao" ] && [ "$policy" -lt "$openbao" ]
+}
