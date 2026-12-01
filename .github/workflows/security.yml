@@ -11,9 +11,7 @@ jobs:
 
   security:
     name: "Security"
-    # Placeholder pin: u-ways/oss-security-workflows has not published v1.0.0 yet. Before this
-    # merges, repin to the v1.0.0 release commit (bootstrap-repository task 6.4).
-    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@92c29d8a4eaa907d66f20a4f49b594196755637f # v1.0.0
+    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@e9683f08fd9b5379994688a8637b8f376bb00988 # v1.0.0
     permissions:
       actions: read # list the run's artifacts (the shared workflow's duplicate check)
       contents: read # check out the code and read the dependency graph

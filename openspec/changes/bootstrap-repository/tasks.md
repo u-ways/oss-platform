@@ -161,7 +161,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `tests/repository-files.bats` (four headings, the three checklist items, category
   order with dependencies first and `*` last, `.project-version` an integer). Verify that
   the bats tests pass.
-- [ ] 6.4 Adopt the shared security workflow (D18). Check
+- [x] 6.4 Adopt the shared security workflow (D18). Check
   `GH_TOKEN="$(gh auth token -u u-ways)" gh release list -R u-ways/oss-security-workflows`.
   If no release exists, record the blocker in this task and report it; groups 7 to 9 may
   go on, but task 10.3 (opening the pull request for merge) waits until a release exists
@@ -169,12 +169,13 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   `.github/workflows/security.yml` pinned to the release's commit SHA with its
   `# vX.Y.Z` comment and the permissions its README lists, each commented. Verify that
   `just check` is green.
-  Status (2026-12-01): blocked. `gh release list -R u-ways/oss-security-workflows` is
-  empty and its `security.yml` is still in a draft pull request. The caller is wired as
-  the spec says (job "Security", the four base permissions of that repository's
-  security-workflow spec, each commented), but pinned to that repository's current `main`
-  commit, which has no `security.yml` yet, so the Security workflow cannot start until it
-  is repinned to the v1.0.0 release commit. This task stays open until then.
+  Outcome (2026-12-01): at first no release existed, so the caller was wired with a
+  placeholder pin. `u-ways/oss-security-workflows` then published v1.0.0 at
+  `e9683f08fd9b5379994688a8637b8f376bb00988` (the floating tag `v1` points at the same
+  commit), and the caller is now pinned to that SHA with `# v1.0.0`. It grants the four
+  permissions that release's README lists (`actions: read`, `contents: read`,
+  `pull-requests: write`, `security-events: write`), each commented; `packages: read` is
+  left out because this repository scans no private image.
 
 ## 7. Releases
 
