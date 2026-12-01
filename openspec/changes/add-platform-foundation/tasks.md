@@ -149,7 +149,7 @@ Rules for every task:
   (every `nodePort` in YAML under `platform/` is a `nodeport` row). Prove each with fixture
   trees: a file with `http://api.openchoreo.localhost:8080`, a script with `ssh -L`, and a
   manifest with `nodePort: 31100`.
-- [ ] 2.7 Write `docs/adr/NNN-bind-platform-ports-to-loopback.md` (the next free number after
+- [x] 2.7 Write `docs/adr/NNN-bind-platform-ports-to-loopback.md` (the next free number after
   bootstrap's ADRs): one decision, bind every platform port to `127.0.0.1` and reach UIs through
   same-port ssh tunnels, with the alternatives from D2 and D9. Record the 8180 move as a
   consequence. Keep it under about 100 lines and leave the contracts in `design.md` and

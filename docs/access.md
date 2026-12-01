@@ -3,7 +3,7 @@
 The platform runs on the server, and the workstation reaches it only over ssh. Nothing the
 cluster publishes is reachable from another machine: every host port binds `127.0.0.1` on the
 server, and each UI is opened through an ssh tunnel from the same port on the workstation's
-`127.0.0.1`.
+`127.0.0.1`. [ADR 004](adr/004-bind-platform-ports-to-loopback.md) records the decision.
 
 ## Ports
 
