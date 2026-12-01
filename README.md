@@ -32,7 +32,8 @@ Recipes in the `server` group run where the platform lives. From a workstation t
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
 never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERVER` (default
 `u-server`): copy [`.env.example`](.env.example) to `.env` and set your own host, or set it to
-`local` to run server recipes on the machine you are on.
+`local` to run server recipes on the machine you are on. Recipes in the `info` group, such as
+`just show-ports`, only print repository facts and run anywhere.
 
 ## Layout
 

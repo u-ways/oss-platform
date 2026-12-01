@@ -1,0 +1,17 @@
+# Port registry: every host port the cluster publishes, and the workstation tunnel for it.
+# Tab-separated, nine columns. kind: kube-api, loadbalancer or nodeport. workstation: the
+# tunnel's local port, or - when the row is not tunnelled. default: yes when open-tunnels
+# forwards the row without names. check: the URL open-tunnels --check fetches, or - for none.
+# The k3d config, docs/access.md and every nodePort under platform/ must agree with this file
+# (just check-foundation); the owning change fills in a check URL when it installs the UI.
+# name	server	node	kind	workstation	default	owner	url	check
+kube-api	6550	6443	kube-api	-	no	add-platform-foundation	https://127.0.0.1:6550	-
+openchoreo	8180	8180	loadbalancer	8180	yes	add-openchoreo-core	http://openchoreo.localhost:8180	-
+openchoreo-tls	8443	8443	loadbalancer	-	no	add-openchoreo-core	https://openchoreo.localhost:8443	-
+apps	19080	19080	loadbalancer	19080	yes	add-openchoreo-core	http://*.openchoreoapis.localhost:19080	-
+apps-tls	19443	19443	loadbalancer	-	no	add-openchoreo-core	https://*.openchoreoapis.localhost:19443	-
+observer	11080	11080	loadbalancer	11080	yes	add-openchoreo-core	http://observer.openchoreo.localhost:11080	-
+observer-tls	11085	11085	loadbalancer	-	no	add-openchoreo-core	https://observer.openchoreo.localhost:11085	-
+grafana	3000	30030	nodeport	3000	yes	add-observability	http://localhost:3000	http://localhost:3000/api/health
+rollouts	3100	30031	nodeport	3100	yes	add-progressive-delivery	http://localhost:3100/rollouts	http://localhost:3100/rollouts/
+probe	30000	30000	nodeport	30000	no	add-platform-foundation	http://127.0.0.1:30000/healthz	http://127.0.0.1:30000/healthz

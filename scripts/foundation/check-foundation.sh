@@ -5,6 +5,7 @@
 # Usage: scripts/foundation/check-foundation.sh [--root <dir>] [check…]
 #   --root <dir>  check another tree with the same layout (tests); default: this repository
 #   check         run only these checks (default: all of them, in the order of CHECKS)
+# Environment: OSS_WORKSTATION_RESERVED_PORTS (see scripts/lib/ports.sh)
 # Output: "PASS <check>" or "FAIL <check>: <first problem>" per check, the other problems
 #   indented on stderr, then a summary line.
 # Exit codes: 0 every check passed; 1 a check failed or an unknown check was named.
@@ -13,8 +14,10 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 # shellcheck source=scripts/lib/report.sh
 source "$ROOT/scripts/lib/report.sh"
+# shellcheck source=scripts/lib/ports.sh
+source "$ROOT/scripts/lib/ports.sh"
 
-CHECKS=(pins installer-keys kubectl-skew)
+CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners)
 
 # Contract C0: every foundation pin, the bare versions among them, and the image pins.
 FOUNDATION_KEYS=(
@@ -48,6 +51,11 @@ for c in "${selected[@]}"; do
 done
 
 VERSIONS_FILE="$root/versions.env"
+export OSS_PLATFORM_PORTS_FILE="$root/platform/foundation/ports.tsv"
+GATEWAY_ROWS=(openchoreo apps observer)
+HAIRPIN_DOMAINS=(openchoreo.localhost openchoreoapis.localhost)
+NODEPORT_MIN=30000
+NODEPORT_MAX=30085
 
 # V[key]=value for every KEY=value line of versions.env, without sourcing it
 declare -A V=()
@@ -173,6 +181,137 @@ check_kubectl_skew() {
     printf 'KUBECTL_VERSION %s (minor %s) differs from the K3S_IMAGE tag %s (minor %s)\n' "$kubectl" "$got" "$tag" "$want"
     return 1
   fi
+}
+
+# load_registry: ports_load, with its problems on stdout for the report
+load_registry() {
+  ports_load 2>&1
+}
+
+check_registry() {
+  local name server node kind ws default status=0 port reserved=()
+  declare -A names=() servers=() workstations=()
+  load_registry || return 1
+  mapfile -t reserved < <(ports_reserved)
+  while IFS=$'\t' read -r name server node kind ws default _; do
+    if [[ -n "${names[$name]:-}" ]]; then
+      printf 'two rows share the name %s\n' "$name"
+      status=1
+    fi
+    names[$name]=$name
+    for port in "$server" "$node"; do
+      if [[ ! "$port" =~ ^[0-9]+$ ]]; then
+        printf 'row %s: port %s is not a number\n' "$name" "$port"
+        status=1
+      fi
+    done
+    if [[ "$ws" != - && ! "$ws" =~ ^[0-9]+$ ]]; then
+      printf 'row %s: workstation port %s is neither a number nor -\n' "$name" "$ws"
+      status=1
+    fi
+    if [[ ! "$kind" =~ ^(kube-api|loadbalancer|nodeport)$ ]]; then
+      printf 'row %s: kind %s is not kube-api, loadbalancer or nodeport\n' "$name" "$kind"
+      status=1
+    fi
+    if [[ ! "$default" =~ ^(yes|no)$ ]]; then
+      printf 'row %s: default %s is not yes or no\n' "$name" "$default"
+      status=1
+    elif [[ "$default" == yes && "$ws" == - ]]; then
+      printf 'row %s: a default tunnel needs a workstation port\n' "$name"
+      status=1
+    fi
+    if [[ -n "${servers[$server]:-}" ]]; then
+      printf 'rows %s and %s share the server port %s\n' "${servers[$server]}" "$name" "$server"
+      status=1
+    fi
+    servers[$server]=$name
+    if [[ "$ws" != - ]]; then
+      if [[ -n "${workstations[$ws]:-}" ]]; then
+        printf 'rows %s and %s share the workstation port %s\n' "${workstations[$ws]}" "$name" "$ws"
+        status=1
+      fi
+      workstations[$ws]=$name
+      if [[ " ${reserved[*]} " == *" $ws "* ]]; then
+        printf 'row %s: workstation port %s is reserved on the workstation (OSS_WORKSTATION_RESERVED_PORTS)\n' "$name" "$ws"
+        status=1
+      fi
+    fi
+    if [[ "$kind" == nodeport && "$node" =~ ^[0-9]+$ ]] && ((node < NODEPORT_MIN || node > NODEPORT_MAX)); then
+      printf 'row %s: NodePort %s is outside the static band %s-%s\n' "$name" "$node" "$NODEPORT_MIN" "$NODEPORT_MAX"
+      status=1
+    fi
+    if [[ "$server" == 8080 || "$node" == 8080 || "$ws" == 8080 ]]; then
+      printf 'row %s uses port 8080, which is reserved on the workstation; OpenChoreo uses 8180\n' "$name"
+      status=1
+    fi
+  done < <(ports_rows)
+  return "$status"
+}
+
+check_gateway_rows() {
+  local name server node ws status=0
+  load_registry || return 1
+  for name in "${GATEWAY_ROWS[@]}"; do
+    if ! server="$(ports_field "$name" server 2>/dev/null)"; then
+      printf 'the registry has no %s row\n' "$name"
+      status=1
+      continue
+    fi
+    node="$(ports_field "$name" node)"
+    ws="$(ports_field "$name" workstation)"
+    if ! [[ "$server" == "$node" && "$server" == "$ws" ]]; then
+      printf 'row %s: server %s, node %s and workstation %s must be one number\n' "$name" "$server" "$node" "$ws"
+      status=1
+    fi
+  done
+  server="$(ports_field openchoreo server 2>/dev/null || true)"
+  if [[ -n "$server" && "$server" != 8180 ]]; then
+    printf 'row openchoreo: the control-plane gateway uses 8180, not %s\n' "$server"
+    status=1
+  fi
+  return "$status"
+}
+
+# in_hairpin_domain <host>: the host is one of HAIRPIN_DOMAINS or a name below one
+in_hairpin_domain() {
+  local domain
+  for domain in "${HAIRPIN_DOMAINS[@]}"; do
+    [[ "$1" == "$domain" || "$1" == *".$domain" ]] && return 0
+  done
+  return 1
+}
+
+check_hairpin_rows() {
+  local name server node ws url status=0
+  load_registry || return 1
+  while IFS=$'\t' read -r name server node _ ws _ _ url _; do
+    in_hairpin_domain "$(ports_url_host "$url")" || continue
+    if [[ "$server" != "$node" ]] || [[ "$ws" != - && "$ws" != "$server" ]]; then
+      printf 'row %s (%s) is a hairpin row and must be symmetric: server %s, node %s, workstation %s\n' \
+        "$name" "$url" "$server" "$node" "$ws"
+      status=1
+    fi
+  done < <(ports_rows)
+  return "$status"
+}
+
+check_owners() {
+  local name owner status=0 found folder
+  load_registry || return 1
+  while IFS=$'\t' read -r name _ _ _ _ _ owner _; do
+    found=0
+    if [[ "$owner" == add-platform-foundation || -d "$root/openspec/changes/$owner" ]]; then
+      found=1
+    fi
+    for folder in "$root"/openspec/changes/archive/*-"$owner"; do
+      if [[ -d "$folder" ]]; then found=1; fi
+    done
+    if ((found == 0)); then
+      printf 'row %s: owner %s is not a change under openspec/changes/ or its archive\n' "$name" "$owner"
+      status=1
+    fi
+  done < <(ports_rows)
+  return "$status"
 }
 
 for c in "${selected[@]}"; do

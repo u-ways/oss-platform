@@ -5,3 +5,9 @@
 [group('check')]
 check-foundation:
     scripts/foundation/check-foundation.sh
+
+# Show the port registry: host ports, workstation tunnels and URLs (--markdown, --update-docs)
+[group('info')]
+[positional-arguments]
+show-ports *args:
+    scripts/foundation/show-ports.sh "$@"

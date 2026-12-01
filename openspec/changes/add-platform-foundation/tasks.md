@@ -122,7 +122,7 @@ Rules for every task:
   each check fails on a broken copy of `versions.env` (missing key, `v` prefix, tag-only image,
   short checksum, `_LINUX_X86_64` key, an `OCC_VERSION` key, a kubectl minor that differs from
   `K3S_IMAGE`) and passes on the real file.
-- [ ] 2.4 Add `platform/foundation/ports.tsv` with the D15 rows, `scripts/lib/ports.sh`,
+- [x] 2.4 Add `platform/foundation/ports.tsv` with the D15 rows, `scripts/lib/ports.sh`,
   `scripts/foundation/show-ports.sh` (table, `--markdown`, `--update-docs`) and the `show-ports` recipe in a
   new `info` group. Declare the `info` group in `AGENTS.md` and the README next to bootstrap's
   groups; if `check-justfile.sh` keeps a list of known groups, add it there. Extend

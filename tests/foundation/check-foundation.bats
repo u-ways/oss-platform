@@ -8,8 +8,24 @@ load ../helpers
 setup() {
   common_setup
   FIX="$BATS_TEST_TMPDIR/root"
-  mkdir -p "$FIX"
+  mkdir -p "$FIX/platform"
   cp "$REPO_ROOT/versions.env" "$FIX/"
+  cp -R "$REPO_ROOT/platform/foundation" "$FIX/platform/"
+  ln -s "$REPO_ROOT/openspec" "$FIX/openspec"
+  PORTS="$FIX/platform/foundation/ports.tsv"
+}
+
+# set_field <row> <column number, 1-based> <value>: rewrite one field of the scratch registry
+set_field() {
+  awk -F'\t' -v OFS='\t' -v name="$1" -v col="$2" -v value="$3" \
+    '$1 == name { $col = value } { print }' "$PORTS" >"$PORTS.new"
+  mv "$PORTS.new" "$PORTS"
+}
+
+# add_row <nine fields>: append a row to the scratch registry
+add_row() {
+  local IFS=$'\t'
+  printf '%s\n' "$*" >>"$PORTS"
 }
 
 check_foundation() {
@@ -32,6 +48,14 @@ set_key() {
   [[ "$output" == *"PASS pins"* ]]
   [[ "$output" == *"PASS installer-keys"* ]]
   [[ "$output" == *"PASS kubectl-skew"* ]]
+  [[ "$output" == *"PASS registry"* ]]
+  [[ "$output" == *"PASS owners"* ]]
+}
+
+@test "the registry checks pass on an unchanged copy" {
+  run check_foundation --root "$FIX" registry gateway-rows hairpin-rows owners
+  [ "$status" -eq 0 ]
+  [ "${lines[4]}" = "4 passed, 0 failed" ]
 }
 
 @test "the pin checks pass on an unchanged copy of versions.env" {
@@ -114,4 +138,112 @@ set_key() {
   run check_foundation nonesuch
   [ "$status" -eq 1 ]
   [[ "$output" == *"unknown check 'nonesuch'"* ]]
+}
+
+@test "registry: duplicate names fail" {
+  add_row probe 30001 30001 nodeport - no add-platform-foundation http://127.0.0.1:30001 -
+  run check_foundation --root "$FIX" registry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"two rows share the name probe"* ]]
+}
+
+@test "registry: duplicate server ports fail and name both rows" {
+  add_row extra 30000 30001 nodeport - no add-platform-foundation http://127.0.0.1:30000 -
+  run check_foundation --root "$FIX" registry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"rows probe and extra share the server port 30000"* ]]
+}
+
+@test "registry: duplicate workstation ports fail, but several - do not" {
+  add_row extra 30005 30005 nodeport 3000 no add-platform-foundation http://127.0.0.1:30005 -
+  run check_foundation --root "$FIX" registry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"rows grafana and extra share the workstation port 3000"* ]]
+
+  cp "$REPO_ROOT/platform/foundation/ports.tsv" "$PORTS"
+  [ "$(awk -F'\t' '!/^#/ && $5 == "-"' "$PORTS" | wc -l)" -ge 2 ]
+  run check_foundation --root "$FIX" registry
+  [ "$status" -eq 0 ]
+}
+
+@test "registry: a reserved workstation port fails and names the row and the port" {
+  set_field rollouts 5 8085
+  run check_foundation --root "$FIX" registry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row rollouts: workstation port 8085 is reserved on the workstation"* ]]
+}
+
+@test "registry: OSS_WORKSTATION_RESERVED_PORTS replaces the reserved list" {
+  OSS_WORKSTATION_RESERVED_PORTS=3000 run check_foundation --root "$FIX" registry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row grafana: workstation port 3000 is reserved on the workstation"* ]]
+  OSS_WORKSTATION_RESERVED_PORTS="" run check_foundation --root "$FIX" registry
+  [ "$status" -eq 0 ]
+}
+
+@test "registry: a NodePort above the static band fails and names the row" {
+  set_field grafana 3 30086
+  run check_foundation --root "$FIX" registry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row grafana: NodePort 30086 is outside the static band 30000-30085"* ]]
+}
+
+@test "registry: a row on 8080 fails" {
+  set_field openchoreo 2 8080
+  set_field openchoreo 3 8080
+  run check_foundation --root "$FIX" registry gateway-rows
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row openchoreo uses port 8080"* ]]
+  [[ "$output" == *"FAIL gateway-rows"* ]]
+}
+
+@test "registry: a row without nine fields fails" {
+  printf 'short\t1\n' >>"$PORTS"
+  run check_foundation --root "$FIX" registry
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"expected 9 tab-separated fields"* ]]
+}
+
+@test "gateway-rows: an asymmetric gateway row fails" {
+  set_field observer 5 11081
+  run check_foundation --root "$FIX" gateway-rows
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row observer: server 11080, node 11080 and workstation 11081 must be one number"* ]]
+}
+
+@test "gateway-rows: the control plane must use 8180" {
+  set_field openchoreo 2 8280
+  set_field openchoreo 3 8280
+  set_field openchoreo 5 8280
+  run check_foundation --root "$FIX" gateway-rows
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row openchoreo: the control-plane gateway uses 8180, not 8280"* ]]
+}
+
+@test "hairpin-rows: an asymmetric row on openchoreo.localhost fails and names it" {
+  add_row console 3200 30032 nodeport 3200 no add-platform-foundation http://console.openchoreo.localhost:3200 -
+  run check_foundation --root "$FIX" hairpin-rows
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row console (http://console.openchoreo.localhost:3200) is a hairpin row and must be symmetric"* ]]
+}
+
+@test "hairpin-rows: an asymmetric row elsewhere passes" {
+  run check_foundation --root "$FIX" hairpin-rows
+  [ "$status" -eq 0 ]
+  grep -q $'^grafana\t3000\t30030' "$PORTS"
+}
+
+@test "owners: an unknown owner fails and names the row" {
+  set_field grafana 7 add-dashboards
+  run check_foundation --root "$FIX" owners
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"row grafana: owner add-dashboards is not a change under openspec/changes/ or its archive"* ]]
+}
+
+@test "owners: an archived owner passes" {
+  rm "$FIX/openspec"
+  mkdir -p "$FIX/openspec/changes/archive/2026-12-02-add-observability" \
+    "$FIX/openspec/changes/add-openchoreo-core" "$FIX/openspec/changes/add-progressive-delivery"
+  run check_foundation --root "$FIX" owners
+  [ "$status" -eq 0 ]
 }

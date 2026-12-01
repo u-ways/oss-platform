@@ -56,6 +56,7 @@ copied here.
   `tests/<capability>/<recipe>.bats`.
 - Groups say where a recipe runs: `server` recipes run on the server (delegated from a
   workstation), `github` and `release` need a GitHub login, `docs` needs the workstation,
-  and `tools` and `check` run anywhere.
+  `tools` and `check` run anywhere, and `info` recipes only print repository facts and run
+  anywhere.
 - Shared shell helpers live in `scripts/lib/`; extend them rather than redefining them.
 - Python tools that the checks use live in `tools/`.
