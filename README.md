@@ -73,7 +73,7 @@ Done once its change is archived.
 | Change | Delivers | Status |
 | --- | --- | --- |
 | `bootstrap-repository` | Repository skeleton: command surface, server delegation, pinned tools, checks, CI, protection as code | Done |
-| `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Planned |
+| `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Done |
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Planned |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Planned |
 | `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |

@@ -13,10 +13,9 @@ layer's own offline checks, health check and teardown.
 
 Every version and SHA-256 that this layer downloads or runs SHALL live in `versions.env`. That
 covers the server tools, the k3s node image, k3d's load balancer and tools images, and the probe
-image. Versions SHALL be bare
-(`5.9.0`, not `v5.9.0`), and checksum keys SHALL use the suffix that bootstrap's installer looks
-up on the platform (`_SHA256_LINUX_AMD64` on Linux x86-64). Foundation scripts, manifests and
-the k3d config MUST NOT carry their own version literals.
+image. Versions SHALL be bare (`5.9.0`, not `v5.9.0`), and checksum keys SHALL use the suffix
+that bootstrap's installer looks up on the platform (`_SHA256_LINUX_AMD64` on Linux x86-64).
+Foundation scripts, manifests and the k3d config MUST NOT carry their own version literals.
 
 #### Scenario: Pins are complete and well formed
 
@@ -134,9 +133,9 @@ checks at the end of its readiness report.
 
 #### Scenario: A healthy server
 
-- **WHEN** Docker 28 or later is reachable, the pinned k3d, kubectl and helm are installed, inotify allows at
-  least 512 instances and 524288 watches, and every registry port is free or held by
-  `oss-platform`
+- **WHEN** Docker 28 or later is reachable, the pinned k3d, kubectl and helm are installed,
+  inotify allows at least 512 instances and 524288 watches, and every registry port is free or
+  held by `oss-platform`
 - **THEN** `just verify-host` exits 0 and prints one PASS line per check
 
 #### Scenario: An unpinned tool version
