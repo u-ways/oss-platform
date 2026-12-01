@@ -5,10 +5,13 @@
 #
 # Usage: scripts/openchoreo/update-openchoreo-defaults.sh <tag>   (for example v1.3.4)
 # Environment: OC_UPSTREAM_REPO overrides the repository URL (tests only).
-# Exit codes: 0 updated; 1 a usage error, the clone failed or a file is missing at the tag.
+# Exit codes: 0 updated; 1 a usage error, run where the platform lives, the clone failed or a
+#   file is missing at the tag.
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
+# shellcheck source=scripts/lib/delegate.sh
+source "$ROOT/scripts/lib/delegate.sh"
 # shellcheck source=scripts/openchoreo/lib.sh
 source "$ROOT/scripts/openchoreo/lib.sh"
 
@@ -16,6 +19,7 @@ REPO="${OC_UPSTREAM_REPO:-https://github.com/openchoreo/openchoreo.git}"
 SOURCE=samples/getting-started
 
 (($# == 1)) && [[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "usage: update-openchoreo-defaults.sh <tag like v1.3.4>"
+! run_here || die "run \`just update-openchoreo-defaults\` on the workstation: it changes the working tree you commit from"
 tag=$1
 require_cmd git sha256sum
 dest="$OC_DIR/defaults/upstream"

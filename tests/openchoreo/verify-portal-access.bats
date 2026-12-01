@@ -11,7 +11,8 @@ setup() {
   mkdir -p "$COPY/scripts/lib" "$COPY/scripts/openchoreo" "$COPY/scripts/foundation"
   cp "$REPO_ROOT/scripts/lib/common.sh" "$REPO_ROOT/scripts/lib/delegate.sh" "$REPO_ROOT/scripts/lib/report.sh" "$COPY/scripts/lib/"
   cp "$REPO_ROOT/scripts/openchoreo/verify-portal-access.sh" "$COPY/scripts/openchoreo/"
-  printf '#!/usr/bin/env bash\necho "open-tunnels $*" >>"%s"\ntrap "echo tunnel-closed >>%s; exit 0" TERM\nsleep 30 & wait\n' "$CALLS" "$CALLS" \
+  # Closing the fake also kills its sleep: an orphaned sleep would hold bats' output open for 30 s.
+  printf '#!/usr/bin/env bash\necho "open-tunnels $*" >>"%s"\ntrap "kill \\$! 2>/dev/null; echo tunnel-closed >>%s; exit 0" TERM\nsleep 30 & wait\n' "$CALLS" "$CALLS" \
     >"$COPY/scripts/foundation/open-tunnels.sh"
   chmod +x "$COPY/scripts/foundation/open-tunnels.sh"
   fake hostname
