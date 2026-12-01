@@ -35,3 +35,15 @@ delete-cluster *args:
 [positional-arguments]
 run-kubectl *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Deploy the probe workload (podinfo from GHCR on NodePort 30000) for the live checks
+[group('server')]
+[positional-arguments]
+deploy-probe *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Delete the probe workload and its namespace
+[group('server')]
+[positional-arguments]
+delete-probe *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"

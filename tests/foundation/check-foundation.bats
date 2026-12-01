@@ -418,3 +418,22 @@ break_k3d() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"no rewrite of openchoreoapis.localhost to k3d-oss-platform-server-0"* ]]
 }
+
+@test "probe: the unchanged manifest passes" {
+  run check_foundation --root "$FIX" probe
+  [ "$status" -eq 0 ]
+}
+
+@test "probe: an image literal fails" {
+  sed -i 's|"@@PROBE_IMAGE@@"|ghcr.io/stefanprodan/podinfo:6.17.0|' "$FIX/platform/foundation/probe.yaml"
+  run check_foundation --root "$FIX" probe
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the image line must hold the token @@PROBE_IMAGE@@"* ]]
+}
+
+@test "probe: a NodePort other than the probe row's fails" {
+  sed -i 's/nodePort: 30000/nodePort: 30001/' "$FIX/platform/foundation/probe.yaml"
+  run check_foundation --root "$FIX" probe
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the Service probe has nodePort 30001; the probe row says 30000"* ]]
+}

@@ -18,6 +18,8 @@
 #   wait_for_deployments <ns> <name>…
 #                                    poll until the Deployments exist, then wait until they are
 #                                    Available, all within KUBE_WAIT_TIMEOUT
+#   wait_for_http <url> [seconds]    poll the URL with curl until it answers HTTP 2xx (default
+#                                    KUBE_WAIT_TIMEOUT); a Service's ports can lag its pods
 #   ensure_namespace <ns>            create the namespace, labelled managed-by oss-platform, if
 #                                    it is missing, and wait until it is Active; an existing
 #                                    namespace is left as it is
@@ -87,6 +89,14 @@ wait_for_deployments() {
   ((left > 0)) || left=1
   kubectl -n "$ns" wait --for=condition=Available --timeout="${left}s" "${targets[@]}" >/dev/null ||
     die "deployments in $ns did not become Available within ${KUBE_WAIT_TIMEOUT}s: ${targets[*]}"
+}
+
+wait_for_http() {
+  local url=$1 deadline=$((SECONDS + ${2:-$KUBE_WAIT_TIMEOUT}))
+  until curl -fsS -o /dev/null --max-time 5 "$url" 2>/dev/null; do
+    ((SECONDS < deadline)) || die "$url did not answer within ${2:-$KUBE_WAIT_TIMEOUT}s"
+    sleep "$KUBE_POLL_INTERVAL"
+  done
 }
 
 MANAGED_BY_LABEL="app.kubernetes.io/managed-by: oss-platform"

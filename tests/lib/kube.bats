@@ -243,3 +243,15 @@ exit 0'
   [ "$output" = "s3cret-value" ]
   grep -qF 'kubectl -n demo get secret db-credentials -o go-template={{index .data "password"}}' "$CALLS"
 }
+
+@test "wait_for_http polls until the URL answers, and gives up with its name" {
+  fake curl 'n=$(cat "$BATS_TEST_TMPDIR/curls" 2>/dev/null || echo 0); echo $((n + 1)) >"$BATS_TEST_TMPDIR/curls"; ((n >= 1)) || exit 52'
+  run drive 'wait_for_http http://127.0.0.1:30000/healthz 5'
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/curls")" -eq 2 ]
+  fake curl 'exit 7'
+  export KUBE_POLL_INTERVAL=0.2
+  run drive 'wait_for_http http://127.0.0.1:30000/healthz 1'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"http://127.0.0.1:30000/healthz did not answer within 1s"* ]]
+}

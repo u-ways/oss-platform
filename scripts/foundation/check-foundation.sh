@@ -17,7 +17,7 @@ source "$ROOT/scripts/lib/report.sh"
 # shellcheck source=scripts/lib/ports.sh
 source "$ROOT/scripts/lib/ports.sh"
 
-CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs no-8080-urls tunnels-only node-ports k3d-config coredns)
+CHECKS=(pins installer-keys kubectl-skew registry gateway-rows hairpin-rows owners access-docs no-8080-urls tunnels-only node-ports k3d-config coredns probe)
 
 # Contract C0: every foundation pin, the bare versions among them, and the image pins.
 FOUNDATION_KEYS=(
@@ -486,6 +486,35 @@ check_coredns() {
       status=1
     fi
   done
+  return "$status"
+}
+
+check_probe() {
+  local file="$root/platform/foundation/probe.yaml" literals node want status=0
+  [[ -f "$file" ]] || {
+    printf 'platform/foundation/probe.yaml is missing\n'
+    return 1
+  }
+  command -v yq >/dev/null 2>&1 || {
+    printf 'yq not found on PATH; run just install-tools\n'
+    return 1
+  }
+  load_registry || return 1
+  if ! grep -qE '^[[:space:]]*image:[[:space:]]*"?@@PROBE_IMAGE@@"?[[:space:]]*$' "$file"; then
+    printf 'probe.yaml: the image line must hold the token @@PROBE_IMAGE@@, which deploy-probe replaces\n'
+    status=1
+  fi
+  literals="$(grep -nE '^[[:space:]]*-?[[:space:]]*image:' "$file" | grep -v '@@PROBE_IMAGE@@' || true)"
+  if [[ -n "$literals" ]]; then
+    printf 'probe.yaml:%s: an image literal; images come from versions.env\n' "${literals%%$'\n'*}"
+    status=1
+  fi
+  want="$(ports_field probe node)"
+  node="$(yq -r 'select(.kind == "Service" and .metadata.name == "probe") | .spec.ports[].nodePort' "$file" | paste -sd' ' -)"
+  if [[ "$node" != "$want" ]]; then
+    printf 'probe.yaml: the Service probe has nodePort %s; the probe row says %s\n' "${node:-none}" "$want"
+    status=1
+  fi
   return "$status"
 }
 

@@ -262,7 +262,7 @@ Rules for every task:
 
 ## 5. Probe and foundation verification
 
-- [ ] 5.1 Add `platform/foundation/probe.yaml` (D10), `scripts/foundation/deploy-probe.sh`,
+- [x] 5.1 Add `platform/foundation/probe.yaml` (D10), `scripts/foundation/deploy-probe.sh`,
   `scripts/foundation/delete-probe.sh` and the `deploy-probe` and `delete-probe` recipes. Add
   `tests/foundation/deploy-probe.bats` (the token is replaced from `versions.env` and the manifest goes to
   `kubectl apply -f -`) and `tests/foundation/delete-probe.bats` (a missing namespace is not an error).
