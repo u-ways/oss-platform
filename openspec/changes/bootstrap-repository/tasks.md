@@ -115,7 +115,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   with a real local rsync). Verify that the bats tests pass and that `just sync-server`
   from the workstation leaves no `.env`, `.claude/settings.local.json` or
   `.claude/worktrees/` in `~/oss-platform` (`ssh u-server 'ls -A ~/oss-platform ~/oss-platform/.claude 2>&1'`).
-- [ ] 4.2 Add `scripts/on-server.sh` (D3) and `tests/on-server.bats` (D9 row). Verify
+- [x] 4.2 Add `scripts/on-server.sh` (D3) and `tests/on-server.bats` (D9 row). Verify
   that the bats tests pass, including the `=x` argument through `zsh -c` on the
   workstation.
 - [ ] 4.3 Add `scripts/setup-server.sh` (D6), the `setup-server` recipe and
