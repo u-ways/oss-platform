@@ -55,3 +55,4 @@ here ([OpenSpec](https://github.com/Fission-AI/OpenSpec),
 ## Related documents
 
 - [OpenSpec v2.2.0 release](https://github.com/Fission-AI/OpenSpec/releases/tag/v2.2.0)
+- [ADR 003: Use just as the only command surface](003-use-just-as-the-only-command-surface.md)

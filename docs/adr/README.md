@@ -33,3 +33,4 @@ The index is the only place where supersession is recorded.
 | --- | --- | --- |
 | [001](001-build-the-idp-on-openchoreo.md) | Build the IDP on OpenChoreo | Accepted |
 | [002](002-adopt-spec-driven-development-with-openspec.md) | Adopt spec-driven development with OpenSpec | Accepted |
+| [003](003-use-just-as-the-only-command-surface.md) | Use just as the only command surface | Accepted |

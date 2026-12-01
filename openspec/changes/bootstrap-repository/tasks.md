@@ -221,7 +221,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 - [x] 9.4 Write ADR 002 "Adopt spec-driven development with OpenSpec" as
   `002-adopt-spec-driven-development-with-openspec.md` (D16). Verify the links and the
   `docs` step as in 9.3.
-- [ ] 9.5 Write ADR 003 "Use just as the only command surface" (D16), including
+- [x] 9.5 Write ADR 003 "Use just as the only command surface" (D16), including
   delegation, imports and the `install-tools`/`setup-server` split. Verify the links and
   the `docs` step as in 9.3.
 - [ ] 9.6 Write `docs/capstone.md` with the D16 seed rows. Verify that the `docs` step
