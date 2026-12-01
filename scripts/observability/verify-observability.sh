@@ -75,8 +75,10 @@ item_workloads_ready() {
   local problems=() name ns got sts
   for entry in "$OBS_NS prometheus-operator" "$OBS_NS kube-state-metrics" "$OBS_NS $OBS_ADAPTER" "$OBS_GRAFANA_NS grafana"; do
     read -r ns name <<<"$entry"
-    got="$(kubectl -n "$ns" get deployment "$name" -o 'jsonpath={.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)" || got=""
-    [[ "$got" == True ]] || problems+=("deployment $ns/$name is not Available")
+    got="$(kubectl -n "$ns" get deployment "$name" -o 'jsonpath={.status.availableReplicas}/{.spec.replicas}' 2>/dev/null)" || got=""
+    # Available is also true for a Deployment scaled to zero, so count the replicas
+    [[ "$got" =~ ^([1-9][0-9]*)/([0-9]+)$ && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]] ||
+      problems+=("deployment $ns/$name has ${got:-no} available replicas, not all of at least one")
   done
   for sts in "${OBS_STATEFULSETS[@]}"; do
     got="$(kubectl -n "$OBS_NS" get statefulset "$sts" -o 'jsonpath={.status.readyReplicas}/{.spec.replicas}' 2>/dev/null)" || got=""
@@ -122,9 +124,12 @@ item_grafana_login() {
     | .env[]? | select(.name == "GF_SECURITY_ADMIN_PASSWORD") | "\(.valueFrom.secretKeyRef.name // "-")/\(.valueFrom.secretKeyRef.key // "-")"')" || env=""
   [[ "$env" == "$OBS_GRAFANA_SECRET/admin-password" ]] ||
     problems+=("Grafana does not take GF_SECURITY_ADMIN_PASSWORD from $OBS_GRAFANA_SECRET/admin-password (${env:-unset})")
-  out="$(obs_grafana_curl /api/user 2>&1)" || out=$'\n'"no answer"
-  status="${out##*$'\n'}"
-  [[ "$status" == 200 ]] || problems+=("the generated password got HTTP $status from /api/user, not 200")
+  if out="$(obs_grafana_curl /api/user 2>&1)"; then
+    status="${out##*$'\n'}"
+    [[ "$status" == 200 ]] || problems+=("the generated password got HTTP $status from /api/user, not 200")
+  else
+    problems+=("Grafana did not answer /api/user: ${out%%$'\n'*}")
+  fi
   base="$(obs_grafana_url)" || return 1
   status="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$base/api/search" 2>/dev/null)" || status="no answer"
   [[ "$status" == 401 ]] || problems+=("anonymous /api/search got HTTP $status, not 401")
@@ -195,8 +200,9 @@ item_dashboard_queries() {
 
 item_adapter() {
   local got
-  got="$(kubectl -n "$OBS_NS" get deployment "$OBS_ADAPTER" -o 'jsonpath={.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)" || got=""
-  [[ "$got" == True ]] || { printf 'deployment %s/%s is not Available (its readiness probe checks Prometheus)\n' "$OBS_NS" "$OBS_ADAPTER"; return 1; }
+  got="$(kubectl -n "$OBS_NS" get deployment "$OBS_ADAPTER" -o 'jsonpath={.status.availableReplicas}/{.spec.replicas}' 2>/dev/null)" || got=""
+  [[ "$got" =~ ^([1-9][0-9]*)/([0-9]+)$ && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]] ||
+    { printf 'deployment %s/%s has %s available replicas (its readiness probe checks Prometheus)\n' "$OBS_NS" "$OBS_ADAPTER" "${got:-no}"; return 1; }
 }
 
 item_objects_and_exposure() {

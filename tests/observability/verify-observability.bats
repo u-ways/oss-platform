@@ -80,6 +80,7 @@ verify() {
   [[ "$output" == *"FAIL grafana-login"* ]]
   [[ "$output" == *"FAIL datasource"* ]]
   [[ "$output" == *"FAIL dashboards"* ]]
+  [[ "$output" == *"FAIL workloads-ready: deployment monitoring/grafana has /0 available replicas"* ]]
   [[ "$output" == *"NOTE promql-platform: through the API server"* ]]
   [[ "$output" == *"PASS promql-platform"* ]]
   [[ "$output" == *"PASS module-release"* && "$output" == *"PASS adapter"* ]]

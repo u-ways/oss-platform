@@ -107,6 +107,8 @@ do_kubectl() {
     "get crd -o name") printf 'customresourcedefinition.apiextensions.k8s.io/prometheuses.monitoring.coreos.com\ncustomresourcedefinition.apiextensions.k8s.io/servicemonitors.monitoring.coreos.com\n' ;;
     *"get deployment "*"jsonpath={.status.conditions[?(@.type==\"Available\")].status}"*)
       if [[ -n "${FAKE_GRAFANA_DOWN:-}" && "$all" == *"monitoring get deployment grafana"* ]]; then echo False; else echo True; fi ;;
+    *"get deployment "*"jsonpath={.status.availableReplicas}/{.spec.replicas}"*)
+      if [[ -n "${FAKE_GRAFANA_DOWN:-}" && "$all" == *"monitoring get deployment grafana"* ]]; then echo /0; else echo 1/1; fi ;;
     "-n monitoring get deployment grafana -o json")
       printf '{"spec":{"template":{"spec":{"containers":[{"name":"grafana","env":[{"name":"GF_SECURITY_ADMIN_PASSWORD","valueFrom":{"secretKeyRef":{"name":"grafana-admin","key":"admin-password"}}}]}]}}}}\n' ;;
     *"get statefulset "*"-o jsonpath="*) echo 1/1 ;;
