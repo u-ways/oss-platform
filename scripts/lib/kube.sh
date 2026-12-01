@@ -30,6 +30,10 @@
 #                                    reach kubectl only on stdin. Prints "created <ns>/<name>"
 #                                    or "kept <ns>/<name>", never a value
 #   secret_value <ns> <name> <key>   print one decoded value on stdout, for a pipe
+#   stray_environment_namespaces     print every namespace that carries ENV_NAMESPACE_LABEL, does
+#                                    not match ENV_NAMESPACE_PATTERN and does not carry
+#                                    VERIFY_NAMESPACE_LABEL; nothing when the contract holds
+#                                    (platform/openchoreo/namespaces.yaml, add-openchoreo-core D12)
 #
 # Docker-level helpers for the cluster's own objects. They touch only containers and volumes
 # labelled k3d.cluster=oss-platform and the network named exactly k3d-oss-platform that
@@ -60,6 +64,10 @@
   KUBECONFIG_FILE="$OSS_STATE_DIR/kubeconfig"
   KUBE_WAIT_TIMEOUT="${KUBE_WAIT_TIMEOUT:-180}"
   KUBE_POLL_INTERVAL="${KUBE_POLL_INTERVAL:-2}"
+  # The namespace contract (platform/openchoreo/namespaces.yaml; a test keeps them equal).
+  ENV_NAMESPACE_LABEL=openchoreo.dev/environment
+  ENV_NAMESPACE_PATTERN='^dp-[a-z0-9.-]+-[0-9a-f]{8}$'
+  VERIFY_NAMESPACE_LABEL=oss-platform.dev/verify
 }
 export KUBECONFIG="$KUBECONFIG_FILE" HELM_KUBECONTEXT="$KUBE_CONTEXT"
 
@@ -193,6 +201,15 @@ secret_value() {
     die "cannot read Secret $ns/$name"
   [[ -n "$encoded" && "$encoded" != "<no value>" ]] || die "Secret $ns/$name has no key $key"
   printf '%s' "$encoded" | base64 -d
+}
+
+stray_environment_namespaces() {
+  local out name
+  out="$(kubectl get namespaces -l "$ENV_NAMESPACE_LABEL,!$VERIFY_NAMESPACE_LABEL" \
+    -o 'jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}')" || return 1
+  while IFS= read -r name; do
+    [[ -z "$name" || "$name" =~ $ENV_NAMESPACE_PATTERN ]] || printf '%s\n' "$name"
+  done <<<"$out"
 }
 
 cluster_container_states() {
