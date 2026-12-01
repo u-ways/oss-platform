@@ -18,9 +18,9 @@ and [ADR 009](adr/009-write-policies-in-rego-v1.md).
 
 | Recipe | Runs | Does |
 | --- | --- | --- |
-| `just install-gatekeeper [--force-upgrade]` | server | Pulls the chart into `~/.cache/oss-platform/charts/`, checks its SHA-256 before any cluster call, and installs or converges release `gatekeeper` with every image pinned by `tag@digest`. Helm is skipped when the release is `deployed` with the same chart and values; `--force-upgrade` always runs it. Returns once the webhook Service has two ready endpoints, then labels `gatekeeper-system` with the ignore label, applies the `Config` and checks that both webhooks fail open. |
+| `just install-gatekeeper [--force-upgrade]` | server | Pulls the chart into `~/.cache/oss-platform/charts/`, checks its SHA-256 before any cluster call, and installs or converges release `gatekeeper` with every image pinned by `tag@digest`. Helm is skipped when the release is `deployed` with the same chart and values; `--force-upgrade` always runs it. A release that an interrupted run left `pending-*` is recovered first: rolled back to its last deployed revision, or uninstalled when a first install never completed (the CRDs, templates and constraints stay). Returns once the webhook Service has two ready endpoints, then labels `gatekeeper-system` with the ignore label, applies the `Config` and checks that both webhooks fail open. |
 | `just apply-policies` | server | Applies every template, waits until both webhook pods have loaded each one at its current generation and its CRD is Established, then applies every constraint (retrying while Gatekeeper does not know its template yet) and waits until every pod enforces it. Deletes templates of this layer that left `policies/`. Prints a summary table. |
-| `just verify-policies [--require-rollouts]` | server | The live proof, one PASS, FAIL or SKIP row per check (ids in `scripts/policies/verify-policies.sh`): Gatekeeper and webhook state, the scope checks, a server dry run of every example in throwaway namespaces labelled like OpenChoreo's environments, the capstone's named denials, the parked-Deployment scale, the denial Event and log line, the system-namespace and `Config` safety nets, and a clean audit. Rollout rows are SKIP while the Rollout CRD is absent, FAIL with `--require-rollouts`. |
+| `just verify-policies [--require-rollouts]` | server | The live proof, one PASS, FAIL or SKIP row per check (ids in `scripts/policies/verify-policies.sh`): Gatekeeper and webhook state, the scope checks, a server dry run of every example in throwaway namespaces labelled like OpenChoreo's environments, the capstone's named denials (each PASS row followed by Gatekeeper's tagged denial lines), the parked-Deployment scale, the denial Event and log line, the system-namespace and `Config` safety nets, and a clean audit. Rollout rows are SKIP while the Rollout CRD is absent, FAIL with `--require-rollouts`. It deletes only its own five namespaces, by name; another namespace that carries its verify label is logged and kept. |
 | `just list-violations` | server | Per constraint: enforcement action, `totalViolations` and last audit time, then each violation as `<kind> <namespace>/<name>: <message>`. |
 | `just check-policies` | anywhere, part of `just check` | Offline: the pins, the layout rules, every gator suite, the cross-policy isolation of every example, and the chart rendered with every image pinned by digest. |
 
@@ -89,6 +89,9 @@ namespaces. The price is a window in which everything is admitted:
   namespace other than `gatekeeper-system` that gained `admission.gatekeeper.sh/ignore`
   (the accepted risk: during an outage someone allowed to edit a namespace could add that label
   and take the namespace out of the webhook's view; the audit still evaluates it).
+- A tenant cannot leave that request standing for the next outage: a ProjectReleaseBinding
+  that asks for the ignore label, or any label under `openchoreo.dev/` or `oss-platform.dev/`,
+  in `namespaceLabels` is denied when it is written (`protect-cell-environment-labels`).
 
 An object that is being deleted is never judged again, so that its controllers can remove
 their finalizers even when it no longer complies (see the 2026-12-01 record below).
@@ -224,7 +227,9 @@ Failure paths:
   `oss-platform.dev/verify=policy-guardrails` was left.
 - A hand-made namespace `guardrails-leftover` labelled
   `oss-platform.dev/verify=policy-guardrails` was swept and logged by the next run ("sweeping
-  namespace guardrails-leftover left by an earlier run"). In the same run a namespace
+  namespace guardrails-leftover left by an earlier run"). (Superseded by task 7.4: the sweep
+  now deletes only the five test namespaces, by name, and keeps any other labelled namespace;
+  see the review follow-ups below.) In the same run a namespace
   `guardrails-other-layer` labelled `oss-platform.dev/verify=other-layer` and
   `openchoreo.dev/environment=production` passed `scope-env-labels` and was not deleted.
 - With `gatekeeper-controller-manager` scaled to 0, `kubectl create namespace` succeeded, and so
@@ -251,9 +256,11 @@ Failure paths:
     Pod guardrails-scratch/root: Container app is configured to run as root (UID: 0). Falco security policy violation.
   ```
 
-  and `just verify-policies` failed only `audit-clean`, naming the Pod. With the namespace
-  deleted, the next run passed again (66 passed, 0 failed, 19 skipped), which also closed the
-  outage check above.
+  and `just verify-policies` failed `audit-clean`, naming the Pod. With the namespace deleted,
+  the next run passed again (66 passed, 0 failed, 19 skipped), which also closed the outage
+  check above. (Corrected after review: this record first said that only `audit-clean` failed,
+  which the script cannot produce. `guardrails-scratch` is outside `dp-*` and carries no verify
+  label, so `scope-env-labels` fails too; the re-run under task 7.5 below shows both rows.)
 
 ### 2026-12-01: bring-up (task 6.4)
 
@@ -262,3 +269,64 @@ OpenChoreo core, exited 0 on the running cluster: every OpenChoreo phase converg
 policies in force, Gatekeeper was current ("helm skipped"), and the six constraints were
 enforced on all three pods. `just verify-policies` then reported 66 passed, 0 failed and 19
 skipped (the Rollout rows).
+
+### 2026-12-01: review follow-ups (task 7.5)
+
+- **Helm and pending releases.** A throwaway release in a scratch namespace, with its upgrade
+  (or first install) killed with SIGKILL while Helm 4.3.2 waited, was left `pending-upgrade`
+  (or `pending-install`). `helm upgrade --install` then failed with "another operation
+  (install/upgrade/rollback) is in progress" in both cases. For `pending-upgrade`,
+  `helm rollback <release> 1` succeeded and the next upgrade deployed. For `pending-install`,
+  `helm rollback` failed ("release has no 0 version"), and `helm uninstall` followed by an
+  install deployed. The scratch namespaces were deleted. `install-gatekeeper` now takes those
+  two paths itself; on the deployed release it still skipped Helm.
+- **Ordered apply.** `just apply-policies` rolled `protectedcelllabels` and
+  `k8srequireargorollout` to generation 3 (and the `protect-cell-environment-labels` constraint
+  to 2), and every constraint was enforced on all three pods.
+- **A key dropped from git is removed; another manager's key is kept.** A key was applied with
+  `--field-manager=capstone-golden-path` (`coverageData` keys `a1b2…`, `b2c3…`, `c3d4…` and
+  `d4e5…`, generation 4). With `c3d4…` deleted from `policies/code-coverage/constraint.yaml` in
+  the working tree, `just apply-policies` left `a1b2…`, `b2c3…` and `d4e5…` (generation 5).
+  The managed fields showed `policy-guardrails` owning `a1b2…` and `b2c3…` and
+  `capstone-golden-path` owning `d4e5…`. With the file restored, the next apply brought
+  `c3d4…` back (generation 6). Applying as `capstone-golden-path` with an empty map then removed
+  `d4e5…` (generation 7).
+- **Run A.** Before it, `guardrails-test-staging` and `guardrails-leftover` were created by hand,
+  both labelled `oss-platform.dev/verify=policy-guardrails`. `just verify-policies` logged "not
+  deleting namespace guardrails-leftover: it carries oss-platform.dev/verify=policy-guardrails
+  but is not one of this layer's test namespaces" and "sweeping namespace
+  guardrails-test-staging left by an earlier run". It replayed all 62 top-level examples (47
+  PASS and 15 SKIP of kind Rollout). These included `cell-labels/denied-ignore-label`,
+  `cell-labels/denied-platform-label`, `cell-labels/allowed-free-form-label` and the four new
+  owner-reference denials of `require-rollout`. It ended with 72 passed, 0 failed and 19
+  skipped. Afterwards only `guardrails-leftover` carried the label, and it was deleted by hand.
+  The named denials now show their evidence, for example:
+
+  ```text
+  PASS deny-vulnerable-image-deployment
+      [enforce-vulnerability-scanning] Image httpd:2.4 has 2 critical CVEs, exceeding maximum allowed (0)
+      [enforce-vulnerability-scanning] Image httpd:2.4 has 4 high severity CVEs, exceeding maximum allowed (3)
+  PASS deny-missing-commit-sha-deployment
+      [enforce-code-coverage-simple] Missing required annotation: commit-sha
+  PASS deny-root-container-deployment
+      [enforce-falco-root-prevention] Container app is configured to run as root (UID: -1). Falco security policy violation.
+  PASS deny-plain-deployment-in-production
+      [production-requires-argo-rollouts] Deployment guardrails-test-production/api is not allowed: production workloads must use an Argo Rollout (apiVersion: argoproj.io/v1alpha1, kind: Rollout) with a canary or blueGreen strategy. To keep the Deployment, set replicas: 0 and reference it from a Rollout via spec.workloadRef.
+  ```
+
+- **Run B.** A namespace `guardrails-scratch` held a Pod `root` (`busybox:1.37`,
+  `runAsUser: 0`) and was then labelled `openchoreo.dev/environment=staging`.
+  `just verify-policies` exited 1 with exactly two failures:
+
+  ```text
+  FAIL scope-env-labels: namespaces outside dp-* carry openchoreo.dev/environment: guardrails-scratch
+  FAIL audit-clean: audit violations: enforce-falco-root-prevention (1)
+      enforce-falco-root-prevention: Pod guardrails-scratch/root: Container app is configured to run as root (UID: 0). Falco security policy violation.
+  70 passed, 2 failed, 19 skipped
+  ```
+
+  `just list-violations` printed `enforce-falco-root-prevention (FalcoRootPrevention): deny,
+  totalViolations 1, last audit 2026-12-01T19:02:54Z` and `Pod guardrails-scratch/root:
+  Container app is configured to run as root (UID: 0). …`; every other constraint had 0.
+- **Run C.** With `guardrails-scratch` deleted: 72 passed, 0 failed, 19 skipped, and no
+  namespace carried the verify label afterwards.

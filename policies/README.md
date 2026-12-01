@@ -39,15 +39,25 @@ What each one denies, with its message:
   effective `runAsUser` is 0 or unset (`Container app is configured to run as root (UID: -1).
   Falco security policy violation.`; the container's value wins over the pod's), or that runs
   privileged (`Container app is running in privileged mode. …`). Despite the name it is an
-  admission check; Falco itself watches at runtime (`add-runtime-security`).
+  admission check; Falco itself watches at runtime (`add-runtime-security`). It judges the UID
+  and `privileged` only, not every way back to root (see "Known gaps").
 - `production-requires-argo-rollouts`: in production, a Deployment whose `replicas` is not 0
   (unset counts as 1), scaling such a Deployment above 0 through `deployments/scale`, a
-  ReplicaSet that no Rollout or Deployment owns, a Pod without an owner, and a Rollout with
-  neither `spec.strategy.canary` nor `spec.strategy.blueGreen`. Every message says how to fix
+  ReplicaSet that no Rollout or Deployment controls, a Pod that no ReplicaSet, StatefulSet,
+  DaemonSet or Job controls, and a Rollout with neither `spec.strategy.canary` nor
+  `spec.strategy.blueGreen`. Only the owner reference with `controller: true` counts, matched by
+  apiVersion and kind (`argoproj.io/v1alpha1` Rollout or `apps/v1` Deployment for a ReplicaSet;
+  `apps/v1` ReplicaSet, StatefulSet or DaemonSet or `batch/v1` Job for a Pod). Every message says how to fix
   it, for example `… To keep the Deployment, set replicas: 0 and reference it from a Rollout via
   spec.workloadRef.`
 - `protect-cell-environment-labels`: a ProjectReleaseBinding whose
-  `spec.environmentConfigs.namespaceLabels` sets a key under `openchoreo.dev/`.
+  `spec.environmentConfigs.namespaceLabels` sets a key under `openchoreo.dev/` (the environment
+  label decides which guardrails apply), `admission.gatekeeper.sh/` (the ignore label takes a
+  namespace out of the webhook's view) or `oss-platform.dev/` (platform labels, such as the
+  verify label the scope checks exempt) (`ProjectReleaseBinding default/guardrails-example must
+  not set the namespace label openchoreo.dev/environment: labels under openchoreo.dev/ are
+  reserved for the platform and decide where the guardrails apply. Remove it from
+  spec.environmentConfigs.namespaceLabels.`).
 - `ns-must-have-gk`: the introductory demo; a `gk-demo-*` Namespace without the label
   `admission` (`you must provide labels: {"admission"}`).
 
@@ -73,7 +83,10 @@ namespaceSelector:
   platform's system namespaces by name from every Gatekeeper process.
 - The label is protected. OpenChoreo merges a binding's `namespaceLabels` over its own labels,
   so a binding could otherwise relabel its production cell out of scope;
-  `protect-cell-environment-labels` denies that. Because admission fails open,
+  `protect-cell-environment-labels` denies that. It also denies a binding that asks for
+  Gatekeeper's ignore label on its cell: Gatekeeper's own `check-ignore-label` webhook rejects
+  that namespace write only while it is up, and it fails open, so the request would otherwise
+  land at the next brief outage and keep every policy away from the cell from then on. Because admission fails open,
   `just verify-policies` also checks the label from the other side: `scope-cells-labelled`
   (every binding's cell carries its environment) and `scope-env-labels` (no namespace outside
   `dp-*` carries the label, apart from throwaway verification namespaces labelled
@@ -122,13 +135,15 @@ team's project type or by the platform itself, must:
   under the same key in `coverageData` at 80 or more;
 - use images whose exact reference or repository has scan data within the limits, or whose
   repository is listed in `allowedImages`;
-- set a non-zero `runAsUser` on the pod or on every container, and never run privileged;
+- set a non-zero `runAsUser` on the pod or on every container, and never run privileged (the
+  platform's types also set `allowPrivilegeEscalation: false` and drop all capabilities, which no
+  policy here enforces);
 - in production, be an Argo Rollout with a `canary` or `blueGreen` strategy, or a Deployment at
   `replicas: 0` referenced by such a Rollout through `spec.workloadRef`, with ReplicaSets and
   Pods created only by those controllers;
 - live in a cell whose namespace keeps `openchoreo.dev/environment`: no binding sets
-  `openchoreo.dev/` keys in `namespaceLabels`, and every project type merges
-  `${metadata.labels}` into the cell namespace.
+  `openchoreo.dev/`, `admission.gatekeeper.sh/` or `oss-platform.dev/` keys in
+  `namespaceLabels`, and every project type merges `${metadata.labels}` into the cell namespace.
 
 ## Supplying scan and coverage data
 
@@ -155,9 +170,24 @@ Accepted for the lab:
 
 - The CVE and coverage gates read Deployments and Rollouts only, so a bare Pod, a ReplicaSet, a
   StatefulSet, a DaemonSet, a Job or a CronJob in staging escapes them (the root gate still sees
-  their Pods; in production the Rollout rule denies bare Pods and unowned ReplicaSets).
+  their Pods). In production the Rollout rule narrows this: a ReplicaSet or Pod must carry a
+  controller owner reference of an expected kind (next item).
+- Owner references are written by the client. The Rollout rule checks that the controller
+  reference has the right apiVersion and kind, not that the owner exists, nor that it is a
+  Rollout rather than, say, a parked `replicas: 0` Deployment whose UID a hand-made ReplicaSet
+  copies. The garbage collector deletes an object whose owner does not exist, and a real
+  Deployment or Rollout controller scales down or releases a ReplicaSet it did not create, but
+  proving the owner at admission needs Gatekeeper to sync the owners into `data.inventory` and a
+  lookup there, which this layer does not set up.
 - The Rollout rule does not cover StatefulSet, DaemonSet, Job or CronJob, which Argo Rollouts
-  cannot manage.
+  cannot manage; their Pods are admitted in production.
+- The root gate judges the effective `runAsUser` and `privileged`, as the course policy does, and
+  nothing else. A container that runs as a non-zero UID but leaves `allowPrivilegeEscalation`
+  unset (which means true) can regain UID 0 through a setuid-root binary in its image, and
+  `capabilities.add`, `hostPID`, `hostNetwork`, `hostIPC` and `hostPath` volumes are not checked
+  either. Pod Security Admission at the `restricted` level on the cells would cover these at
+  admission, and Falco's root-process rule (`add-runtime-security`) is the runtime layer that
+  watches for processes running as root.
 - Both validating webhooks fail open, so while every Gatekeeper pod is down everything is
   admitted. The audit (every 60 s) reports what got through once Gatekeeper is back, and
   `just verify-policies` proves enforcement.
@@ -168,7 +198,11 @@ Accepted for the lab:
 1. Create `policies/<name>/` with `template.yaml` (`templates.gatekeeper.sh/v1`, a structural
    parameter schema, Rego v1 under `code[]`, named after the lower-cased kind) and
    `constraint.yaml` (`enforcementAction: deny`). A workload policy matches `apps/Deployment`
-   and `argoproj.io/Rollout` and selects namespaces only by `openchoreo.dev/environment`.
+   and `argoproj.io/Rollout` and selects namespaces only by `openchoreo.dev/environment`. Start
+   every `violation` rule with the deletion guard the other templates use (`judged if not
+   input.review.object.metadata.deletionTimestamp`), so an object that no longer complies can
+   still lose its finalizers and go, and prove it with
+   `examples/reviews/allowed-update-while-deleting.yaml`.
 2. Add `examples/allowed-*.yaml` and `examples/denied-*.yaml`, each changing exactly one thing
    from a compliant object and set in a namespace of `_fixtures/namespaces.yaml`, and a
    `suite.yaml` with one case per example, named after its file. Allowed cases assert only
