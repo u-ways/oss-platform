@@ -218,7 +218,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
 - [x] 9.3 Write ADR 001 "Build the IDP on OpenChoreo" (D16), Accepted, under about 100
   lines. Verify that every cited URL resolves (`curl -fsIL <url>` exits 0) and that the
   `docs` step passes.
-- [ ] 9.4 Write ADR 002 "Adopt spec-driven development with OpenSpec" as
+- [x] 9.4 Write ADR 002 "Adopt spec-driven development with OpenSpec" as
   `002-adopt-spec-driven-development-with-openspec.md` (D16). Verify the links and the
   `docs` step as in 9.3.
 - [ ] 9.5 Write ADR 003 "Use just as the only command surface" (D16), including
