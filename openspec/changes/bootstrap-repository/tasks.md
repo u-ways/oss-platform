@@ -75,7 +75,7 @@ arrives with its bats test. Design references (D1–D18) point into `design.md`.
   exit 0; `ls -l ~/.local/bin` is the same before and after; `.tools/bin/just --version`
   prints `just 1.59.0`. Also re-download the actionlint archive and check it against its
   line with `sha256sum -c`.
-- [ ] 2.2 Add `tests/install-tools.bats` (D9 row). Verify that it passes and that
+- [x] 2.2 Add `tests/install-tools.bats` (D9 row). Verify that it passes and that
   `just check` is green.
 - [ ] 2.3 Add `.gitattributes`, `.editorconfig`, `.env.example`
   (`OSS_PLATFORM_SERVER=u-server` plus commented `OSS_PLATFORM_REMOTE_DIR` and

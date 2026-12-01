@@ -39,12 +39,20 @@ need() {
   done
 }
 
+# Every @test runs in a subshell, so in .bats files SC2030/SC2031 (a variable changed in a
+# subshell) flag the normal way of writing tests and are excluded there.
 step_shellcheck() {
-  local files=()
+  local scripts=() tests=() status=0
   need shellcheck || return 1
-  mapfile -t files < <(list_files '*.sh' '*.bash' '*.bats' 'versions.env')
-  ((${#files[@]} > 0)) || return 0
-  shellcheck --severity=style --external-sources "${files[@]}"
+  mapfile -t scripts < <(list_files '*.sh' '*.bash' 'versions.env')
+  mapfile -t tests < <(list_files '*.bats')
+  if ((${#scripts[@]} > 0)); then
+    shellcheck --severity=style --external-sources "${scripts[@]}" || status=1
+  fi
+  if ((${#tests[@]} > 0)); then
+    shellcheck --severity=style --external-sources --exclude=SC2030,SC2031 "${tests[@]}" || status=1
+  fi
+  return "$status"
 }
 
 step_openspec() {
