@@ -9,11 +9,11 @@ setup() {
   obs_setup
 }
 
-@test "it prints the role, the policy, the monitor and one ConfigMap per dashboard, and no scrape template" {
+@test "it prints the role, the policies, the monitor and one ConfigMap per dashboard, and no scrape template" {
   run "$REPO_ROOT/scripts/observability/render-manifests.sh"
   [ "$status" -eq 0 ]
   kinds="$(yq -N '.kind + "/" + (.metadata.namespace // "-") + "/" + .metadata.name' <<<"$output" | tr '\n' ' ')"
-  [ "$kinds" = "ClusterRole/-/grafana-dashboard-reader NetworkPolicy/openchoreo-observability-plane/allow-prometheus-api ServiceMonitor/monitoring/argo-rollouts ConfigMap/monitoring/grafana-dashboard-workload-pods ConfigMap/monitoring/grafana-dashboard-argo-rollouts " ]
+  [ "$kinds" = "ClusterRole/-/grafana-dashboard-reader NetworkPolicy/openchoreo-observability-plane/allow-prometheus-api NetworkPolicy/monitoring/grafana-ingress ServiceMonitor/monitoring/argo-rollouts ConfigMap/monitoring/grafana-dashboard-workload-pods ConfigMap/monitoring/grafana-dashboard-argo-rollouts " ]
   [[ "$output" != *allow-prometheus-scrape* ]]
   [ "$(yq -N '.metadata.labels."app.kubernetes.io/managed-by"' <<<"$output" | sort -u)" = oss-platform ]
 }

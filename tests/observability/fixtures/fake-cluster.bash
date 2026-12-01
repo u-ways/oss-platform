@@ -135,7 +135,7 @@ do_kubectl() {
         {metadata: {namespace: "monitoring"}, data: {"workload-pods.json": "{\"uid\": \"osp-workload-pods\"}"}},
         {metadata: {namespace: "monitoring"}, data: {"argo-rollouts.json": "{\"uid\": \"9zNpieqik\"}"}}]
         + (if $extra != "" then [{metadata: {namespace: "falco-system"}, data: {"x.json": $extra}}] else [] end))}' ;;
-    *"get networkpolicy allow-prometheus-api"* | *"get servicemonitor argo-rollouts"*) exit 0 ;;
+    *"get networkpolicy allow-prometheus-api"* | *"get networkpolicy grafana-ingress"* | *"get servicemonitor argo-rollouts"*) exit 0 ;;
     *"get service grafana -o jsonpath="*) echo "NodePort 30030" ;;
     *"get service "*"-o jsonpath={.spec.type}"*)
       if [[ -n "${FAKE_MODULE_NODEPORT:-}" && "$all" == *"service $FAKE_MODULE_NODEPORT "* ]]; then echo NodePort; else echo ClusterIP; fi ;;

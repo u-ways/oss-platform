@@ -134,7 +134,7 @@ main() {
   done
   rollout "deployment/$OBS_ADAPTER" "$OBS_NS"
 
-  log "==> manifests (dashboard reader role, Prometheus API policy, Argo Rollouts monitor, dashboards)"
+  log "==> manifests (dashboard reader role, Prometheus and Grafana policies, Argo Rollouts monitor, dashboards)"
   "$ROOT/scripts/observability/render-manifests.sh" |
     kubectl apply --server-side --field-manager=oss-platform -f - >/dev/null ||
     die "cannot apply the layer's manifests"

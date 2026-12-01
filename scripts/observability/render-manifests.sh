@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Print every object this layer applies outside Helm, as one multi-document YAML stream (design
-# D15 step 5 of add-observability): the ClusterRole grafana-dashboard-reader, the NetworkPolicy
-# allow-prometheus-api, the Argo Rollouts ServiceMonitor and one ConfigMap per dashboard in
-# monitoring, labelled grafana_dashboard: "1" with its folder in the grafana_folder annotation.
+# D15 step 5 of add-observability): the ClusterRole grafana-dashboard-reader, the NetworkPolicies
+# allow-prometheus-api and grafana-ingress, the Argo Rollouts ServiceMonitor and one ConfigMap per
+# dashboard in monitoring, labelled grafana_dashboard: "1" with its folder in the grafana_folder
+# annotation.
 # The scrape-access policy is a template for other layers and is not printed. No cluster call.
 #
 # Usage: scripts/observability/render-manifests.sh
@@ -14,7 +15,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 # shellcheck source=scripts/observability/lib.sh
 source "$ROOT/scripts/observability/lib.sh"
 
-MANIFESTS=(clusterrole-dashboard-reader.yaml networkpolicy-prometheus-api.yaml servicemonitor-argo-rollouts.yaml)
+MANIFESTS=(clusterrole-dashboard-reader.yaml networkpolicy-prometheus-api.yaml networkpolicy-grafana.yaml
+  servicemonitor-argo-rollouts.yaml)
 # <file under dashboards/> <ConfigMap name> <folder>
 DASHBOARDS=(
   "workload-pods.json grafana-dashboard-workload-pods Platform"

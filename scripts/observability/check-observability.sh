@@ -16,8 +16,8 @@
 #   grafana-render      Grafana rendered as the install applies it: NodePort and root URL from the
 #                       registry, no state, images pinned by digest, limits, non-root, no other
 #                       exposure, one data source, the loader's namespaces, no Secret access
-#   network-policies    allow-prometheus-api and the scrape-access template, against the
-#                       rendered Prometheus pod labels
+#   network-policies    allow-prometheus-api, grafana-ingress and the scrape-access template,
+#                       against the rendered Prometheus and Grafana pods
 #   registry            no port registry row for Prometheus or Alertmanager
 #   rollouts-monitor    the Argo Rollouts ServiceMonitor's fields
 #   dashboards          valid and unique dashboards, our dashboard's variables, the vendored Argo
@@ -58,6 +58,7 @@ ARGO_DASHBOARD="$OBS_DIR/dashboards/argo-rollouts.json"
 CASES_FILE="$OBS_ROOT/tests/observability/promql/cases.yaml"
 GUARD_DIRS='^(platform/observability|scripts/observability|tests/observability)/'
 OWNERSHIP_DIRS='^(platform/observability|tests/observability/fixtures)/'
+POD_CIDR=10.42.0.0/16 # k3s's default cluster CIDR; grafana-ingress excludes it
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -302,6 +303,26 @@ check_network_policies() {
     policyTypes: .spec.policyTypes, ingress: .spec.ingress} + (if .spec.egress then {egress: .spec.egress} else {} end)' <<<"$policy")"
   [[ "$(jq -S -c . <<<"$got")" == "$(jq -S -c . <<<"$want")" ]] ||
     problems+=("allow-prometheus-scrape must select only pods with openchoreo.dev/component, have no namespace and admit only the Prometheus pods; it is $got")
+
+  # grafana-ingress: the rendered Grafana pod, port 3000, from Prometheus and outside the pod network
+  policy="$(yq -o=json -I0 '.' "$OBS_DIR/networkpolicy-grafana.yaml")"
+  want="$(jq -n -c --argjson l "$prom_labels" --arg ns "$OBS_NS" --arg gns "$OBS_GRAFANA_NS" --arg cidr "$POD_CIDR" '{
+    namespace: $gns, podSelector: {matchLabels: {"app.kubernetes.io/name": "grafana"}}, policyTypes: ["Ingress"],
+    ingress: [{from: [{namespaceSelector: {matchLabels: {"kubernetes.io/metadata.name": $ns}}, podSelector: {matchLabels: $l}}],
+               ports: [{protocol: "TCP", port: 3000}]},
+              {from: [{ipBlock: {cidr: "0.0.0.0/0", except: [$cidr]}}], ports: [{protocol: "TCP", port: 3000}]}]}')"
+  got="$(jq -c '{namespace: .metadata.namespace, podSelector: .spec.podSelector, policyTypes: .spec.policyTypes,
+    ingress: .spec.ingress} + (if .spec.egress then {egress: .spec.egress} else {} end)' <<<"$policy")"
+  [[ "$(jq -S -c . <<<"$got")" == "$(jq -S -c . <<<"$want")" ]] ||
+    problems+=("grafana-ingress must admit only the Prometheus pods and addresses outside $POD_CIDR, on TCP 3000, to the Grafana pod; it is $got")
+  file="$(rendered grafana)" || return 1
+  got="$(docs "$file" 'select(.kind == "Deployment" and .metadata.name == "grafana")' | jq -r '.[0].spec.template
+    | "\(.metadata.labels."app.kubernetes.io/name") \([.spec.containers[] | select(.name == "grafana") | .ports[]? | select(.name == "grafana") | .containerPort] | join(","))"')"
+  [[ "$got" == "grafana 3000" ]] ||
+    problems+=("grafana-ingress expects a pod labelled app.kubernetes.io/name=grafana with its port grafana on 3000; the render has '$got'")
+  if grep -q -- '--cluster-cidr' "$OBS_ROOT/platform/foundation/k3d-config.yaml" 2>/dev/null; then
+    problems+=("platform/foundation/k3d-config.yaml sets --cluster-cidr; grafana-ingress assumes the k3s default $POD_CIDR")
+  fi
 
   ((${#problems[@]} == 0)) || { printf '%s\n' "${problems[@]}"; return 1; }
 }

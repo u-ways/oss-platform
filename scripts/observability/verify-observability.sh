@@ -208,6 +208,7 @@ item_adapter() {
 item_objects_and_exposure() {
   local problems=() got node names name exposed kind
   kubectl -n "$OBS_NS" get networkpolicy allow-prometheus-api >/dev/null 2>&1 || problems+=("NetworkPolicy $OBS_NS/allow-prometheus-api is missing")
+  kubectl -n "$OBS_GRAFANA_NS" get networkpolicy grafana-ingress >/dev/null 2>&1 || problems+=("NetworkPolicy $OBS_GRAFANA_NS/grafana-ingress is missing")
   kubectl -n "$OBS_GRAFANA_NS" get servicemonitor argo-rollouts >/dev/null 2>&1 || problems+=("ServiceMonitor $OBS_GRAFANA_NS/argo-rollouts is missing")
   node="$(obs_registry node)" || return 1
   got="$(kubectl -n "$OBS_GRAFANA_NS" get service grafana -o 'jsonpath={.spec.type} {.spec.ports[0].nodePort}' 2>/dev/null)" || got="missing"

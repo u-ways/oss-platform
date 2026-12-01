@@ -13,7 +13,7 @@ setup() {
   tree="$BATS_TEST_TMPDIR/tree"
   mkdir -p "$tree/platform/foundation" "$tree/tests/observability" "$tree/scripts"
   cp -R "$REPO_ROOT/platform/observability" "$tree/platform/"
-  cp "$REPO_ROOT/platform/foundation/ports.tsv" "$tree/platform/foundation/"
+  cp "$REPO_ROOT/platform/foundation/ports.tsv" "$REPO_ROOT/platform/foundation/k3d-config.yaml" "$tree/platform/foundation/"
   cp -R "$REPO_ROOT/tests/observability/promql" "$tree/tests/observability/"
   cp -R "$REPO_ROOT/LICENSES" "$tree/"
   cp "$REPO_ROOT/versions.env" "$REPO_ROOT/NOTICE" "$tree/"
@@ -184,6 +184,22 @@ grafana_render() {
   check_obs network-policies
   [ "$status" -eq 1 ]
   [[ "$output" == *"allow-prometheus-api must admit"* ]]
+}
+
+@test "network-policies: a Grafana policy that admits pods from another namespace fails" {
+  needs_charts
+  yq -i '.spec.ingress[1].from[0].ipBlock.except = []' "$tree/platform/observability/networkpolicy-grafana.yaml"
+  check_obs network-policies
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"grafana-ingress must admit only the Prometheus pods and addresses outside 10.42.0.0/16, on TCP 3000"* ]]
+}
+
+@test "network-policies: a cluster CIDR other than the k3s default fails" {
+  needs_charts
+  yq -i '.options.k3s.extraArgs += [{"arg": "--cluster-cidr=10.88.0.0/16", "nodeFilters": ["server:*"]}]' "$tree/platform/foundation/k3d-config.yaml"
+  check_obs network-policies
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"k3d-config.yaml sets --cluster-cidr; grafana-ingress assumes the k3s default 10.42.0.0/16"* ]]
 }
 
 @test "network-policies: a scrape-access policy without the component selector fails" {
