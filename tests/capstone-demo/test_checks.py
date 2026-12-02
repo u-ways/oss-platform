@@ -470,9 +470,14 @@ class GoldenPathLayerTest(unittest.TestCase):
                  "spec": {"workload": {"container": {"image": f"ghcr.io/u-ways/{APP}:{development_sha}"}}}},
             ]
             kube = caphelp.FakeKube({f"get {kinds} -n team-payments": {"items": items}})
-            runs = f"repos/{SETTINGS.repository}/actions/workflows/CI.yml/runs?branch=main&status=success"
+            runs = f"repos/{SETTINGS.repository}/actions/workflows/CI.yml/runs?per_page=20"
             gh = FakeGitHub(answers={
-                runs: {"workflow_runs": [{"head_sha": green, "html_url": "https://github.com/x/actions/runs/7"}]},
+                runs: {"workflow_runs": [
+                    {"head_sha": red, "head_branch": "main", "event": "pull_request", "conclusion": "success"},
+                    {"head_sha": red, "head_branch": "main", "event": "push", "conclusion": "failure"},
+                    {"head_sha": green, "head_branch": "main", "event": "push", "conclusion": "success",
+                     "html_url": "https://github.com/x/actions/runs/7"},
+                ]},
                 f"repos/{SETTINGS.repository}/commits/main": {"sha": red},
             })
             return checks.GoldenPathChecks(SETTINGS, gh, kube, caphelp.FakeRunner())  # type: ignore[arg-type]

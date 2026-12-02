@@ -16,6 +16,7 @@ from typing import Any
 
 import caplib
 import cluster
+import policy_data
 from caplib import CheckFailed, CheckManual, CheckSkipped, RowWriter, Settings
 from cluster import Kube
 
@@ -586,15 +587,12 @@ class GoldenPathChecks:
         return f"{self.s.repository}: from the template, topics oss-platform-app and team-{self.s.team}, owner group:default/{self.s.team}"
 
     def ci_green(self) -> str:
-        repo = self.repo()
-        branch = repo.get("default_branch", "main")
-        runs = self.gh.api(f"repos/{self.s.repository}/actions/workflows/CI.yml/runs?branch={branch}&per_page=1&event=push")
-        latest = (runs.get("workflow_runs") or [None])[0]
+        branch = self.repo().get("default_branch", "main")
+        sha = self.head()
+        runs = policy_data.ci_runs_for_sha(self.s.repository, sha, self.gh.api)
+        latest = next((r for r in runs if r.get("head_branch") == branch and r.get("event") in ("push", "workflow_dispatch")), None)
         if not latest:
-            runs = self.gh.api(f"repos/{self.s.repository}/actions/workflows/CI.yml/runs?branch={branch}&per_page=1")
-            latest = (runs.get("workflow_runs") or [None])[0]
-        if not latest:
-            raise CheckFailed(f"no CI.yml run on {branch}")
+            raise CheckFailed(f"no CI.yml run on {branch} for {sha[:12]}")
         if latest.get("conclusion") != "success":
             state = f"{latest.get('status')}/{latest.get('conclusion')}"
             raise CheckFailed(f"latest CI.yml run on {branch} is {state}: {latest.get('html_url')}")
@@ -643,6 +641,11 @@ class GoldenPathChecks:
         """The newest successful CI.yml run on the default branch: its commit has the newest image
         the platform may run (a red head publishes none)."""
         branch = self.repo().get("default_branch", "main")
+        recent = policy_data.recent_ci_runs(self.s.repository, self.gh.api)
+        first = next((r for r in recent if r.get("head_branch") == branch and r.get("conclusion") == "success"
+                      and r.get("event") in ("push", "workflow_dispatch")), None)
+        if first:
+            return first
         runs = self.gh.api(f"repos/{self.s.repository}/actions/workflows/CI.yml/runs?branch={branch}&status=success&per_page=1")
         run = (runs.get("workflow_runs") or [None])[0] if isinstance(runs, dict) else None
         if not run:

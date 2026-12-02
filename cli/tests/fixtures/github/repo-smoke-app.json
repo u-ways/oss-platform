@@ -1,0 +1,48 @@
+{
+  "bootstrap_ci": {
+    "conclusion": "success",
+    "event": "workflow_dispatch",
+    "head_sha": "e0ef5b399857eaac6832d1a1c7ee04450076c370",
+    "html_url": "https://github.com/u-ways/osp-smoke-api/actions/runs/46862967272",
+    "name": "CI"
+  },
+  "bootstrap_commit": {
+    "bootstrap_removed": true,
+    "commit": {
+      "verification": {
+        "verified": true
+      }
+    },
+    "sha": "e0ef5b399857eaac6832d1a1c7ee04450076c370"
+  },
+  "main_rules": [],
+  "ownership_commit": {
+    "commit": {
+      "verification": {
+        "verified": true
+      }
+    },
+    "sha": "2f87a29430dc769fa4a0e2ecc3e072cbe3536dcd"
+  },
+  "publish_job": {
+    "conclusion": "success",
+    "html_url": "https://github.com/u-ways/osp-smoke-api/actions/runs/46862967272/job/143398597835",
+    "name": "Publish"
+  },
+  "repository": {
+    "default_branch": "main",
+    "full_name": "u-ways/osp-smoke-api",
+    "html_url": "https://github.com/u-ways/osp-smoke-api",
+    "is_template": false,
+    "name": "osp-smoke-api",
+    "private": false,
+    "template_repository": {
+      "full_name": "u-ways/fastapi-app-template"
+    },
+    "topics": [
+      "oss-platform-app",
+      "team-payments"
+    ],
+    "visibility": "public"
+  }
+}

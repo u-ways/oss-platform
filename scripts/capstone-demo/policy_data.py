@@ -139,12 +139,28 @@ def edit_files(
 # --- reading the release's CI artefacts ----------------------------------------------------------
 
 
+def recent_ci_runs(repository: str, read: Callable[[str], Any]) -> list[dict[str, Any]]:
+    return list(read(f"repos/{repository}/actions/workflows/CI.yml/runs?per_page=20").get("workflow_runs", []))
+
+
+def ci_runs_for_sha(repository: str, sha: str, read: Callable[[str], Any]) -> list[dict[str, Any]]:
+    endpoint = f"repos/{repository}/actions/workflows/CI.yml/runs"
+    by_sha = read(f"{endpoint}?head_sha={sha}&per_page=5").get("workflow_runs", [])
+    matches = [run for run in by_sha if run.get("head_sha") == sha]
+    if matches:
+        return matches
+    # A publish can appear in recent runs before GitHub indexes it for a filtered query.
+    return [run for run in recent_ci_runs(repository, read) if run.get("head_sha") == sha]
+
+
 def ci_run(repository: str, sha: str, runner: Callable[..., caplib.Result] = caplib.run) -> dict[str, Any]:
-    result = runner(["gh", "api", f"repos/{repository}/actions/workflows/CI.yml/runs?head_sha={sha}&per_page=5"], timeout=60,
-                    env=caplib.gh_env())
-    if not result.ok:
-        raise CheckFailed(result.why())
-    runs = [r for r in json.loads(result.stdout).get("workflow_runs", []) if r.get("conclusion") == "success"]
+    def read(path: str) -> Any:
+        result = runner(["gh", "api", path], timeout=60, env=caplib.gh_env())
+        if not result.ok:
+            raise CheckFailed(result.why())
+        return json.loads(result.stdout)
+
+    runs = [r for r in ci_runs_for_sha(repository, sha, read) if r.get("conclusion") == "success"]
     if not runs:
         raise CheckFailed(f"no successful CI.yml run of {repository} for {sha[:12]}")
     return dict(runs[0])

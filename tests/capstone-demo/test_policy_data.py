@@ -158,12 +158,17 @@ class AdmissionTest(unittest.TestCase):
 class RecordTest(unittest.TestCase):
     def test_artefacts_are_read_from_the_release_run(self) -> None:
         scan = (caphelp.FIXTURES / "grype-image.scan.json").read_text(encoding="utf-8")
-        runs = json.dumps({"workflow_runs": [{"id": 7, "conclusion": "success", "html_url": "https://example.invalid/run/7"}]})
+        runs = json.dumps({"workflow_runs": [
+            {"id": 8, "head_sha": "a" * 40, "conclusion": "success"},
+            {"id": 7, "head_sha": SHA, "conclusion": "success", "html_url": "https://example.invalid/run/7"},
+        ]})
         arts = json.dumps({"artifacts": [{"name": "grype-image.scan.json", "id": 1}, {"name": "test-reports", "id": 2}]})
 
         def runner(argv: list[str], **kwargs: object) -> caplib.Result:
             joined = " ".join(argv)
-            if "workflows/CI.yml/runs" in joined:
+            if "workflows/CI.yml/runs?head_sha=" in joined:
+                return caplib.Result(argv, 0, '{"workflow_runs": []}', "")
+            if "workflows/CI.yml/runs?per_page=20" in joined:
                 return caplib.Result(argv, 0, runs, "")
             if "runs/7/artifacts" in joined:
                 return caplib.Result(argv, 0, arts, "")

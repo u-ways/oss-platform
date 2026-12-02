@@ -459,8 +459,8 @@ class GoldenPath:
 
     def ci_green(self) -> str:
         sha = self.sha
-        runs = self.gh_json(f"repos/{self.s.repository}/actions/workflows/CI.yml/runs?head_sha={sha}&per_page=5")
-        run = (runs.get("workflow_runs") or [None])[0]
+        runs = policy_data.ci_runs_for_sha(self.s.repository, sha, self.gh_json)
+        run = runs[0] if runs else None
         if not run:
             raise CheckFailed(f"no CI.yml run for {sha[:12]}")
         if run.get("conclusion") != "success":
