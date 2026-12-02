@@ -81,13 +81,15 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 │   └── progressive-delivery/  Argo Rollouts kustomization, the rollout-service component
 │                      type, the canary analysis, PodMonitor, agent role, probe and drill
 ├── policies/          one folder per admission policy: template, constraint, gator suite, examples
-├── releases/          production release records: one ReleaseBinding and snapshot per component
+├── releases/          production release records: per component a ReleaseBinding and a snapshot
+│                      per recorded release
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
 │   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   ├── progressive-delivery/  the delivery recipes, the release helpers and the canary drill
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
-├── tests/             bats tests mirroring scripts/, with fixtures in tests/fixtures/
-├── tools/             Python tools the checks use (a uv project)
+├── tests/             bats tests mirroring scripts/ (unittest modules for Python recipe logic),
+│                      with fixtures in tests/fixtures/
+├── tools/             Python tools the checks use, ruff's rules included (a uv project)
 ├── NOTICE             attribution of the Apache-2.0 material (OpenChoreo, Argo Rollouts)
 └── LICENSES/          licence texts of that material
 ```

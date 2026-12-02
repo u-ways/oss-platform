@@ -28,7 +28,7 @@ def queries(requests_metric="http_requests_total", error_filter='status=~"5.."')
     for metric in doc["spec"]["metrics"]:
         q = metric["provider"]["prometheus"]["query"]
         for name, value in args.items():
-            q = q.replace("{{args.%s}}" % name, value)
+            q = q.replace("{{args." + name + "}}", value)
         assert "{{" not in q, q
         out[metric["name"]] = " ".join(q.split())
     return out

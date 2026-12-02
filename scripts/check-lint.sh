@@ -16,7 +16,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/report.sh"
 
 export OPENSPEC_TELEMETRY=0 OPENSPEC_NO_UPDATE_CHECK=1
 
-STEPS=(shellcheck yamllint actionlint workflows dependabot versions justfile-format justfile-conventions json gitignore script-tests docs openspec)
+STEPS=(shellcheck yamllint python actionlint workflows dependabot versions justfile-format justfile-conventions json gitignore script-tests docs openspec)
 
 cd "$ROOT"
 
@@ -70,6 +70,16 @@ step_yamllint() {
   mapfile -t files < <(list_files '*.yml' '*.yaml')
   ((${#files[@]} > 0)) || return 0
   tools/.venv/bin/yamllint --strict -c .yamllint.yaml "${files[@]}"
+}
+
+# ruff with the rules in tools/pyproject.toml, over the Python of the checks and recipes (scripts/
+# and tests/); --no-cache leaves no .ruff_cache behind.
+step_python() {
+  local files=()
+  need_venv ruff || return 1
+  mapfile -t files < <(list_files '*.py')
+  ((${#files[@]} > 0)) || return 0
+  tools/.venv/bin/ruff check --config tools/pyproject.toml --no-cache --quiet --output-format=concise "${files[@]}"
 }
 
 # actionlint reads .github/actionlint.yaml itself and runs the pinned ShellCheck on run: blocks.
