@@ -110,7 +110,7 @@ Done once its change is archived.
 | `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Done |
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Done |
-| `add-runtime-security` | Falco on the modern eBPF probe with Falcosidekick, namespace-scoped platform rules, alert retrieval, an unattended live detection test and forwarding to observability | Planned |
+| `add-runtime-security` | Falco on the modern eBPF probe with Falcosidekick, namespace-scoped platform rules, alert retrieval, an unattended live detection test and forwarding to observability | Done |
 | `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Done |
 | `add-progressive-delivery` | Argo Rollouts canaries through the `rollout-service` component type, Prometheus analysis with automatic and fail-safe rollback, releases recorded in git, the canary drill | Done |
 | `add-team-tenancy` | Teams as code, reconciled into OpenChoreo tenancy | Planned |
