@@ -18,6 +18,7 @@ import "just/policy-guardrails.just"
 import "just/runtime-security.just"
 import "just/observability.just"
 import "just/progressive-delivery.just"
+import "just/team-tenancy.just"
 
 # List the recipes
 default:
@@ -31,7 +32,7 @@ install-tools:
 
 # Run every offline check, exactly as CI does
 [group('check')]
-check: check-lint check-tests check-foundation check-openchoreo check-policies check-runtime-security check-observability check-progressive-delivery
+check: check-lint check-tests check-foundation check-openchoreo check-policies check-runtime-security check-observability check-progressive-delivery check-teams
 
 # Lint scripts, YAML, workflows, versions, justfiles, JSON, docs and OpenSpec (optionally only some steps)
 [group('check')]

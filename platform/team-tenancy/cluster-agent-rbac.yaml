@@ -1,0 +1,33 @@
+# OpenChoreo's data-plane cluster agent applies every object a ProjectReleaseBinding renders, with
+# its own RBAC, and its stock ClusterRole (openchoreo-data-plane chart, cluster-agent/clusterrole.yaml
+# at v1.3.3) grants neither resourcequotas nor limitranges, with no chart value to extend it (design
+# D7 of add-team-tenancy). Without this role every binding of a team-project fails with
+# ResourceApplyFailed. A separate file and role from add-progressive-delivery's, so a chart upgrade
+# or the other layer cannot wipe it; `just install-team-tenancy` applies it before the project type.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: oss-platform:cluster-agent-quotas
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+    app.kubernetes.io/component: team-tenancy
+rules:
+  - apiGroups: [""]
+    resources: [resourcequotas, limitranges]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oss-platform:cluster-agent-quotas
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+    app.kubernetes.io/component: team-tenancy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: oss-platform:cluster-agent-quotas
+subjects:
+  - kind: ServiceAccount
+    name: cluster-agent-dataplane
+    namespace: openchoreo-data-plane

@@ -1,0 +1,20 @@
+{
+  "intervalSeconds": 10,
+  "passDeadlineSeconds": 25,
+  "fieldManager": "oss-platform-teams",
+  "namespacePrefix": "team-",
+  "source": {"namespace": "oss-platform-teams", "configMap": "teams-source", "key": "teams.json"},
+  "status": {"configMap": "teams-status"},
+  "reference": {"namespace": "default", "pipeline": "default"},
+  "projectType": "team-project",
+  "access": {"claim": "groups", "namespaceRole": "developer", "clusterRole": "cluster-reader"},
+  "guards": {"maxRemovalsPerPass": 1, "massRemovalThreshold": 2, "allowEmptySource": false},
+  "idp": {
+    "baseUrl": "http://thunder-service.thunder.svc.cluster.local:8090",
+    "clientId": "openchoreo-system-app",
+    "clientSecretFile": "/etc/teams-controller/idp/client-secret",
+    "tokenResource": "http://thunder.openchoreo.localhost:8180/mcp",
+    "ouPath": "default",
+    "timeoutSeconds": 10
+  }
+}

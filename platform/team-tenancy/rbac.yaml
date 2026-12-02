@@ -1,0 +1,92 @@
+# The teams controller's identity (design of add-team-tenancy, "ClusterRole oss-platform-teams-controller").
+# Least privilege: the namespaces, quotas and OpenChoreo kinds it manages, Events, and its own
+# ConfigMaps. No Secrets (the IdP credential arrives as a mounted volume), no pods, no pods/exec and
+# no workloads. The admission policy oss-platform-teams-scope-guard (admission.yaml) narrows the
+# cluster-wide verbs to team-* names and namespaces, which RBAC cannot express.
+# tests/team-tenancy/test_manifests.py asserts this exact verb table.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: teams-controller
+  namespace: oss-platform-teams
+  labels:
+    app.kubernetes.io/name: teams-controller
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: oss-platform-teams-controller
+  labels:
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, watch, create, patch, delete]
+  - apiGroups: [""]
+    resources: [resourcequotas]
+    verbs: [get, list, create, patch]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
+  - apiGroups: [openchoreo.dev]
+    resources: [environments, deploymentpipelines, projects, projectreleasebindings]
+    verbs: [get, list, watch, create, patch]
+  - apiGroups: [openchoreo.dev]
+    resources: [components]
+    verbs: [get, list]
+  - apiGroups: [openchoreo.dev]
+    resources: [clusterauthzrolebindings]
+    verbs: [get, list, watch, create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oss-platform-teams-controller
+  labels:
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: oss-platform-teams-controller
+subjects:
+  - kind: ServiceAccount
+    name: teams-controller
+    namespace: oss-platform-teams
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: teams-controller
+  namespace: oss-platform-teams
+  labels:
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list, watch, create]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [teams-status]
+    verbs: [patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: teams-controller
+  namespace: oss-platform-teams
+  labels:
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: teams-controller
+subjects:
+  - kind: ServiceAccount
+    name: teams-controller
+    namespace: oss-platform-teams

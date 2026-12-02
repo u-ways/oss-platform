@@ -23,6 +23,8 @@ STEPS=(
   # add-progressive-delivery: Argo Rollouts and the rollout-service objects, after the
   # observability CRDs (its PodMonitor) and after add-runtime-security's second install-falco.
   scripts/progressive-delivery/install-progressive-delivery.sh
+  # add-team-tenancy: the teams last, once every layer their cells and checks rely on is in place.
+  scripts/team-tenancy/seed-teams.sh
 )
 
 (($# == 0)) || die "usage: create-platform.sh"

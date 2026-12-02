@@ -1,0 +1,19 @@
+# Scrapes the teams controller's /metrics (teams_passes_total, teams_idp_up, …). `just
+# install-team-tenancy` applies it only when the ServiceMonitor CRD exists (add-observability).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: teams-controller
+  namespace: oss-platform-teams
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: teams-controller
+  endpoints:
+    - port: http-metrics
+      path: /metrics
+      interval: 30s
