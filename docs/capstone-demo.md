@@ -98,7 +98,7 @@ no rows is registered with `kind = "exit"`.
 | `capstone.platform-pods-ready` | Every pod in the platform namespaces of `verify/capstone.toml` is Ready or Succeeded, none in CrashLoopBackOff or ImagePullBackOff |
 | `capstone.analysis-wiring` | The `success-rate` analysis queries the only Prometheus (`openchoreo-observability-prometheus` on 9091) and its query returns one sample for the demo app's real arguments (`rollout-drill`'s while the app is absent) |
 | `capstone.production-rollout` | The demo app's production Rollout starts its canary with `setWeight: 25` then `pause: {}`, is Healthy or paused at step 1, carries a 40-hex `commit-sha`, references a `replicas: 0` Deployment, and has no Gatekeeper denial newer than its current ReplicaSet |
-| `capstone.production-endpoint` | `/health` through the data-plane gateway (host from the production HTTPRoute) answers UP with the `buildSha` of the release recorded in `releases/` |
+| `capstone.production-endpoint` | `/health` through the data-plane gateway (host from the production HTTPRoute) answers UP with the `buildSha` of the release recorded in `releases/`; while paused at a canary step, 30 answers come only from the stable and canary builds, the recorded release among them |
 | `capstone.rejects-anonymous` | Every route whose OpenAPI entry declares security answers 401 without a token; FAIL when none declares it |
 | `capstone.rejects-forged-token` | An RS256 token with the expected issuer and audience, signed with a throwaway openssl key, is refused with 401 |
 | `capstone.accepts-platform-token` | A ThunderID client-credentials token is accepted (200) on the sample route |

@@ -89,7 +89,8 @@ class FakeGrafana:
 
 
 def capstone(objects: dict[str, Any] | None = None, grafana: FakeGrafana | None = None) -> checks.CapstoneChecks:
-    check = checks.CapstoneChecks(SETTINGS, caphelp.FakeKube(objects if objects is not None else cluster_objects()), sleep=lambda s: None)
+    kube = caphelp.FakeKube(objects if objects is not None else cluster_objects())
+    check = checks.CapstoneChecks(SETTINGS, kube, sleep=lambda s: None, wait=0)
     check._grafana = grafana or FakeGrafana({"1 - ": [{"value": [0, "1"]}], "rate(": [{"value": [0, "1"]}]})  # type: ignore[assignment]
     return check
 
@@ -123,7 +124,68 @@ class CapstonePlatformRowsTest(unittest.TestCase):
         self.assertIn("thunder/bad (CrashLoopBackOff)", detail)
 
 
+STABLE_SHA = "a" * 40
+CANARY_SHA = "b" * 40
+RECORDED = ("osp-smoke-api-r2", f"ghcr.io/u-ways/{APP}:{CANARY_SHA}")
+ROUTE = (NS, "production-team-payments.openchoreoapis.localhost", f"/{APP}-http")
 ROLLOUTS_KEY = f"get rollouts.argoproj.io -A -l openchoreo.dev/component={APP},openchoreo.dev/environment=production"
+
+
+def replicaset(pod_hash: str, sha: str) -> dict[str, Any]:
+    return {
+        "metadata": {
+            "creationTimestamp": "2026-12-02T12:00:00Z",
+            "labels": {"rollouts-pod-template-hash": pod_hash},
+            "ownerReferences": [{"kind": "Rollout", "name": f"{APP}-production-954f6636"}],
+        },
+        "spec": {"template": {"spec": {"containers": [{"name": "main", "image": f"ghcr.io/u-ways/{APP}:{sha}"}]}}},
+    }
+
+
+def paused_objects() -> dict[str, Any]:
+    """The demo's start state: the recorded release (canary, hash c1) paused at step 1 over the previous one (s1)."""
+    paused = rollout("Paused", 1)
+    paused["status"].update(stableRS="s1", currentPodHash="c1")
+    return cluster_objects(**{
+        ROLLOUTS_KEY: {"items": [paused]},
+        f"get replicasets -n {NS}": {"items": [replicaset("s1", STABLE_SHA), replicaset("c1", CANARY_SHA)]},
+    })
+
+
+class FakeApp:
+    """The demo app behind the gateway: /health answers 1:3 from the canary and stable builds."""
+
+    def __init__(self, builds: tuple[str, ...] = (CANARY_SHA, STABLE_SHA, STABLE_SHA, STABLE_SHA), status: str = "UP",
+                 forged: int = 401, platform: int = 200) -> None:
+        self.builds = builds
+        self.status = status
+        self.forged = forged
+        self.platform = platform
+        self.n = 0
+
+    def __call__(self, host: str, prefix: str, path: str, token: str | None = None) -> cluster.Response:
+        if path == "/health":
+            build = self.builds[self.n % len(self.builds)]
+            self.n += 1
+            return cluster.Response(200, json.dumps({"status": self.status, "version": "0.1.1", "metadata": {"buildSha": build}}), {})
+        if path == "/openapi.json":
+            doc = {"paths": {"/health": {"get": {}}, "/greetings/{name}": {"get": {"security": [{"HTTPBearer": []}]}}}}
+            return cluster.Response(200, json.dumps(doc), {})
+        if token is None:
+            return cluster.Response(401, "{}", {})
+        return cluster.Response(self.forged if token == "forged-token" else self.platform, "{}", {})
+
+
+def dashboard(strategy: str = "Canary", status: str = "Healthy", name: str = f"{APP}-production-954f6636") -> Any:
+    body = {"rollouts": [{"objectMeta": {"name": name}, "strategy": strategy, "status": status}]}
+    return lambda *a, **k: cluster.Response(200, json.dumps(body), {})
+
+
+def app_check(objects: dict[str, Any] | None = None, grafana: FakeGrafana | None = None) -> checks.CapstoneChecks:
+    check = capstone(objects, grafana)
+    check._route = ROUTE
+    check._token = "platform-token"
+    return check
 
 
 class CapstoneAppRowsTest(unittest.TestCase):
@@ -136,7 +198,7 @@ class CapstoneAppRowsTest(unittest.TestCase):
 
     def test_a_registered_app_without_a_production_rollout_fails(self) -> None:
         check = capstone(cluster_objects(**{ROLLOUTS_KEY: {"items": []}}))
-        for fn in (check.production_rollout, check.dashboard_lists_rollout, check.grafana_shows_rollout):
+        for fn in (check.production_rollout, check.production_endpoint, check.dashboard_lists_rollout, check.grafana_shows_rollout):
             status, detail = caphelp.call(fn)
             self.assertEqual(status, "fail", fn.__name__)
             self.assertIn("registered but has no production Rollout", detail)
@@ -200,6 +262,95 @@ class CapstoneAppRowsTest(unittest.TestCase):
         self.assertEqual(status, "fail")
         self.assertIn("no route", detail)
 
+    def test_production_endpoint_names_the_recorded_build(self) -> None:
+        check = app_check()
+        with mock.patch("checks.recorded_release", lambda settings: RECORDED):
+            with mock.patch("cluster.app_get", FakeApp(builds=(CANARY_SHA,))):
+                status, detail = caphelp.call(check.production_endpoint)
+            self.assertEqual(status, "pass", detail)
+            with mock.patch("cluster.app_get", FakeApp(builds=(STABLE_SHA,))):
+                status, detail = caphelp.call(app_check().production_endpoint)
+        self.assertEqual(status, "fail")
+        self.assertIn(f"buildSha {STABLE_SHA[:12]} but the recorded release osp-smoke-api-r2 runs {CANARY_SHA[:12]}", detail)
+
+    def test_production_endpoint_while_paused_samples_both_builds(self) -> None:
+        with mock.patch("checks.recorded_release", lambda settings: RECORDED):
+            with mock.patch("cluster.app_get", FakeApp()):
+                status, detail = caphelp.call(app_check(paused_objects()).production_endpoint)
+            self.assertEqual(status, "pass", detail)
+            self.assertIn("the recorded release osp-smoke-api-r2 among them", detail)
+            # a build that is neither stable nor canary answers
+            with mock.patch("cluster.app_get", FakeApp(builds=(CANARY_SHA, "c" * 40))):
+                status, detail = caphelp.call(app_check(paused_objects()).production_endpoint)
+            self.assertEqual(status, "fail")
+            self.assertIn("neither stable nor canary: cccccccccccc", detail)
+            # the recorded release never answers
+            with mock.patch("cluster.app_get", FakeApp(builds=(STABLE_SHA,))):
+                status, detail = caphelp.call(app_check(paused_objects()).production_endpoint)
+            self.assertEqual(status, "fail")
+            self.assertIn("came from the recorded release", detail)
+        # the recorded release runs in neither ReplicaSet
+        with mock.patch("checks.recorded_release", lambda settings: ("x", f"ghcr.io/u-ways/{APP}:{'d' * 40}")):
+            status, detail = caphelp.call(app_check(paused_objects()).production_endpoint)
+        self.assertEqual(status, "fail")
+        self.assertIn("neither the stable", detail)
+
+    def test_forged_token_must_be_refused_and_the_platform_token_accepted(self) -> None:
+        with mock.patch("cluster.forged_token", lambda issuer, audience: "forged-token"):
+            with mock.patch("cluster.app_get", FakeApp()):
+                self.assertEqual(caphelp.call(app_check().rejects_forged_token)[0], "pass")
+                self.assertEqual(caphelp.call(app_check().accepts_platform_token)[0], "pass")
+            with mock.patch("cluster.app_get", FakeApp(forged=200)):
+                status, detail = caphelp.call(app_check().rejects_forged_token)
+            self.assertEqual(status, "fail")
+            self.assertIn("forged RS256 token answered 200, want 401", detail)
+            with mock.patch("cluster.app_get", FakeApp(platform=401)):
+                status, detail = caphelp.call(app_check().accepts_platform_token)
+            self.assertEqual(status, "fail")
+            self.assertIn("answered 401, want 200", detail)
+
+    def test_series_without_the_hash_label_names_the_pod_monitor(self) -> None:
+        labelled = [{"metric": {"rollouts_pod_template_hash": "c1", "route": "/greetings/{name}"}}]
+        bare = [{"metric": {"route": "/greetings/{name}"}}]
+        with mock.patch("cluster.app_get", FakeApp()):
+            status, detail = caphelp.call(app_check(grafana=FakeGrafana({"http_requests_total": labelled + bare})).app_request_series)
+            self.assertEqual(status, "fail")
+            self.assertIn("lack rollouts_pod_template_hash", detail)
+            self.assertIn("PodMonitor", detail)
+            status, detail = caphelp.call(app_check(grafana=FakeGrafana({})).app_request_series)
+            self.assertEqual(status, "fail")
+            self.assertIn("scrape configuration", detail)
+            status, detail = caphelp.call(app_check(grafana=FakeGrafana({"http_requests_total": labelled})).app_request_series)
+            self.assertEqual(status, "pass", detail)
+
+    def test_dashboard_must_list_a_healthy_or_paused_canary(self) -> None:
+        for wrong in (dashboard(strategy="BlueGreen"), dashboard(status="Degraded"), dashboard(name="other")):
+            with mock.patch("cluster.request", wrong):
+                status, detail = caphelp.call(app_check().dashboard_lists_rollout)
+            self.assertEqual(status, "fail", detail)
+        with mock.patch("cluster.request", dashboard(status="Paused")):
+            self.assertEqual(caphelp.call(app_check().dashboard_lists_rollout)[0], "pass")
+
+    def test_grafana_pods_must_equal_ready_replicas_with_one_rollout_info(self) -> None:
+        three = FakeGrafana({"kube_pod_status_phase": [{"value": [0, "3"]}], "rollout_info": [{"metric": {}}]})
+        status, detail = caphelp.call(app_check(grafana=three).grafana_shows_rollout)
+        self.assertEqual(status, "fail")
+        self.assertIn("3 running pods", detail)
+        no_info = FakeGrafana({"kube_pod_status_phase": [{"value": [0, "4"]}]})
+        status, detail = caphelp.call(app_check(grafana=no_info).grafana_shows_rollout)
+        self.assertEqual(status, "fail")
+        self.assertIn("0 rollout_info series", detail)
+
+    def test_dashboard_and_metrics_agree_on_a_healthy_rollout(self) -> None:
+        grafana = FakeGrafana({"kube_pod_status_phase": [{"value": [0, "4"]}], "rollout_info": [{"metric": {"strategy": "canary"}}]})
+        check = app_check(grafana=grafana)
+        with mock.patch("cluster.request", dashboard()):
+            status, detail = caphelp.call(check.dashboard_lists_rollout)
+        self.assertEqual((status, detail), ("pass", f"{NS}/{APP}-production-954f6636: Healthy, strategy Canary"))
+        status, detail = caphelp.call(check.grafana_shows_rollout)
+        self.assertEqual(status, "pass", detail)
+        self.assertIn("4 running pods = 4 ready replicas", detail)
+
     def test_image_tags_manual_when_private(self) -> None:
         with mock.patch("cluster.ghcr_tags", lambda repository: None):
             self.assertEqual(caphelp.call(capstone().image_tags)[0], "manual")
@@ -214,6 +365,30 @@ class CapstoneAppRowsTest(unittest.TestCase):
             {"matches": [{"path": {"value": "/x-http"}}], "backendRefs": [{"name": "x"}]},
         ]
         self.assertEqual(cluster.serving_prefix(rules), "/x-http")
+
+
+class PausedStartStateTest(unittest.TestCase):
+    """prepare-demo runs the capstone layer right after the reset, so every row must hold while the
+    recorded release is paused at step 1 as the canary over the previous release."""
+
+    def test_every_row_holds_in_the_demo_start_state(self) -> None:
+        grafana = FakeGrafana({
+            "rate(": [{"value": [0, "1"]}],
+            "http_requests_total": [{"metric": {"rollouts_pod_template_hash": "c1"}}],
+            "kube_pod_status_phase": [{"value": [0, "4"]}],
+            "rollout_info": [{"metric": {"strategy": "canary"}}],
+        })
+        check = app_check(paused_objects(), grafana)
+        with (
+            mock.patch("checks.recorded_release", lambda settings: RECORDED),
+            mock.patch("cluster.app_get", FakeApp()),
+            mock.patch("cluster.forged_token", lambda issuer, audience: "forged-token"),
+            mock.patch("cluster.request", dashboard(status="Paused")),
+            mock.patch("cluster.ghcr_tags", lambda repository: [STABLE_SHA, CANARY_SHA, "0.1.1"]),
+        ):
+            results = {name: caphelp.call(fn) for name, fn in check.all()}
+        failed = {name: detail for name, (status, detail) in results.items() if status != "pass"}
+        self.assertEqual(failed, {})
 
 
 class FakeGitHub(checks.GitHub):

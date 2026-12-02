@@ -21,6 +21,9 @@ from cluster import Kube
 
 CheckFn = Callable[[], str]
 GOLDEN_PATH_HINT = "run just run-golden-path"
+# /health answers sampled while production is paused at step 1: with no traffic router the Service
+# spreads them over the canary and stable pods, so one answer cannot name the release.
+ENDPOINT_SAMPLES = 30
 PROOF_LAYERS = ("golden-path-run", "team-lifecycle", "drill")
 
 
@@ -87,10 +90,11 @@ def image_tag(image: str) -> str:
 
 
 class CapstoneChecks:
-    def __init__(self, settings: Settings, kube: Kube, sleep: Callable[[float], None] = time.sleep) -> None:
+    def __init__(self, settings: Settings, kube: Kube, sleep: Callable[[float], None] = time.sleep, wait: float = 90) -> None:
         self.s = settings
         self.kube = kube
         self.sleep = sleep
+        self.wait = wait  # seconds the metric rows wait for a scrape
         self._grafana: cluster.Grafana | None = None
         self._token: str | None = None
         self._component: dict[str, Any] | None | bool = False
@@ -253,26 +257,73 @@ class CapstoneChecks:
                     denied.append(str(event.get("message", ""))[:200])
         return denied
 
-    def production_endpoint(self) -> str:
-        _, host, prefix = self.route()
+    def health(self, host: str, prefix: str) -> dict[str, Any]:
         resp = cluster.app_get(host, prefix, "/health")
         data = resp.json() if resp.status == 200 else None
         if not isinstance(data, dict):
             raise CheckFailed(f"GET {host}{prefix}/health answered HTTP {resp.status}")
-        sha = str((data.get("metadata") or {}).get("buildSha", ""))
+        return data
+
+    def replicaset_builds(self, namespace: str, rollout: str) -> dict[str, str]:
+        """{pod-template hash: image tag} of the Rollout's ReplicaSets."""
+        builds = {}
+        for rs in self.kube.items("replicasets", "-n", namespace):
+            meta = rs.get("metadata", {})
+            if not any(o.get("kind") == "Rollout" and o.get("name") == rollout for o in meta.get("ownerReferences", [])):
+                continue
+            pod_hash = str((meta.get("labels") or {}).get("rollouts-pod-template-hash", ""))
+            containers = rs.get("spec", {}).get("template", {}).get("spec", {}).get("containers") or [{}]
+            builds[pod_hash] = image_tag(str(containers[0].get("image", "")))
+        return builds
+
+    def production_endpoint(self) -> str:
+        rollout = self.rollout()
+        _, host, prefix = self.route()
         recorded = recorded_release(self.s)
-        want = image_tag(recorded[1]) if recorded else ""
+        if not recorded:
+            raise CheckFailed(f"no release recorded in releases/{self.s.namespace}/{self.s.app}/; {GOLDEN_PATH_HINT}")
+        release, want = recorded[0], image_tag(recorded[1])
+        if rollout.get("status", {}).get("phase") == "Paused":
+            return self.paused_endpoint(rollout, host, prefix, release, want)
+        data = self.health(host, prefix)
+        sha = str((data.get("metadata") or {}).get("buildSha", ""))
         problems = []
         if data.get("status") != "UP":
             problems.append(f"status {data.get('status')}")
-        if not recorded:
-            problems.append(f"no release recorded in releases/{self.s.namespace}/{self.s.app}/")
-        elif sha != want:
-            problems.append(f"buildSha {sha[:12]} but the recorded release {recorded[0]} runs {want[:12] or '(unknown)'}")
+        if sha != want:
+            problems.append(f"buildSha {sha[:12]} but the recorded release {release} runs {want[:12] or '(unknown)'}")
         if problems:
             raise CheckFailed("; ".join(problems))
-        release = recorded[0] if recorded else ""
         return f"http://{host}:19080{prefix}/health: UP, version {data.get('version')}, buildSha {sha[:12]} = {release}"
+
+    def paused_endpoint(self, rollout: dict[str, Any], host: str, prefix: str, release: str, want: str) -> str:
+        """Paused at a canary step, the answers must come only from the stable and the canary
+        ReplicaSet's builds, and the recorded release must answer (as either of them)."""
+        status = rollout.get("status", {})
+        builds = self.replicaset_builds(rollout["metadata"]["namespace"], rollout["metadata"]["name"])
+        stable = builds.get(str(status.get("stableRS", "")), "")
+        canary = builds.get(str(status.get("currentPodHash", "")), "")
+        if want not in (stable, canary):
+            raise CheckFailed(f"paused: the recorded release {release} ({want[:12] or 'unknown'}) is neither the stable "
+                              f"({stable[:12] or 'unknown'}) nor the canary ({canary[:12] or 'unknown'}) build")
+        seen: dict[str, int] = {}
+        problems = []
+        for _ in range(ENDPOINT_SAMPLES):
+            data = self.health(host, prefix)
+            sha = str((data.get("metadata") or {}).get("buildSha", ""))
+            seen[sha] = seen.get(sha, 0) + 1
+            if data.get("status") not in ("UP", "WARN"):  # WARN: a canary marked with FAULT_EVERY
+                problems.append(f"status {data.get('status')}")
+        stray = sorted(sha[:12] or "(none)" for sha in seen if sha not in (stable, canary))
+        if stray:
+            problems.append(f"answers from builds that are neither stable nor canary: {', '.join(stray)}")
+        if want not in seen:
+            problems.append(f"none of {ENDPOINT_SAMPLES} answers came from the recorded release {release} ({want[:12]})")
+        if problems:
+            raise CheckFailed("; ".join(caplib.unique(problems)))
+        counts = ", ".join(f"{n} from {sha[:12]}" for sha, n in sorted(seen.items(), key=lambda kv: -kv[1]))
+        return (f"http://{host}:19080{prefix}/health while paused at step 1: {ENDPOINT_SAMPLES} answers ({counts}), "
+                f"only stable and canary builds, the recorded release {release} among them")
 
     def secured_paths(self) -> list[str]:
         _, host, prefix = self.route()
@@ -330,7 +381,7 @@ class CapstoneChecks:
                 )
             return f"{len(series)} series in {namespace}, each with rollouts_pod_template_hash"
 
-        return poll(probe, 90, sleep=self.sleep)
+        return poll(probe, self.wait, sleep=self.sleep)
 
     def dashboard_lists_rollout(self) -> str:
         rollout = self.rollout()
@@ -364,7 +415,7 @@ class CapstoneChecks:
                 raise CheckFailed(f"{len(info)} rollout_info series for {namespace}/{name} with strategy canary, want 1")
             return f"{got} running pods = {want} ready replicas; rollout_info strategy canary"
 
-        return poll(probe, 90, sleep=self.sleep)
+        return poll(probe, self.wait, sleep=self.sleep)
 
     def image_tags(self) -> str:
         self.need_app()
