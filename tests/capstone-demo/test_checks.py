@@ -123,6 +123,9 @@ class CapstonePlatformRowsTest(unittest.TestCase):
         self.assertIn("thunder/bad (CrashLoopBackOff)", detail)
 
 
+ROLLOUTS_KEY = f"get rollouts.argoproj.io -A -l openchoreo.dev/component={APP},openchoreo.dev/environment=production"
+
+
 class CapstoneAppRowsTest(unittest.TestCase):
     def test_app_rows_skip_before_the_golden_path(self) -> None:
         check = capstone({})
@@ -130,6 +133,21 @@ class CapstoneAppRowsTest(unittest.TestCase):
             status, detail = caphelp.call(fn)
             self.assertEqual(status, "skip")
             self.assertIn("run just run-golden-path", detail)
+
+    def test_a_registered_app_without_a_production_rollout_fails(self) -> None:
+        check = capstone(cluster_objects(**{ROLLOUTS_KEY: {"items": []}}))
+        for fn in (check.production_rollout, check.dashboard_lists_rollout, check.grafana_shows_rollout):
+            status, detail = caphelp.call(fn)
+            self.assertEqual(status, "fail", fn.__name__)
+            self.assertIn("registered but has no production Rollout", detail)
+
+    def test_a_registered_app_without_a_route_fails(self) -> None:
+        check = capstone()
+        with mock.patch("cluster.route", side_effect=caplib.CheckFailed(f"no HTTPRoute for {APP} in production")):
+            for fn in (check.production_endpoint, check.rejects_anonymous, check.accepts_platform_token):
+                status, detail = caphelp.call(fn)
+                self.assertEqual(status, "fail", fn.__name__)
+                self.assertIn("no HTTPRoute", detail)
 
     def test_production_rollout_passes(self) -> None:
         status, detail = caphelp.call(capstone().production_rollout)

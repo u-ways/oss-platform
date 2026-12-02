@@ -109,6 +109,8 @@ class CapstoneChecks:
         return self._component if isinstance(self._component, dict) else None
 
     def need_app(self) -> None:
+        """The demo-app rows SKIP only while the Component does not exist; once it does, anything
+        missing is a FAIL (spec: "Demo app checks wait for the golden path")."""
         if self.component() is None:
             raise CheckSkipped(f"{self.s.namespace}/{self.s.app} is not registered yet; {GOLDEN_PATH_HINT}")
 
@@ -117,7 +119,7 @@ class CapstoneChecks:
         if self._rollout is None:
             found = cluster.production_rollouts(self.kube, self.s.app)
             if not found:
-                raise CheckSkipped(f"{self.s.app} has no production Rollout yet; {GOLDEN_PATH_HINT}")
+                raise CheckFailed(f"{self.s.app} is registered but has no production Rollout; {GOLDEN_PATH_HINT}")
             if len(found) > 1:
                 raise CheckFailed(f"{len(found)} production Rollouts carry openchoreo.dev/component={self.s.app}")
             self._rollout = found[0]
@@ -129,7 +131,7 @@ class CapstoneChecks:
             try:
                 self._route = cluster.route(self.kube, self.s.app, "production")
             except CheckFailed as exc:
-                raise CheckSkipped(f"{exc}; {GOLDEN_PATH_HINT}") from exc
+                raise CheckFailed(f"{self.s.app} is registered but: {exc}") from exc
         return self._route
 
     def token(self) -> str:
