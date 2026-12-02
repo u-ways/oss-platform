@@ -392,10 +392,14 @@ class PausedStartStateTest(unittest.TestCase):
 
 
 class FakeGitHub(checks.GitHub):
-    def __init__(self, catalog_owner: str = "group:default/payments") -> None:
+    def __init__(self, catalog_owner: str = "group:default/payments", answers: dict[str, Any] | None = None) -> None:
         self.catalog_owner = catalog_owner
+        self.answers = answers or {}
 
     def api(self, path: str, *, allow_404: bool = False) -> Any:
+        for prefix, answer in self.answers.items():
+            if path.startswith(prefix):
+                return answer
         if path == f"repos/{SETTINGS.repository}":
             return {
                 "default_branch": "main",
@@ -452,6 +456,34 @@ class GoldenPathLayerTest(unittest.TestCase):
         status, detail = caphelp.call(golden(FakeGitHub("group:default/platform"), [], []).repo_owned)
         self.assertEqual(status, "fail")
         self.assertIn("group:default/platform", detail)
+
+    def test_development_follows_the_latest_green_ci_image_not_a_red_head(self) -> None:
+        green, red = "2f87a29430dc769fa4a0e2ecc3e072cbe3536dcd", "10efe32" + "0" * 33
+        kinds = "components.openchoreo.dev,workloads.openchoreo.dev,releasebindings.openchoreo.dev,componentreleases.openchoreo.dev"
+
+        def check(development_sha: str) -> checks.GoldenPathChecks:
+            items = [
+                {"kind": "Component", "metadata": {"name": APP}},
+                {"kind": "ReleaseBinding", "metadata": {"name": f"{APP}-development"}, "spec": {"releaseName": "r1"},
+                 "status": {"conditions": [{"type": "Ready", "status": "True"}]}},
+                {"kind": "ComponentRelease", "metadata": {"name": "r1"},
+                 "spec": {"workload": {"container": {"image": f"ghcr.io/u-ways/{APP}:{development_sha}"}}}},
+            ]
+            kube = caphelp.FakeKube({f"get {kinds} -n team-payments": {"items": items}})
+            runs = f"repos/{SETTINGS.repository}/actions/workflows/CI.yml/runs?branch=main&status=success"
+            gh = FakeGitHub(answers={
+                runs: {"workflow_runs": [{"head_sha": green, "html_url": "https://github.com/x/actions/runs/7"}]},
+                f"repos/{SETTINGS.repository}/commits/main": {"sha": red},
+            })
+            return checks.GoldenPathChecks(SETTINGS, gh, kube, caphelp.FakeRunner())  # type: ignore[arg-type]
+
+        status, detail = caphelp.call(check(green).development_current)
+        self.assertEqual(status, "pass", detail)
+        self.assertIn(green[:12], detail)
+        self.assertIn(f"the head commit {red[:12]} has no green CI run", detail)
+        status, detail = caphelp.call(check("1" * 40).development_current)
+        self.assertEqual(status, "fail")
+        self.assertIn(f"development runs 111111111111, the latest green CI image is {green[:12]}", detail)
 
     def test_portal_is_manual(self) -> None:
         self.assertEqual(caphelp.call(golden(FakeGitHub(), [], []).portal_shows_app)[0], "manual")

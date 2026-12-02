@@ -639,6 +639,16 @@ class GoldenPathChecks:
             raise CheckFailed("; ".join(problems))
         return f"{self.s.namespace}/{self.s.app}: {ctype}, port {self.s.port}, OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL set"
 
+    def latest_green(self) -> dict[str, Any]:
+        """The newest successful CI.yml run on the default branch: its commit has the newest image
+        the platform may run (a red head publishes none)."""
+        branch = self.repo().get("default_branch", "main")
+        runs = self.gh.api(f"repos/{self.s.repository}/actions/workflows/CI.yml/runs?branch={branch}&status=success&per_page=1")
+        run = (runs.get("workflow_runs") or [None])[0] if isinstance(runs, dict) else None
+        if not run:
+            raise CheckFailed(f"no successful CI.yml run on {branch}")
+        return dict(run)
+
     def development_current(self) -> str:
         self.component()
         binding = self.find("ReleaseBinding", f"{self.s.app}-development")
@@ -647,10 +657,14 @@ class GoldenPathChecks:
         if not cluster.ready(binding):
             raise CheckFailed(f"{self.s.app}-development not Ready: {cluster.condition_message(binding)}")
         image = self.release_image(str(binding.get("spec", {}).get("releaseName", "")))
-        sha = self.head()
+        green = self.latest_green()
+        sha = str(green.get("head_sha", ""))
+        head = self.head()
+        behind = "" if head == sha else f"; the head commit {head[:12]} has no green CI run"
         if image_tag(image) != sha:
-            raise CheckFailed(f"development runs {image_tag(image)[:12] or image}, the head commit is {sha[:12]}")
-        return f"{self.s.app}-development Ready on {sha[:12]}"
+            raise CheckFailed(f"development runs {image_tag(image)[:12] or image}, the latest green CI image is {sha[:12]} "
+                              f"({green.get('html_url')}){behind}")
+        return f"{self.s.app}-development Ready on {sha[:12]}, the latest green CI.yml run ({green.get('html_url')}){behind}"
 
     def release_image(self, release: str) -> str:
         found = self.find("ComponentRelease", release)

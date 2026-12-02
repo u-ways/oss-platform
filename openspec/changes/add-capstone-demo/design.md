@@ -655,7 +655,8 @@ template; topics `oss-platform-app` and `team-payments`; `catalog-info.yaml` own
 the default branch and its `Security / Result` job succeeded), `golden-path.image-published` (a tag
 equal to the head commit), `golden-path.registered` (namespace `team-payments`, type
 `deployment/rollout-service`, port 8080, the three identity settings), `golden-path.development-current`
-(development binding Ready on the head commit's image), `golden-path.promoted` (staging and production
+(development binding Ready on the image of the latest green `CI.yml` run on the default
+branch, as the spec requires; a red head publishes no image), `golden-path.promoted` (staging and production
 bindings exist; production equals the release in `releases/`), `golden-path.owner-consistent`
 (repository, Component annotation and `osp` row agree), `golden-path.teams-consistent` (`osp team
 list --format json` equals the `team-*` namespaces OpenChoreo lists) and

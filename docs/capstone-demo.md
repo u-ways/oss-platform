@@ -118,7 +118,7 @@ platform rows always run.
 | `golden-path.ci-green` | The latest `CI.yml` run on the default branch succeeded, including `Security / Result` |
 | `golden-path.image-published` | GHCR has a tag equal to the head commit |
 | `golden-path.registered` | The Component is in `team-payments`, of type `deployment/rollout-service`, port 8080, with the three identity settings |
-| `golden-path.development-current` | The development binding is Ready on the head commit's image |
+| `golden-path.development-current` | The development binding is Ready on the image of the latest green `CI.yml` run on the default branch (the head commit when its CI is green; a red head publishes no image) |
 | `golden-path.promoted` | Staging and production bindings exist, and production binds the release recorded in `releases/` |
 | `golden-path.owner-consistent` | The owning team is the same in `catalog-info.yaml`, the repository topic, the Component's owner annotation and `osp app list`; a mismatch names each value and where it was read |
 | `golden-path.teams-consistent` | `osp team list` equals the team namespaces OpenChoreo holds |
