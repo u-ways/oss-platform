@@ -10,6 +10,7 @@ delegation sees a terminal, uses `ssh -t`, and the shell rule (proc.tty != 0) fi
 from __future__ import annotations
 
 import json
+import pathlib
 import secrets
 import subprocess
 import time
@@ -32,11 +33,14 @@ STEPS: dict[str, str] = {
     "abort": "start a canary and abort it back to stable",
     "auto-abort": "a canary that fails every second request aborts on its own",
     "wrap-up": "the retrospective's next steps",
-    "reset": "(untimed) back to the demo's start state: the recorded release paused as a canary",
+    "reset": "(untimed) back to the demo's start state: the recorded release paused as a canary over the previous one",
 }
 TIMED_STEPS = tuple(s for s in STEPS if s != "reset")
 LIVE_STEPS = ("verify", "denials", "falco", "teams", "golden-path", "canary", "promote", "abort", "auto-abort")
 CLUSTER_STEPS = ("denials", "teams", "canary", "promote", "abort", "auto-abort", "reset")
+# The verify layers prepare-demo runs after the reset. Each accepts the start state, a production
+# Rollout paused at step 1 (progressive-delivery's production-rollouts-healthy does not).
+FAST_LAYERS = ("docs", "evidence", "capstone")
 DEMO_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 
 
@@ -62,15 +66,34 @@ def overview() -> int:
     return 0
 
 
+def full_verify_report(base: pathlib.Path | None = None) -> tuple[pathlib.Path, dict[str, Any]] | None:
+    """The newest report of a complete `just verify` (every verify layer, not interrupted, run on the
+    workstation), so a subset run such as prepare-demo's fast layers never stands in for it."""
+    import registry
+
+    base = base or caplib.EVIDENCE_DIR
+    wanted = {layer.id for layer in registry.load().select([], "verify")}
+    for path in sorted(base.glob("*-verify*/report.json"), reverse=True) if base.exists() else []:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        selected = set(data.get("selected") or {str(r.get("layer")) for r in data.get("rows", [])})
+        if data.get("kind") == "verify" and not data.get("partial") and wanted <= selected:
+            return path, data
+    return None
+
+
 def latest_verify() -> int:
-    report = caplib.EVIDENCE_DIR / "latest" / "report.json"
-    if not report.exists():
-        say("no verify report yet: run just verify")
+    found = full_verify_report()
+    if found is None:
+        say("no complete verify report yet: run just verify")
         return 1
-    data = json.loads(report.read_text(encoding="utf-8"))
+    path, data = found
     for line in data.get("rubric", []):
         say(f"  {line['title']:<40} {line['points']:>3}  {line['status']} {line.get('note', '')}")
     say(f"{data.get('kind')} {data.get('started')}: RESULT {data.get('result')} {data.get('counts')}")
+    say(f"report: {caplib.rel(path.with_suffix('.md'))}")
     return 0 if data.get("result") == "PASS" else 1
 
 
@@ -204,10 +227,19 @@ def demo_canary(drill: Any) -> int:
 
 
 def demo_reset(drill: Any) -> int:
-    """The demo's start state: production on the recorded release with a canary paused at step 1
-    (another release when one exists, else a marked canary of the recorded one)."""
+    """The demo's start state (design D12): the release recorded in releases/ paused at step 1 as
+    the canary over the previous release, so `promote` ends on the recorded release and production
+    matches releases/ again. With a single release, the canary is a marked copy of the recorded one."""
     drill.restore()
-    how = drill.start_canary()
+    if drill.mode() == "release":
+        drill.bind(drill.previous)
+        drill.until(f"{drill.previous} paused at step 1", lambda s: s.paused_first)
+        drill.plugin("promote", "--full")
+        drill.until(f"Healthy on {drill.previous}", lambda s: s.healthy and not s.aborted)
+        drill.apply_record()
+        how = f"{drill.recorded} as the canary over {drill.previous}"
+    else:
+        how = drill.start_canary()
     drill.until("a canary paused at step 1", lambda s: s.paused_first)
     say(f"start state ({how}): " + demo_state(drill))
     return 0
@@ -292,7 +324,7 @@ def prepare(
             say(f"FAIL {name} is not ready ({why}): run just open-tunnels {TUNNEL_ROWS[name]}")
             problems.append(f"{name}: just open-tunnels {TUNNEL_ROWS[name]}")
     layers = fast_layers()
-    say(("PASS" if layers.ok else "FAIL") + " fast verify layers (docs, evidence, progressive-delivery)")
+    say(("PASS" if layers.ok else "FAIL") + f" fast verify layers ({', '.join(FAST_LAYERS)})")
     if not layers.ok:
         problems.append("fast verify layers: see the table above")
     script = ROOT / "docs" / "demo-script.md"
@@ -332,8 +364,8 @@ def prepare_main(args: Sequence[str]) -> int:
     settings = caplib.load_settings()
 
     def fast() -> caplib.Result:
-        status = subprocess.call(["just", "verify", "docs", "evidence", "progressive-delivery"], cwd=str(ROOT))
-        return caplib.Result(["just", "verify"], status, "", "")
+        status = subprocess.call(["just", "verify", *FAST_LAYERS], cwd=str(ROOT))
+        return caplib.Result(["just", "verify", *FAST_LAYERS], status, "", "")
 
     return prepare(lambda: caplib.run(["just", "run-demo-step", "reset"], timeout=1800), ui_answers,
                    lambda: policy_present(settings), fast)

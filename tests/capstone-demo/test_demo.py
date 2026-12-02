@@ -91,6 +91,58 @@ class DemoStepTest(unittest.TestCase):
         self.assertIn("restored after", text)
 
 
+def two_releases() -> Any:
+    """The simulated drill of test_drill with a previous release (another image) before the recorded one."""
+    import test_drill
+
+    class TwoReleases(test_drill.SimulatedDrill):
+        def releases(self) -> list[dict[str, Any]]:
+            def release(name: str, sha: str) -> dict[str, Any]:
+                image = "ghcr.io/u-ways/osp-smoke-api:" + sha
+                return {"metadata": {"name": name}, "spec": {"owner": {"componentName": "osp-smoke-api"},
+                                                            "workload": {"container": {"image": image}}}}
+
+            return [release("osp-smoke-api-r1", "a" * 40), release("osp-smoke-api-r2", "b" * 40)]
+
+    return TwoReleases()
+
+
+class ResetTest(unittest.TestCase):
+    AUDIENCE = (("OIDC_AUDIENCE", "oss-platform-automation"),)
+
+    def reset(self, drill: Any) -> str:
+        drill.load_record()
+        drill.snapshot = drill.binding()
+        status, text = quiet(demo.demo_reset, drill)
+        self.assertEqual(status, 0)
+        return str(text)
+
+    def test_the_recorded_release_is_the_paused_canary_over_the_previous_one(self) -> None:
+        drill = two_releases()
+        text = self.reset(drill)
+        previous = ("osp-smoke-api-r1", self.AUDIENCE)
+        self.assertEqual(drill.live["spec"]["releaseName"], "osp-smoke-api-r2")
+        self.assertEqual(drill.stable, previous)
+        self.assertEqual(drill.desired, drill.recorded_tpl)
+        now = drill.current()
+        self.assertTrue(now.paused_first)
+        self.assertEqual((now.canary, now.stable), (str(hash(drill.recorded_tpl)), str(hash(previous))))
+        self.assertIn("osp-smoke-api-r2 as the canary over osp-smoke-api-r1", text)
+        # the demo's promote step then ends where releases/ says production is
+        drill.promote_completes()
+        self.assertEqual(drill.stable, drill.recorded_tpl)
+        self.assertEqual(drill.live["spec"]["releaseName"], "osp-smoke-api-r2")
+
+    def test_a_single_release_gets_a_marked_canary(self) -> None:
+        import test_drill
+
+        drill = test_drill.SimulatedDrill()
+        self.reset(drill)
+        self.assertTrue(drill.current().paused_first)
+        self.assertEqual(drill.live["spec"]["releaseName"], "osp-smoke-api-r2")
+        self.assertIn({"key": "FAULT_EVERY", "value": "1000000"}, drill.live["spec"]["workloadOverrides"]["container"]["env"])
+
+
 class PrepareTest(unittest.TestCase):
     def test_closed_grafana_tunnel_exits_1_and_names_the_command(self) -> None:
         ok = caplib.Result(["x"], 0, "", "")
@@ -105,6 +157,41 @@ class PrepareTest(unittest.TestCase):
         status, text = quiet(demo.prepare, lambda: ok, lambda name: None, lambda: None, lambda: ok)
         self.assertEqual(status, 0)
         self.assertIn("Ready.", text)
+        self.assertIn("fast verify layers (docs, evidence, capstone)", text)
+
+    def test_fast_layers_accept_the_paused_start_state(self) -> None:
+        # progressive-delivery fails every production Rollout that is not Healthy, and the reset
+        # leaves production paused at step 1 on purpose; the capstone layer accepts that state
+        # (test_checks.PausedStartStateTest runs its rows against it).
+        verify = {layer.id for layer in REG.select([], "verify")}
+        self.assertTrue(set(demo.FAST_LAYERS) <= verify)
+        self.assertNotIn("progressive-delivery", demo.FAST_LAYERS)
+        self.assertIn("capstone", demo.FAST_LAYERS)
+
+
+class LatestVerifyTest(unittest.TestCase):
+    def write(self, base: pathlib.Path, name: str, layers: list[str], partial: bool = False) -> None:
+        folder = base / name
+        folder.mkdir()
+        rows = [{"layer": layer, "check": f"{layer}.x", "status": "pass"} for layer in layers]
+        data = {"kind": "verify", "started": name[:16], "partial": partial, "rows": rows, "result": "PASS", "counts": {}}
+        if not name.endswith("old"):
+            data["selected"] = layers
+        (folder / "report.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def test_a_subset_or_partial_run_never_stands_in_for_the_full_verify(self) -> None:
+        every = [layer.id for layer in REG.select([], "verify")]
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            self.assertIsNone(demo.full_verify_report(base))
+            self.write(base, "20261201T090000Z-verify-old", every)  # an older report without "selected"
+            self.write(base, "20261202T090000Z-verify", every)
+            self.write(base, "20261202T100000Z-verify", list(demo.FAST_LAYERS))
+            self.write(base, "20261202T110000Z-verify", every, partial=True)
+            (base / "20261202T120000Z-verify-layers").mkdir()
+            found = demo.full_verify_report(base)
+        assert found is not None
+        self.assertEqual(found[0].parent.name, "20261202T090000Z-verify")
 
 
 def fake_run_layers(fail: str = "") -> Any:

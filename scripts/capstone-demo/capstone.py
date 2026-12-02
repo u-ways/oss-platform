@@ -87,7 +87,8 @@ def cmd_verify(args: Sequence[str]) -> int:
         rows,
         lines,
         {"started": caplib.iso(started), "seconds": round(seconds, 1), "commit": caplib.git_commit(), "host": host,
-         "partial": bool(footer) or interrupted, "layers": [r.to_json() for r in runs]},
+         "partial": bool(footer) or interrupted, "selected": [layer.id for layer in layers],
+         "layers": [r.to_json() for r in runs]},
     )
     print(text)
     print(f"report: {caplib.rel(directory / 'report.md')}")

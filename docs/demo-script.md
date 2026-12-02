@@ -7,15 +7,16 @@ up to 600 seconds; questions follow the ten minutes. `just check` fails when a s
 
 The demo starts from a known state that `just prepare-demo` sets up: the demo app's production
 Rollout paused at its first canary step, with the release recorded in `releases/` as the canary
-over the previous release. The architecture and the map of capstone items are in
+over the previous release (while the app has a single release, a canary of that release marked
+with `FAULT_EVERY=1000000`), so `promote` ends on the recorded release. The architecture and the map of capstone items are in
 [`docs/capstone.md`](capstone.md); the operator guide is [`docs/capstone-demo.md`](capstone-demo.md).
 
 ## Prepare (T-30 minutes)
 
 1. `just prepare-demo`: resets production to the start state (`just run-demo-step reset`), checks
    the demo app's policy data, checks that the portal, Grafana, the Rollouts dashboard and the
-   application gateway answer through their tunnels, runs the fast verify layers and prints the
-   cue card. It exits 1 and names `just open-tunnels <row>` for anything not ready.
+   application gateway answer through their tunnels, runs the fast verify layers that accept the
+   paused start state (`docs`, `evidence`, `capstone`) and prints the cue card. It exits 1 and names `just open-tunnels <row>` for anything not ready.
 2. `just open-tunnels` in its own terminal (portal, API, applications, observer, Grafana, Rollouts).
 3. Browser tabs: the portal at <http://openchoreo.localhost:8180> (signed in), Grafana at
    <http://localhost:3000> (dashboard "Platform / Workload pods", environment production, and
@@ -29,7 +30,7 @@ over the previous release. The architecture and the map of capstone items are in
 | Step | Budget (s) | Command | Show | Fallback |
 | --- | --- | --- | --- | --- |
 | `overview` | 30 | `just run-demo overview` | Terminal: the planes in one screen, then the masterplan's page 2 | — |
-| `verify` | 30 | `just run-demo verify` | Terminal: the latest `just verify` rubric and its `RESULT: PASS` line | Open `.evidence/capstone/latest/report.md`, or the committed evidence |
+| `verify` | 30 | `just run-demo verify` | Terminal: the rubric and `RESULT: PASS` line of the newest complete `just verify` | Open the report it names, or the committed evidence |
 | `denials` | 55 | `just run-demo denials` | Terminal: three denials in production, each message naming the fix | The `policy-guardrails.deny-*` rows of `docs/evidence/capstone-proof.md` |
 | `falco` | 45 | `just run-demo falco` | Terminal: a root shell in a watched pod, `id`, `exit`, then the shell and root alerts | `just show-alerts 15m falco-test` |
 | `teams` | 45 | `just run-demo teams` | Terminal: the label stripped from `team-catalogue` and restored, with the seconds it took | The `team-lifecycle.*` rows of the evidence |
