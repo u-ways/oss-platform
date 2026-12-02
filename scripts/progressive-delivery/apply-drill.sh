@@ -3,12 +3,15 @@
 # with its development and production ProjectReleaseBindings, the Component and its Workload (the
 # probe image from versions.env). It waits until OpenChoreo has bound the latest release to
 # development and the binding is Ready, and checks that both cell namespaces exist with their
-# environment labels. Production is bound by `just apply-release rollout-drill` from
-# releases/default/rollout-drill/ (or by the drill's first run). Running it again changes nothing.
+# environment labels. Then it checks the development render (spec "Development release"): the
+# component's Deployment there has 1 replica and no Rollout exists in that namespace. Production
+# is bound by `just apply-release rollout-drill` from releases/default/rollout-drill/ (or by the
+# drill's first run). Running it again changes nothing.
 #
 # Usage: scripts/progressive-delivery/apply-drill.sh
 # Environment: PD_DRILL_TIMEOUT (seconds for each wait, default 240)
-# Exit codes: 0 applied and Ready; 1 an apply failed or a wait timed out (the message names it).
+# Exit codes: 0 applied, Ready and rendered as expected; 1 an apply failed, a wait timed out or the
+#   development render is wrong (the message names it).
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
@@ -47,4 +50,14 @@ for env in development production; do
   done
   printf '%s namespace: %s\n' "$env" "$(kubectl get namespaces -l "openchoreo.dev/project=rollout-drill,openchoreo.dev/environment=$env" -o 'jsonpath={.items[0].metadata.name}')"
 done
+dev_ns="$(kubectl get namespaces -l "openchoreo.dev/project=rollout-drill,openchoreo.dev/environment=development" -o 'jsonpath={.items[0].metadata.name}')"
+selector="openchoreo.dev/component=rollout-drill"
+until [[ "$(kubectl -n "$dev_ns" get deployments -l "$selector" -o 'jsonpath={.items[*].spec.replicas}' 2>/dev/null)" == 1 ]]; do
+  ((SECONDS < deadline)) ||
+    die "the development render has no single Deployment with 1 replica in $dev_ns after ${TIMEOUT}s (replicas: $(kubectl -n "$dev_ns" get deployments -l "$selector" -o 'jsonpath={.items[*].spec.replicas}' 2>/dev/null || true))"
+  sleep "$KUBE_POLL_INTERVAL"
+done
+rollouts="$(kubectl -n "$dev_ns" get rollouts.argoproj.io -l "$selector" -o name)" || die "cannot list Rollouts in $dev_ns"
+[[ -z "$rollouts" ]] || die "development renders a Rollout ($rollouts); rollout-service renders one only in production"
+printf 'development render: one Deployment with 1 replica, no Rollout\n'
 log "the drill project is applied and its development binding is Ready"

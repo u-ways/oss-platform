@@ -33,7 +33,7 @@ setup() {
   [ "$(yq -r '.spec.autoDeploy' "$DRILL/component.yaml")" = true ]
 }
 
-@test "apply-drill applies the manifests with the pinned image and waits for development" {
+@test "apply-drill applies the manifests with the pinned image, waits for development and checks its render" {
   fake kubectl '
 case "$*" in
   "config current-context") echo k3d-oss-platform ;;
@@ -42,6 +42,8 @@ case "$*" in
   *"get releasebinding rollout-drill-development"*) echo True ;;
   *"get namespaces"*"-o name"*) echo namespace/dp-x ;;
   *"get namespaces"*) echo dp-default-rollout-drill-x-1a2b3c4d ;;
+  *"get deployments -l openchoreo.dev/component=rollout-drill"*) echo "${FAKE_DEV_REPLICAS:-1}" ;;
+  *"get rollouts.argoproj.io -l openchoreo.dev/component=rollout-drill"*) echo "${FAKE_DEV_ROLLOUT:-}" ;;
 esac'
   run "$S/apply-drill.sh"
   [ "$status" -eq 0 ]
@@ -49,6 +51,15 @@ esac'
   grep -q "image: \"$image\"" "$KUBECTL_STDIN_LOG"
   [ "$(grep -c 'apply --server-side --field-manager=oss-platform' "$CALLS")" -eq 3 ]
   [[ "$output" == *"development namespace: "* && "$output" == *"production namespace: "* ]]
+  [[ "$output" == *"development render: one Deployment with 1 replica, no Rollout"* ]]
+  grep -q 'kubectl -n dp-default-rollout-drill-x-1a2b3c4d get rollouts.argoproj.io -l openchoreo.dev/component=rollout-drill -o name' "$CALLS"
+  # A Rollout in development, or a Deployment that is not at 1 replica, fails the recipe.
+  FAKE_DEV_ROLLOUT=rollout.argoproj.io/x run "$S/apply-drill.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"development renders a Rollout (rollout.argoproj.io/x)"* ]]
+  FAKE_DEV_REPLICAS=0 PD_DRILL_TIMEOUT=0 run "$S/apply-drill.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the development render has no single Deployment with 1 replica"* ]]
 }
 
 @test "apply-drill names a binding that does not become Ready" {
