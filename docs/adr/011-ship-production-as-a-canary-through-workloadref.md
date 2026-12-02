@@ -16,12 +16,25 @@ other kinds, such as `argoproj.io/v1alpha1` `Rollout`, as extra resources
 A ReleaseBinding's readiness keys on that primary Deployment, and counts one with `replicas: 0`
 as Suspended, which is Ready
 ([`controller_status.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/controller/releasebinding/controller_status.go)).
-A trait may not remove a workload kind, the config-hash and restart annotations land only on
-kind `Deployment`, and plain environment variables live in one mutable ConfigMap per component
-and environment. Argo Rollouts' `workloadRef` takes a Rollout's pod template from a Deployment
+A trait may not remove a workload kind
+([`trait_types.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/api/v1alpha1/trait_types.go)),
+the config-hash and restart annotations land only on kind `Deployment`
+([`pipeline.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/pipeline/component/pipeline.go),
+[`renderedrelease/controller.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/controller/renderedrelease/controller.go)), and
+plain environment variables live in one mutable ConfigMap per component and environment
+([`derived.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/pipeline/component/context/derived.go)). Kinds without a built-in
+health check, such as a Rollout, count as Healthy once they exist
+([`renderedrelease/controller_status.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/controller/renderedrelease/controller_status.go)),
+and every reconcile re-applies the rendered objects server-side with forced ownership, leaving
+fields it does not render, such as a Rollout's `spec.paused` and status, to their own managers
+([`renderedrelease/controller.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/controller/renderedrelease/controller.go)).
+OpenChoreo's own per-component NetworkPolicy admits only same-namespace and system peers, so it
+does not admit Prometheus
+([`networkpolicy.go`](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/networkpolicy/networkpolicy.go)). Argo Rollouts' `workloadRef` takes a Rollout's pod template from a Deployment
 and, with `scaleDown: never`, leaves that Deployment's replicas alone
 ([migrating.md](https://github.com/argoproj/argo-rollouts/blob/v1.10.2/docs/migrating.md)).
-Facts checked on 2026-12-01 against OpenChoreo v1.3.3 and Argo Rollouts v1.10.2.
+Facts checked on 2026-12-01 against OpenChoreo v1.3.3 and Argo Rollouts v1.10.2 (design facts
+F1-F8 and F13 of the OpenSpec change).
 
 ## Decision
 
@@ -65,6 +78,8 @@ policy changes. Measured on the platform on 2026-12-01 (`docs/progressive-delive
 - OpenChoreo's portal and `occ` show production as suspended, because the primary workload is the
   parked Deployment; `just get-rollout` and the Rollouts dashboard are the production views.
 - The data-plane agent needs a ClusterRole for `argoproj.io` Rollouts beside its chart's role.
+- The type renders its own `prometheus-scrape` NetworkPolicy, because OpenChoreo's per-component
+  policy does not admit Prometheus.
 - Mounted config files still share one ConfigMap between stable and canary pods.
 
 **Neutral:**
