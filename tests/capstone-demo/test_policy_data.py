@@ -114,7 +114,7 @@ class EditTest(unittest.TestCase):
         text = self.cve.read_text(encoding="utf-8")
         self.assertIn(f'"{IMAGE}":', text)
         # the comment sits right above the entry, once, however often the release is recorded
-        self.assertEqual(text.count("(18 unfixed not counted)"), 1)
+        self.assertEqual(text.count("from https://example.invalid/run/7:"), 1)
         self.assertIn(f"# every critical finding, and the high findings that have a fix (18 unfixed not counted).\n"
                       f'      "{IMAGE}":', text)
 

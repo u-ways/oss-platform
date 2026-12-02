@@ -24,6 +24,7 @@ from typing import Any
 
 import caplib
 import catalogue
+import policy_data
 import registry
 import report
 import runner
@@ -247,9 +248,13 @@ def refusal(data: dict[str, Any], reg: registry.Registry) -> list[str]:
 
 
 def render_evidence(data: dict[str, Any], versions: dict[str, str]) -> tuple[str, dict[str, Any]]:
+    def image_and_commit(match: re.Match[str]) -> str:
+        image, commit = match.group().rsplit(":", 1)
+        return f"{image} (commit {commit})"
+
     rows = [{k: r.get(k) for k in ("layer", "check", "status", "seconds", "detail")} for r in data.get("rows", [])]
     for row in rows:
-        row["detail"] = caplib.redact(str(row.get("detail") or ""))
+        row["detail"] = policy_data.IMAGE.sub(image_and_commit, caplib.redact(str(row.get("detail") or "")))
     stages = [r for r in rows if str(r["check"]).startswith("golden-path-run.")]
     document = {
         "v": 1,

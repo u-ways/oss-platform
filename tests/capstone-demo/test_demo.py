@@ -330,6 +330,14 @@ class RecordEvidenceTest(unittest.TestCase):
             self.assertIn("~/x on <server>", text)
             self.assertEqual(caplib.leaks(text + json.dumps(document)), [])
 
+    def test_public_image_and_commit_are_labelled_separately(self) -> None:
+        image = "ghcr.io/u-ways/osp-smoke-api"
+        commit = "ab" * 20
+        markdown, document = prove.render_evidence(report(detail=f"admitted {image}:{commit}"), {})
+        labelled = f"{image} (commit {commit})"
+        self.assertIn(labelled, markdown)
+        self.assertEqual(document["rows"][0]["detail"], f"admitted {labelled}")
+
     def test_a_planted_home_path_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"HOME": "/home/alice", "USER": "alice"}):
             base = pathlib.Path(tmp)
