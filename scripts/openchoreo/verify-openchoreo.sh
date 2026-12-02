@@ -272,8 +272,9 @@ check_defaults() {
   done
   got="$(kubectl get clusterworkflowplanes -o name 2>/dev/null; kubectl get workflowplanes -A -o name 2>/dev/null; kubectl get namespace openchoreo-workflow-plane -o name 2>/dev/null)" || true
   [[ -z "$got" ]] || problems+=("workflow plane objects exist: ${got//$'\n'/ }")
-  got="$(kubectl get clustercomponenttypes -o json | jq -r '[.items[] | select(.spec.allowedWorkflows) | .metadata.name] | join(" ")')" || return 1
-  [[ -z "$got" ]] || problems+=("ClusterComponentTypes with allowedWorkflows: $got")
+  # An empty list allows no workflow (add-progressive-delivery's rollout-service sets allowedWorkflows: []).
+  got="$(kubectl get clustercomponenttypes -o json | jq -r '[.items[] | select((.spec.allowedWorkflows // []) | length > 0) | .metadata.name] | join(" ")')" || return 1
+  [[ -z "$got" ]] || problems+=("ClusterComponentTypes that allow workflows: $got")
   got="$(kubectl -n default get projectreleasebindings -o json | jq -r '[.items[]
     | select((.status.conditions // []) | any(.type == "Ready" and .status == "True") | not) | .metadata.name] | join(" ")')" || return 1
   [[ -z "$got" ]] || problems+=("ProjectReleaseBindings not Ready: $got")

@@ -190,6 +190,21 @@ esac'
   [[ "$output" != *"Environments are"* ]]
 }
 
+@test "defaults accepts an empty allowedWorkflows list and names a type that allows a workflow" {
+  fake kubectl 'case "$*" in
+  "-n default get environments -o json") printf "{\"items\":[]}" ;;
+  "-n default get projects -o json") printf "{\"items\":[]}" ;;
+  "-n default get projectreleasebindings -o json") printf "{\"items\":[]}" ;;
+  "get clustercomponenttypes -o json")
+    printf "{\"items\":[{\"metadata\":{\"name\":\"rollout-service\"},\"spec\":{\"allowedWorkflows\":[]}},{\"metadata\":{\"name\":\"worker\"},\"spec\":{}},{\"metadata\":{\"name\":\"service\"},\"spec\":{\"allowedWorkflows\":[\"docker\"]}}]}" ;;
+  *) exit 1 ;;
+esac'
+  run drive 'check_defaults'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"ClusterComponentTypes that allow workflows: service"* ]]
+  [[ "$output" != *"rollout-service"* ]]
+}
+
 # smoke_fakes: a cluster and occ on which the smoke check passes; FAKE_STUCK=1 leaves the smoke
 # Deployment behind after the clean-up deletes the Component
 smoke_fakes() {
