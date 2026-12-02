@@ -97,9 +97,10 @@ class Reconciler:
                 continue
             try:
                 self.apply(action)
-            except (KubeError, IdpError, IdpUnavailable) as err:
+            except Exception as err:  # noqa: BLE001 (one failed action never ends the pass)
                 partial = True
-                target = "idp" if action.kind.startswith("Group") else "kubernetes"
+                known = isinstance(err, (KubeError, IdpError, IdpUnavailable))
+                target = ("idp" if action.kind.startswith("Group") else "kubernetes") if known else "controller"
                 self.metrics.inc("teams_errors_total", target)
                 errors[action.team].append(f"{action.verb} {action.kind} {action.ref}: {err}")
                 self.log.write("error", target=target, kind=action.kind, name=action.ref, team=action.team, reason=str(err))
@@ -129,8 +130,8 @@ class Reconciler:
             self.apply_group(action)
             return
         if action.verb == "remove":
-            assert action.obj is not None
-            self.kube.delete(object_path(action.obj))
+            # observed objects from a list carry no kind, so the path comes from the action
+            self.kube.delete(path(action.kind, action.namespace, action.name))
             return
         assert action.obj is not None
         if action.clear:

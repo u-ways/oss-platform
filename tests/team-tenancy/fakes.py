@@ -67,7 +67,10 @@ class _Server:
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.wfile.write(data)
+                except BrokenPipeError:  # the client gave up (the timeout tests)
+                    pass
 
             do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = _do  # noqa: N815
 
@@ -174,7 +177,12 @@ class FakeKube(_Server):
         plural, ns, name = parsed
         body = json.loads(req["raw"]) if req["raw"] else None
         if method == "GET" and not name:
-            items = [copy.deepcopy(o) for (p, n, _), o in sorted(self.objects.items()) if p == plural and (not ns or n == ns)]
+            # like the API server, list items carry no kind or apiVersion
+            items = [
+                {k: v for k, v in copy.deepcopy(o).items() if k not in ("kind", "apiVersion")}
+                for (p, n, _), o in sorted(self.objects.items())
+                if p == plural and (not ns or n == ns)
+            ]
             selector = req["query"].get("labelSelector")
             if selector:
                 k, _, v = selector.partition("=")
