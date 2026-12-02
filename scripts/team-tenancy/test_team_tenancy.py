@@ -8,11 +8,13 @@ row each with VERIFY_ROWS); a failed step does not stop the run, and steps that 
 with the reason. The `cleanup` check always runs last: it scales ThunderID back first, deletes the
 probe and client pods, the unmarked namespace and every Component labelled oss-platform.dev/e2e,
 republishes the canonical snapshot (approving it only when every orphan is an e2e-* team) and
-waits until no e2e-* namespace, access binding or group is left.
+waits until no e2e-* namespace, access binding or group is left. SIGTERM and SIGHUP (a timeout of
+the capstone proof's runner, a closed terminal) stop the steps like Ctrl+C, and the clean-up still
+runs, with those signals ignored until it ends.
 
 Usage: test_team_tenancy.py [--steps N[,N…]]   (default: steps 1-14)
 Environment: TEAMS_PROBE_IMAGE (from versions.env, exported by test-team-tenancy.sh).
-Exit codes: 0 every check passed; 1 a check failed; 2 bad usage.
+Exit codes: 0 every check passed; 1 a check failed; 2 bad usage; 130 interrupted (after the clean-up).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import dataclasses
 import json
 import os
 import secrets
+import signal
 import subprocess
 import sys
 import time
@@ -965,6 +968,13 @@ class Proof:
         return not any("e2e-" in n for n in inv["carbs"] + inv["groups"])
 
 
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def interrupt(signum: int, frame: Any) -> None:
+    raise KeyboardInterrupt(signal.Signals(signum).name)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="test_team_tenancy.py")
     parser.add_argument("--steps", default="1-14", help="steps to run, for example 1,2,8 (default 1-14)")
@@ -979,15 +989,27 @@ def main(argv: list[str]) -> int:
     proof = Proof()
     print(f"run {RUN}: throwaway teams e2e-<letter>-{RUN}", flush=True)
     steps = {n: getattr(proof, f"step{n}") for n in range(1, 14)}
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, interrupt)
+    interrupted = False
     try:
         for number in sorted(wanted):
             if number == 14:
                 continue
             if number in steps:
                 steps[number]()
+    except KeyboardInterrupt:
+        interrupted = True
+        print("interrupted: cleaning up before exiting", flush=True)
     finally:
-        proof.cleanup()
-    return proof.report.summary()
+        saved = {signum: signal.signal(signum, signal.SIG_IGN) for signum in STOP_SIGNALS}
+        try:
+            proof.cleanup()
+        finally:
+            for signum, handler in saved.items():
+                signal.signal(signum, handler)
+    status = proof.report.summary()
+    return 130 if interrupted else status
 
 
 if __name__ == "__main__":

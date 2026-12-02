@@ -2,7 +2,7 @@
 (add-capstone-demo design D1, D2, D3 and D6).
 
 Layers run one at a time, each in its own process group with its own VERIFY_ROWS file and timeout
-(SIGTERM to the group, a grace period for its traps, then SIGKILL). Before and after a layer the
+(SIGTERM to the group, the layer's grace period for its traps and restores, then SIGKILL). Before and after a layer the
 runner deletes what the layer's residue selectors match. On the workstation, the server layers run
 in one delegated call, `just verify-layers <ids>`, whose rows come back as JSON between marker
 lines; on the server, workstation layers are shown as SKIP.
@@ -24,9 +24,9 @@ from typing import Any
 import caplib
 from caplib import ROOT, Row, UsageError, log, redact
 from cluster import Kube
-from registry import LAYER_CHECK, Layer, Registry, Selector
+from registry import DEFAULT_GRACE, LAYER_CHECK, Layer, Registry, Selector
 
-GRACE_SECONDS = 20
+GRACE_SECONDS = DEFAULT_GRACE
 HOP_ALLOWANCE = 180
 
 
@@ -193,7 +193,7 @@ def residue_row(sweeper: Sweeper, layers: Sequence[Layer]) -> Row:
 
 
 def stop_group(proc: subprocess.Popen[Any], grace: float = GRACE_SECONDS) -> None:
-    """SIGTERM to the layer's process group, a grace period for its traps, then SIGKILL."""
+    """SIGTERM to the layer's process group, a grace period for its traps and restores, then SIGKILL."""
     try:
         os.killpg(proc.pid, signal.SIGTERM)
     except ProcessLookupError:
@@ -219,18 +219,19 @@ class LayerRunner:
         sweeper: Sweeper,
         log_dir: pathlib.Path,
         host: str,
-        grace: float = GRACE_SECONDS,
+        grace: float | None = None,
         env: dict[str, str] | None = None,
     ) -> None:
         self.registry = registry
         self.sweeper = sweeper
         self.log_dir = log_dir
         self.host = host
-        self.grace = grace
+        self.grace = grace  # None: each layer's own grace (the registry's `grace`, default 20 s)
         self.env = env if env is not None else dict(os.environ)
         self.runs: list[LayerRun] = []
 
     def run(self, layer: Layer) -> list[Row]:
+        grace = self.grace if self.grace is not None else layer.grace
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.sweeper.sweep(layer, "before")
         log(f"==> {layer.id} ({layer.host}): {' '.join(layer.command)}")
@@ -260,11 +261,11 @@ class LayerRunner:
                         returncode: int | None = proc.wait(timeout=layer.timeout)
                     except subprocess.TimeoutExpired:
                         timed_out = True
-                        log(f"    {layer.id}: timeout after {layer.timeout}s; SIGTERM, then SIGKILL after {self.grace:.0f}s")
-                        stop_group(proc, self.grace)
+                        log(f"    {layer.id}: timeout after {layer.timeout}s; SIGTERM, then SIGKILL after {grace:.0f}s")
+                        stop_group(proc, grace)
                         returncode = proc.returncode
                 except KeyboardInterrupt:
-                    stop_group(proc, self.grace)
+                    stop_group(proc, grace)
                     self.sweeper.sweep(layer, "after an interrupt")
                     raise Interrupted(layer.id) from None
             seconds = time.monotonic() - start
@@ -281,7 +282,8 @@ class LayerRunner:
 
 
 def hop_bound(layers: Sequence[Layer]) -> int:
-    return sum(layer.timeout for layer in layers) + HOP_ALLOWANCE
+    """The delegated call's bound: every layer's timeout and grace, plus the sync allowance."""
+    return sum(layer.timeout + layer.grace for layer in layers) + HOP_ALLOWANCE
 
 
 def run_hop(

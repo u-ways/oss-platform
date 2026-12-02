@@ -178,6 +178,16 @@ class LayerRunnerTest(unittest.TestCase):
         self.assertEqual(rows[1].detail, "timeout after 1s")
         self.assertTrue(self.runner.runs[0].timed_out)
 
+    def test_a_layers_own_grace_lets_a_slow_restore_finish(self) -> None:
+        marker = self.dir / "restored"
+        slow_trap = f"trap 'sleep 2; touch {marker}; exit 143' TERM\nrow one pass\nsleep 30 & wait\n"
+        layer_runner = runner.LayerRunner(REGISTRY, self.sweeper, self.dir / "logs", "server")  # no override: the layer's grace
+        layer_runner.run(layer(command=self.script(slow_trap), timeout=1, grace=1))
+        self.assertFalse(marker.exists(), "a 1 s grace should have cut the 2 s restore short")
+        rows = layer_runner.run(layer(command=self.script(slow_trap), timeout=1, grace=6))
+        self.assertTrue(marker.exists(), "the layer's 6 s grace did not let its 2 s restore finish")
+        self.assertEqual(rows[1].detail, "timeout after 1s")
+
     def test_crash(self) -> None:
         rows = self.run_layer("exit 3\n")
         self.assertEqual([r.detail for r in rows], ["not reported", "not reported", "exited 3 without a failing row"])
@@ -260,10 +270,12 @@ class SweeperTest(unittest.TestCase):
 
 
 class HopTest(unittest.TestCase):
-    def test_bound_is_the_sum_of_timeouts_plus_the_allowance(self) -> None:
+    def test_bound_is_the_sum_of_timeouts_and_graces_plus_the_allowance(self) -> None:
         reg = registry.load()
         layers = reg.select(["platform-foundation", "policy-guardrails"])
-        self.assertEqual(runner.hop_bound(layers), 600 + 900 + runner.HOP_ALLOWANCE)
+        self.assertEqual(runner.hop_bound(layers), 600 + 900 + 2 * registry.DEFAULT_GRACE + runner.HOP_ALLOWANCE)
+        drill = reg.get("drill")
+        self.assertEqual(runner.hop_bound([drill]), drill.timeout + drill.grace + runner.HOP_ALLOWANCE)
 
     def fake_popen(self, stdout: str, sleep: float = 0) -> Any:
         def popen(argv: list[str], **kwargs: Any) -> subprocess.Popen[str]:

@@ -29,7 +29,7 @@ report: .evidence/capstone/20261202T150000Z-verify/report.md
 **Where layers run.** Each layer names its host. From the workstation, `just verify` first runs the
 workstation layers (the tunnels, `osp doctor`, the golden-path state) and the `any` layers, then
 every server layer in one delegated call, `just verify-layers <ids>`, bounded by the sum of their
-timeouts plus 180 s. The server prints its rows as JSON between the lines
+timeouts and grace periods plus 180 s. The server prints its rows as JSON between the lines
 `--- capstone-rows begin ---` and `--- capstone-rows end ---`, so nothing else the delegation prints
 can break the merge. Run on the server, `just verify` shows workstation layers as
 `SKIP (workstation only)` and says the run is partial.
@@ -37,8 +37,9 @@ can break the merge. Run on the server, `just verify` shows workstation layers a
 **Statuses.** PASS; FAIL (the run exits 1); WARN (never fails the run); SKIP, allowed only for the
 ids a layer lists in `may_skip` (any other SKIP of a declared check is a FAIL); MANUAL, allowed
 only for the ids in `manual`. A declared check that a layer does not report is `FAIL (not
-reported)`; a layer that exceeds its timeout gets SIGTERM, 20 s for its traps, then SIGKILL, and
-its unreported checks are `FAIL (timeout after Ns)`. Rows a layer reports but does not declare,
+reported)`; a layer that exceeds its timeout gets SIGTERM, its grace period for its traps (20 s,
+or the registry's `grace`: 1200 s for the drill's restore, 600 s for the team proof's clean-up),
+then SIGKILL, and its unreported checks are `FAIL (timeout after Ns)`. Rows a layer reports but does not declare,
 such as the guardrails' `example:<policy>/<file>` rows, are shown and counted.
 
 **Exit codes.** 0 no check failed; 1 at least one failed; 2 a usage or registry error (an unknown

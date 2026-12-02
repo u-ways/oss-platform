@@ -13,7 +13,8 @@
 #   residue   throwaway objects swept before and after the layer: namespace:<name>,
 #             namespace-prefix:<prefix>, namespace-label:<key>=<value> or recipe:<recipe>
 #   platform  true for the layers of the platform itself (prove-capstone's first phase)
-#   timeout   seconds; then SIGTERM to the process group, 20 s grace, SIGKILL
+#   timeout   seconds; then SIGTERM to the process group, the grace period, SIGKILL
+#   grace     seconds the layer's traps and restores get after SIGTERM (default 20)
 
 [[layer]]
 id = "platform-foundation"
@@ -272,6 +273,9 @@ checks = [
 ]
 residue = ["namespace-prefix:team-e2e-"]
 timeout = 2400
+# The clean-up scales ThunderID back, republishes the canonical team snapshot and waits until no
+# throwaway team is left: minutes, not seconds.
+grace = 600
 
 [[layer]]
 id = "drill"
@@ -285,3 +289,6 @@ checks = [
   "auto-abort-on-errors", "reset-healthy",
 ]
 timeout = 2400
+# The restore re-applies the record (up to 600 s) and waits for Healthy (up to 600 s), so a timeout
+# never leaves production on a faulty or older canary.
+grace = 1200

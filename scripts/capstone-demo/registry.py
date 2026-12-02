@@ -2,7 +2,8 @@
 
 Each layer names where it runs, the command that runs it, how it reports (`rows`: v1 rows in
 VERIFY_ROWS; `exit`: the exit status only), the check ids it must report, the ids that may report
-SKIP or MANUAL, the throwaway objects it may leave behind and its timeout. Any problem is a
+SKIP or MANUAL, the throwaway objects it may leave behind, its timeout and the grace period its
+clean-up gets after SIGTERM. Any problem is a
 UsageError, so `just verify` exits 2 before running anything.
 """
 
@@ -23,6 +24,7 @@ SELECTOR_KINDS = ("namespace", "namespace-prefix", "namespace-label", "recipe")
 ID = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 CHECK = re.compile(r"[a-z0-9][a-z0-9:._/-]*")
 LAYER_CHECK = "(layer)"
+DEFAULT_GRACE = 20  # seconds between SIGTERM and SIGKILL when a layer does not set `grace`
 
 
 @dataclasses.dataclass(frozen=True)
@@ -48,6 +50,7 @@ class Layer:
     residue: tuple[Selector, ...]
     platform: bool
     timeout: int
+    grace: int = DEFAULT_GRACE
 
     def full(self, check: str) -> str:
         return f"{self.id}.{check}"
@@ -135,7 +138,8 @@ def parse(data: dict[str, Any], source: str = "verify/layers.toml") -> Registry:
             raise UsageError(f"{where}: duplicate id")
         seen.add(layer_id)
         unknown_keys = set(entry) - {
-            "id", "title", "mode", "host", "command", "kind", "checks", "may_skip", "manual", "residue", "platform", "timeout"
+            "id", "title", "mode", "host", "command", "kind", "checks", "may_skip", "manual", "residue", "platform", "timeout",
+            "grace",
         }
         if unknown_keys:
             raise UsageError(f"{where}: unknown key(s) {', '.join(sorted(unknown_keys))}")
@@ -165,6 +169,9 @@ def parse(data: dict[str, Any], source: str = "verify/layers.toml") -> Registry:
         timeout = entry.get("timeout")
         if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout <= 0:
             raise UsageError(f"{where}: timeout must be a positive number of seconds")
+        grace = entry.get("grace", DEFAULT_GRACE)
+        if not isinstance(grace, int) or isinstance(grace, bool) or grace <= 0:
+            raise UsageError(f"{where}: grace must be a positive number of seconds")
         platform = entry.get("platform", False)
         if not isinstance(platform, bool):
             raise UsageError(f"{where}: platform must be true or false")
@@ -182,6 +189,7 @@ def parse(data: dict[str, Any], source: str = "verify/layers.toml") -> Registry:
                 residue=residue,
                 platform=platform,
                 timeout=timeout,
+                grace=grace,
             )
         )
     return Registry(tuple(layers))

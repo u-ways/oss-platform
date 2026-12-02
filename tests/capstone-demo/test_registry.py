@@ -65,6 +65,8 @@ class RegistryTest(unittest.TestCase):
         self.assert_rejected(with_layer(residue=["pods:x"]), "unknown residue selector")
         self.assert_rejected(with_layer(residue=["namespace-label:novalue"]), "needs key=value")
         self.assert_rejected(with_layer(timeout=0), "timeout")
+        self.assert_rejected(with_layer(grace=0), "grace")
+        self.assert_rejected(with_layer(grace="1m"), "grace")
         self.assert_rejected(with_layer(may_skip=["three"]), "undeclared")
         self.assert_rejected(with_layer(command=[]), "command")
         self.assert_rejected(with_layer(id="Alpha"), "kebab-case")
@@ -85,6 +87,14 @@ class RegistryTest(unittest.TestCase):
             reg.select(["guardrail"])
         self.assertIn("unknown verify layer(s): guardrail", str(ctx.exception))
         self.assertIn("policy-guardrails", str(ctx.exception))
+
+    def test_grace_defaults_to_20_seconds_and_the_restoring_phases_get_longer(self) -> None:
+        reg = registry.load()
+        self.assertEqual(reg.get("capstone").grace, registry.DEFAULT_GRACE)
+        # the drill's restore and the team proof's clean-up take minutes (finding: a timeout must not
+        # kill them half way)
+        self.assertGreaterEqual(reg.get("drill").grace, 1200)
+        self.assertGreaterEqual(reg.get("team-lifecycle").grace, 600)
 
     def test_subset_keeps_registry_order(self) -> None:
         reg = registry.load()

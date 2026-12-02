@@ -157,9 +157,9 @@ all selected server layers in one delegated call, `just verify-layers <ids>`. Th
 one at a time on the server and prints one JSON document on stdout between the marker lines
 `--- capstone-rows begin ---` and `--- capstone-rows end ---` (logs on stderr), so any line the
 delegation itself prints cannot break parsing. The workstation bounds the call by the sum of the
-server layers' timeouts plus 180 s for the sync, merges the rows, renders the table, writes the
-report and sets the exit status. On the server, `just verify` runs the `server` and `any` layers and
-shows workstation layers as `SKIP (workstation only)`.
+server layers' timeouts and grace periods (D6) plus 180 s for the sync, merges the rows, renders
+the table, writes the report and sets the exit status. On the server, `just verify` runs the
+`server` and `any` layers and shows workstation layers as `SKIP (workstation only)`.
 
 The runner asks `run_here` from `scripts/lib/common.sh` (one `bash -c` call) where it is, so the
 bootstrap rules are never re-implemented. An interrupted hop has no TTY, so the remote layers finish
@@ -223,7 +223,12 @@ the capstone layer ever needs a throwaway object, it uses `verify-capstone-<6 he
 `oss-platform.dev/verify=capstone`.
 
 A layer that exceeds its timeout is started in its own process group, so the runner sends SIGTERM to
-the group, waits 20 s for its traps and `finally` blocks, then sends SIGKILL, then sweeps.
+the group, waits the layer's grace period for its traps and `finally` blocks, then sends SIGKILL,
+then sweeps. The grace is 20 s unless the registry sets `grace`: the drill's restore re-applies the
+record and waits for Healthy, and the team proof's clean-up brings ThunderID back and republishes
+the canonical teams, so they get 1200 s and 600 s, and the delegated call's bound adds every
+layer's grace to its timeout. The team proof turns SIGTERM and SIGHUP into the same interrupt as
+Ctrl+C, so its clean-up runs (review of pull request #18).
 
 ### D7. The golden path composes `osp`, `occ` and the release recipes
 
