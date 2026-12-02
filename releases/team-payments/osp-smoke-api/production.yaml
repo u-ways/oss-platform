@@ -18,4 +18,4 @@ spec:
       env:
         - key: OIDC_AUDIENCE
           value: oss-platform-automation
-  releaseName: osp-smoke-api-fdcb59895
+  releaseName: osp-smoke-api-796979fd89
