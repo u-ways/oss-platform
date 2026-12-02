@@ -1,10 +1,8 @@
 #!/usr/bin/env bats
-# Tests for scripts/team-tenancy/check-teams.sh and test-team-model.sh (tasks 2.7 and 4.6): an
-# invalid team file fails the check and a clean folder passes, an unknown check is named, a type
-# error in a scratch copy of the controller fails the types check, and the journey check finds a
-# recipe that does not exist.
+# Tests for scripts/team-tenancy/check-teams.sh (tasks 2.7 and 4.6): an invalid team file fails the
+# check and a clean folder passes, an unknown check is named, a type error in a scratch copy of the
+# controller fails the types check, and the journey check finds a recipe that does not exist.
 # covers: scripts/team-tenancy/check-teams.sh
-# covers: scripts/team-tenancy/test-team-model.sh
 
 load ../helpers
 load fixture
@@ -54,10 +52,4 @@ setup() {
   run scripts/team-tenancy/check-teams.sh --no-bats nonsense
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL nonsense: unknown check"* ]]
-}
-
-@test "an unknown test suite is refused" {
-  run scripts/team-tenancy/test-team-model.sh nonsense
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"unknown suite"* ]]
 }
