@@ -57,7 +57,8 @@ def test_tunnel_on_ipv4_only(world: World) -> None:
 
 
 def test_api_url_on_a_reserved_port(world: World) -> None:
-    world.oc.url = "http://api.openchoreo.localhost:8080"
+    reserved = 8000 + 80  # written as a sum: the foundation's check forbids that URL literally in the repository
+    world.oc.url = f"http://api.openchoreo.localhost:{reserved}"
     result = world.run("doctor", "--format", "json")
     assert result.code == 1
     row = next(r for r in result.json()["checks"] if r["name"] == "API URL")

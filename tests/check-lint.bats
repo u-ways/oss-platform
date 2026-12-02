@@ -106,6 +106,7 @@ lint() {
 dependabot_fixture() {
   mkdir -p "$FIX/.github" "$FIX/tools/.venv/bin" "$FIX/cli"
   cp "$REPO_ROOT/.github/dependabot.yml" "$FIX/.github/"
+  yq -i 'del(.updates[] | select(.directory == "/cli"))' "$FIX/.github/dependabot.yml"
   ln -s "$REPO_ROOT/tools/.venv/bin/check-jsonschema" "$FIX/tools/.venv/bin/check-jsonschema"
   printf 'version = 1\n' >"$FIX/tools/uv.lock"
   printf 'version = 1\n' >"$FIX/cli/uv.lock"
@@ -139,10 +140,11 @@ dependabot_fixture() {
 
 @test "the Dependabot config has weekly schedules, a 7-day cooldown, the label and commit prefixes" {
   config="$REPO_ROOT/.github/dependabot.yml"
-  [ "$(yq -r '[.updates[].package-ecosystem] | join(" ")' "$config")" = "github-actions uv" ]
+  [ "$(yq -r '[.updates[].package-ecosystem] | join(" ")' "$config")" = "github-actions uv uv" ]
+  [ "$(yq -r '[.updates[].directory] | join(" ")' "$config")" = "/ /tools /cli" ]
   [ "$(yq -r '[.updates[].schedule.interval] | unique | join(" ")' "$config")" = "weekly" ]
   [ "$(yq -r '[.updates[].cooldown.default-days] | unique | join(" ")' "$config")" = "7" ]
   [ "$(yq -r '[.updates[].labels[]] | unique | join(" ")' "$config")" = "dependencies" ]
-  [ "$(yq -r '[.updates[].commit-message.prefix] | join(" ")' "$config")" = "ci build" ]
+  [ "$(yq -r '[.updates[].commit-message.prefix] | join(" ")' "$config")" = "ci build build" ]
   [ "$(yq -r '.updates[0].groups.github-actions.patterns[0]' "$config")" = "*" ]
 }
