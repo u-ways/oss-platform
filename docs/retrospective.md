@@ -106,8 +106,10 @@ throwaway names first.
 
 ## Known limitations
 
-- **One CVE entry per repository.** The recorded scan of the newest release governs every tag of
-  that repository, including an older release a rollback re-binds (design D8).
+- **CVE entries are copied by hand, one per release.** `just record-policy-data` writes each
+  release's counts under its exact image, so a tag without a recorded scan (an older release a
+  rollback re-binds before its entry exists) is denied; the copy from CI to git is still a manual,
+  reviewed step (design D8).
 - **Unfixed findings are not counted.** Admission counts every critical finding but only the high
   findings that have a fix, because the template's Debian base carries high findings with no fix
   released.

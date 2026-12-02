@@ -359,17 +359,28 @@ the package and both remedies, unless the operator chose the workstation relay.
 
 ### Requirement: Lab policy data follows the guardrails data contract
 
-The run SHALL record the release's critical and high CVE counts under the image repository without
-tag or digest and its coverage under the full commit SHA, by editing the guardrails' data files and
-publishing them with `just apply-policies`, and SHALL prove admission before staging.
+The run SHALL record the release's CVE counts under the exact image reference without its digest,
+so the entry judges that release only, and its coverage under the full commit SHA, by editing the
+guardrails' data files and publishing them with `just apply-policies`, and SHALL prove admission
+before staging. The critical count SHALL be every non-excluded critical finding of the release's
+scan; the high count SHALL be every non-excluded high finding that has a fix, because high findings
+of the base image with no fix released cannot be removed by any release. The entry SHALL carry a
+comment naming the CI run it came from and how many unfixed high findings were left out.
 
 #### Scenario: New release data
 
 - **WHEN** the policy-data stage runs for image `ghcr.io/u-ways/osp-smoke-api:<sha>`
-- **THEN** the CVE data file holds `ghcr.io/u-ways/osp-smoke-api` with the counts from the scan, the
+- **THEN** the CVE data file holds `ghcr.io/u-ways/osp-smoke-api:<sha>` with the counts from the
+  scan by that rule and a comment naming the CI run and the unfixed high findings left out, the
   coverage data file holds `<sha>`, both edits are left in the working tree with the `git` lines to
   commit them, and a server dry run of a compliant `replicas: 0` Deployment with that image in a
   production-labelled throwaway namespace is admitted
+
+#### Scenario: Unscanned tag
+
+- **WHEN** a workload in staging or production uses a tag of the demo app that has no recorded scan,
+  such as an older release that a rollback binds
+- **THEN** no entry judges it, and the vulnerability-scan policy denies it for missing scan data
 
 #### Scenario: Image over the thresholds
 

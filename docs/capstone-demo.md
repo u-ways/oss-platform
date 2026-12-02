@@ -195,9 +195,10 @@ release, the drill and its restore.
 **Lab policy data (design D8).** `just record-policy-data` reads the release's own CI artefacts
 (`grype-image.scan.json`, the security workflow's normalised findings, and
 `test-reports/coverage.json`), counts every critical finding and every high finding that has a fix,
-writes them under the image's repository key and its commit, publishes them with
-`just apply-policies` and proves admission with a server dry run. It prints the `git add` line:
-commit the two constraint files together with the release record.
+writes them under the image's exact reference (`ghcr.io/u-ways/osp-smoke-api:<sha>`, with a comment
+naming the CI run and the unfixed high findings left out, so a tag never scanned is denied) and its
+commit, publishes them with `just apply-policies` and proves admission with a server dry run. It
+prints the `git add` line: commit the two constraint files together with the release record.
 
 ## Capstone drill
 

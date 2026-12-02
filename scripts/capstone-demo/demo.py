@@ -349,8 +349,8 @@ def policy_present(settings: caplib.Settings) -> str | None:
     image = recorded[1].split("@", 1)[0]
     sha = checks.image_tag(image)
     missing = []
-    if policy_data.image_key(image) not in policy_data.CVE_FILE.read_text(encoding="utf-8"):
-        missing.append(f"scan data for {policy_data.image_key(image)}")
+    if f'"{policy_data.scan_key(image)}":' not in policy_data.CVE_FILE.read_text(encoding="utf-8"):
+        missing.append(f"scan data for {policy_data.scan_key(image)}")
     if sha not in policy_data.COVERAGE_FILE.read_text(encoding="utf-8"):
         missing.append(f"coverage for {sha[:12]}")
     return ("missing " + " and ".join(missing) + ": run just record-policy-data") if missing else None

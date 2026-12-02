@@ -59,7 +59,7 @@ Facts that shape the approach:
 - **What the other layers provide.** Teams `platform`, `payments` and `catalogue` with namespaces
   `team-<name>`, `verify-teams` and the throwaway-team proof `test-team-tenancy`
   (`team-tenancy`). Five Gatekeeper constraints scoped by the environment label, scan data keyed by
-  the image repository without tag or digest and coverage keyed by the full commit SHA, both kept in
+  the image reference without its digest or by the repository and coverage keyed by the full commit SHA, both kept in
   the constraint files and published with `just apply-policies` (`policy-guardrails`). Falco with
   `verify-runtime-security`, `show-alerts` and `start-falco-demo`, which needs a TTY
   (`runtime-security`). One Prometheus, `openchoreo-observability-prometheus` on port 9091 in
@@ -271,20 +271,21 @@ The golden path follows it. `just record-policy-data <image> <sha>` (workstation
 1. Finds the head commit's `CI.yml` run and downloads, with `gh run download`, the container scan's
    normalised findings document (`oss-security-workflows/findings/v1`, artefact name from spike S6)
    and `test-reports/coverage.json`.
-2. Counts with the security workflow's own document: `counts.critical` and `counts.high`, which hold
-   every non-excluded finding whatever its fix state. The security workflow's container gate
-   (`CRITICAL|fixed`) reads the same document but only fails on fixable criticals, so an image can
-   pass CI and still be over the admission limits (0 critical, at most 3 high). That difference is
-   deliberate, and step 5 surfaces it before staging instead of at staging. Coverage is
-   `totals.percent_covered`, rounded down to one decimal.
+2. Counts from the security workflow's own findings document: every non-excluded critical finding
+   whatever its fix state, and every non-excluded high finding that has a fix (as built, spike S6:
+   the template's Debian base carries high findings with no fix released, which would deny every
+   release). The security workflow's container gate (`CRITICAL|fixed`) reads the same document but
+   only fails on fixable criticals, so an image can pass CI and still be over the admission limits (0
+   critical, at most 3 high). That difference is deliberate, and step 5 surfaces it before staging
+   instead of at staging. Coverage is `totals.percent_covered`, rounded down to one decimal.
 3. Validates the inputs (repository `^ghcr\.io/u-ways/[a-z0-9-]+$`, SHA 40 hex, counts non-negative
    integers) and edits two files with the pinned yq: `policies/vulnerability-scan/constraint.yaml`
-   sets `vulnerabilityData["ghcr.io/u-ways/osp-smoke-api"]` to the counts, updated in place, and
+   sets `vulnerabilityData["ghcr.io/u-ways/osp-smoke-api:<40-hex sha>"]` to the counts, updated in
+   place, with a comment naming the CI run and the unfixed high findings left out, and
    `policies/code-coverage/constraint.yaml` adds `coverageData["<40-hex sha>"]`. The CVE key is the
-   image reference with tag and digest removed, exactly as the guardrails' `image_key()` computes it;
-   a unit test runs a Python port of that regex
-   (`regex.replace(split(image, "@")[0], ":[^:/]+$", "")`) over the rendered image and asserts it
-   equals the key written.
+   exact image reference without its digest, the guardrails' `without_digest()`, which the policy
+   looks up before the repository key (`image_key()`); unit tests port both and check the template
+   still prefers the exact key.
 4. Runs `just apply-policies` (delegated, so the working tree with the edit is what is applied).
 5. Runs `just verify-image-admission <image> <sha>` (server): in a throwaway namespace
    `verify-capstone-<6 hex>` labelled `openchoreo.dev/environment=production` and
@@ -293,9 +294,11 @@ The golden path follows it. `just record-policy-data <image> <sha>` (workstation
    and `commit-sha` must be admitted; the namespace is deleted in a `trap`.
 6. Prints the `git add` lines for the two files and the release record.
 
-One entry per repository means the latest recorded scan governs every tag of that repository,
-including an older release that a rollback re-binds. The retrospective names this, and the real fix
-(signed scan and coverage attestations checked at admission, keyed by digest). Fallback when the
+One entry per release means a tag is admitted only with its own recorded scan: a tag that was never
+scanned, such as an older release that a rollback re-binds without its entry, is denied for missing
+scan data. (The first build keyed the repository, so the newest scan governed every tag; the review
+of pull request #18 changed it.) The entries are still copied by hand from CI; the retrospective
+names the real fix (signed scan and coverage attestations checked at admission, keyed by digest). Fallback when the
 artefacts are missing (S6): grype, pinned by digest in `versions.env`, on the workstation against the
 published image with the same counting rule, and coverage from the `Validate` job's summary.
 
@@ -816,8 +819,9 @@ Environment flags are not used for these options, because delegation drops works
   GitOps (OpenChoreo with Flux CD, promotion by pull request), admission data from scanner output
   (signed scan and coverage attestations checked at admission, keyed by digest, replacing the static
   maps and the D8 feed) and the OpenChoreo build plane (source-to-image in the workflow plane,
-  replacing the GitHub-build and GHCR-pull split). Known limitations include the per-repository CVE
-  entry (D8), the replica-count traffic split, and the automation client used for drill traffic.
+  replacing the GitHub-build and GHCR-pull split). Known limitations include the hand-copied, per-release CVE
+  entries (D8), the replica-count traffic split, and the admin-bound automation client used for
+  app traffic.
   `check-capstone` fails when one of those three next steps or one of the six questions is missing.
 
 ## Masterplan as built
@@ -843,7 +847,7 @@ Environment flags are not used for these options, because delegation drops works
 | delegation, versions, tool install, checks, docs | bootstrap-repository | `server` group shape, `run_here`, `scripts/on-server.sh`, `check-justfile.sh`, `versions.env`, `tools/` uv project, `check`, `check-tests` discovery, `export-diagrams` (1-based `--page-index`, `<base>-<slug>.png`), `.project-version`, `scripts/next-version.sh`, `docs/capstone.md` (seeded IDs, extended in place), `scripts/lib/report.sh` with `VERIFY_ROWS` rows (foundation), README and `AGENTS.md` pointers |
 | kubeconfig, ports, tunnels, teardown | add-platform-foundation | kubeconfig path above, `ports.tsv` rows `openchoreo` 8180, `apps` 19080, `grafana` 3000→30030, `rollouts` 3100→30031, `open-tunnels`, `verify-foundation` ids, `verify-tunnels`, `deploy-probe`, `delete-probe`, `delete-cluster`, `run-kubectl`, `scripts/lib/report.sh` |
 | OpenChoreo API, portal, ThunderID, `occ` | add-openchoreo-core | API `http://api.openchoreo.localhost:8180`, application URL pattern above, issuer, token and key-set URLs, the `oss-platform-automation` client and its secret in `oss-platform-system`, `login-occ`, `verify-openchoreo` ids, the platform bring-up recipe `create-platform` |
-| policy data, constraints, ids | add-policy-guardrails | `policies/vulnerability-scan/constraint.yaml` (`vulnerabilityData`, key = `image_key()`), `policies/code-coverage/constraint.yaml` (`coverageData`, key = 40-hex SHA), `apply-policies`, `check-policies`, `list-violations`, `verify-policies` ids, `verify-policies --require-rollouts` |
+| policy data, constraints, ids | add-policy-guardrails | `policies/vulnerability-scan/constraint.yaml` (`vulnerabilityData`, key = `without_digest()`, the exact reference), `policies/code-coverage/constraint.yaml` (`coverageData`, key = 40-hex SHA), `apply-policies`, `check-policies`, `list-violations`, `verify-policies` ids, `verify-policies --require-rollouts` |
 | Falco test and demo | add-runtime-security | `verify-runtime-security` ids, `show-alerts`, `start-falco-demo` (needs a TTY), `falco-test` |
 | Prometheus, Grafana, PromQL | add-observability | Prometheus URL above, data source uid `prometheus`, Secret `monitoring/grafana-admin`, `verify-promql` sets and check names, `query-prometheus` |
 | Rollout, analysis, releases | add-progressive-delivery | `deployment/rollout-service`, `success-rate`, `releases/<ns>/<c>/`, `release-canary c r [ns]`, `apply-release c [ns]`, `apply-releases`, `promote-rollout c [ns]`, `abort-rollout c [ns]`, `get-rollout c [ns]`, `apply-drill`, `import-rollout-probe` (fallback F-B only), `drill-canary` (probe only), `open-rollouts`, dashboard API on server `127.0.0.1:3100` |
@@ -979,11 +983,16 @@ and this section says so. The owning change wins where changes disagree.
   live: 47 of 200 answers on the canary (24%), promote to Healthy in 98 s, abort with 40/40 answers
   stable, and the analysis aborted a `FAULT_EVERY=2` canary 88 s after it started (load: 767
   answers 200, 108 answers 500). Re-applying the record always returned Healthy with no new canary.
-- **Release record not committed.** The golden path wrote `releases/team-payments/osp-smoke-api/`,
-  but its snapshot's image line (the app name ends in `api`, followed by `:` and a 40-hex commit)
-  matches the secrets scan's generic API-key rule. A false positive is fixed by rewording, which an
-  exported snapshot cannot be, and never by weakening the gate, so the record stays in the working
-  tree for the owner's decision; the policy data is committed.
+- **Secret-scan allowlist for commit-tagged images.** The release snapshot's image line and the
+  exact scan-data key (D8) are `ghcr.io/u-ways/osp-smoke-api:<40-hex commit>`; the app name ends in
+  `api`, so gitleaks' `generic-api-key` reads the commit as a key. Neither can be reworded (the
+  snapshot is exported, the key is what the policy looks up), so `.gitleaks.toml` extends the
+  default rules (all stay on) with two allowlists of that one rule, each scoped to one path and to a
+  line that is exactly such an image: `releases/<ns>/<component>/<release>.yaml` image lines and
+  `policies/vulnerability-scan/constraint.yaml` keys. This is the narrow allowlist
+  `bootstrap-repository`'s design names for such values; checked with the pinned gitleaks 8.30.1 on
+  the tree and the history, and against planted keys on the same lines and paths, which it still
+  reports. The release record is committed with the policy data.
 - **Portal (S8).** The catalogue API needs the portal's browser sign-in, so
   `golden-path.portal-shows-app` stays MANUAL.
 

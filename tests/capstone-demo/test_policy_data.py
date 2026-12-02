@@ -25,6 +25,13 @@ class CountingTest(unittest.TestCase):
         scan = json.loads((caphelp.FIXTURES / "grype-image.scan.json").read_text(encoding="utf-8"))
         self.assertEqual(policy_data.counts(scan), (1, 1))
 
+    def test_the_unfixed_highs_left_out_are_counted_for_the_comment(self) -> None:
+        scan = json.loads((caphelp.FIXTURES / "grype-image.scan.json").read_text(encoding="utf-8"))
+        self.assertEqual(policy_data.unfixed_highs(scan), 1)
+        comment = policy_data.note("https://example.invalid/run/7", 18)
+        self.assertIn("this tag only, from https://example.invalid/run/7", comment)
+        self.assertIn("(18 unfixed not counted)", comment)
+
     def test_unfixed_highs_are_not_counted_but_criticals_are(self) -> None:
         doc = {
             "schema": policy_data.FINDINGS_SCHEMA,
@@ -56,6 +63,15 @@ class KeyTest(unittest.TestCase):
         self.assertEqual(policy_data.image_key("registry.test:5000/x/y:1.2"), "registry.test:5000/x/y")
         self.assertEqual(policy_data.image_key("registry.test:5000/x/y"), "registry.test:5000/x/y")
 
+    def test_scan_key_is_the_exact_reference_the_policy_prefers(self) -> None:
+        # the policy's scan_entry() reads without_digest(image) before the repository key, so the entry
+        # judges this release only and an unscanned tag (an older release, a rollback) has no entry
+        self.assertEqual(policy_data.scan_key(IMAGE), IMAGE)
+        self.assertEqual(policy_data.scan_key(IMAGE + "@sha256:" + "a" * 64), IMAGE)
+        template = (caphelp.ROOT / "policies" / "vulnerability-scan" / "template.yaml").read_text(encoding="utf-8")
+        self.assertIn('without_digest(image) := split(image, "@")[0]', template)
+        self.assertIn("scan_entry(image) := scan_data[without_digest(image)]", template)
+
     def test_validation(self) -> None:
         policy_data.validate(IMAGE, SHA, 0, 3, 96.2)
         for image, sha in ((f"docker.io/x/y:{SHA}", SHA), (IMAGE, "abc"), (IMAGE, "0" * 40)):
@@ -85,15 +101,22 @@ class EditTest(unittest.TestCase):
         return caplib.run([YQ, "-o=json", expr, str(path)], timeout=30).stdout.strip()
 
     def test_writes_both_keys_and_updates_in_place(self) -> None:
-        policy_data.edit_files(IMAGE, SHA, 0, 2, 96.2, cve_file=self.cve, coverage_file=self.cov)
-        policy_data.edit_files(IMAGE, SHA, 1, 0, 96.2, cve_file=self.cve, coverage_file=self.cov)
+        comment = policy_data.note("https://example.invalid/run/7", 18)
+        policy_data.edit_files(IMAGE, SHA, 0, 2, 96.2, cve_file=self.cve, coverage_file=self.cov, comment=comment)
+        policy_data.edit_files(IMAGE, SHA, 1, 0, 96.2, cve_file=self.cve, coverage_file=self.cov, comment=comment)
         data = json.loads(self.read(self.cve, ".spec.parameters.vulnerabilityData"))
-        self.assertEqual(data["ghcr.io/u-ways/osp-smoke-api"], {"critical": 1, "high": 0})
+        self.assertEqual(data[IMAGE], {"critical": 1, "high": 0})
+        self.assertNotIn("ghcr.io/u-ways/osp-smoke-api", data)
         self.assertEqual(data["httpd"], {"critical": 2, "high": 4})
         coverage = json.loads(self.read(self.cov, ".spec.parameters.coverageData"))
         self.assertEqual(coverage[SHA], 96.2)
         self.assertIn(f'"{SHA}": 96.2', self.cov.read_text(encoding="utf-8"))
-        self.assertIn('"ghcr.io/u-ways/osp-smoke-api":', self.cve.read_text(encoding="utf-8"))
+        text = self.cve.read_text(encoding="utf-8")
+        self.assertIn(f'"{IMAGE}":', text)
+        # the comment sits right above the entry, once, however often the release is recorded
+        self.assertEqual(text.count("(18 unfixed not counted)"), 1)
+        self.assertIn(f"# every critical finding, and the high findings that have a fix (18 unfixed not counted).\n"
+                      f'      "{IMAGE}":', text)
 
     def test_a_numeric_looking_commit_stays_a_string(self) -> None:
         sha = "1234567e" + "0" * 32
@@ -152,8 +175,8 @@ class RecordTest(unittest.TestCase):
             return caplib.Result(argv, 1, "", "unexpected")
 
         with mock.patch.dict(os.environ, {"GH_TOKEN": "test-token-value"}):
-            critical, high, percent, url = policy_data.release_data("u-ways/osp-smoke-api", SHA, runner)
-        self.assertEqual((critical, high, percent, url), (1, 1, 96.2, "https://example.invalid/run/7"))
+            got = policy_data.release_data("u-ways/osp-smoke-api", SHA, runner)
+        self.assertEqual(got, (1, 1, 1, 96.2, "https://example.invalid/run/7"))
 
 
 if __name__ == "__main__":

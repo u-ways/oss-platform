@@ -5,9 +5,13 @@ the server.
 The release's scan and coverage come from its own CI run: the container scan's normalised findings
 document (oss-security-workflows/findings/v1, artefact `grype-image.scan.json`) and
 `test-reports/coverage.json`. They are written with the pinned yq into
-policies/vulnerability-scan/constraint.yaml (key: the image without tag or digest, as the policy's
-image_key() computes it) and policies/code-coverage/constraint.yaml (key: the 40-hex commit),
-published with `just apply-policies`, and proven with a server dry run before staging.
+policies/vulnerability-scan/constraint.yaml and policies/code-coverage/constraint.yaml (key: the
+40-hex commit), published with `just apply-policies`, and proven with a server dry run before
+staging. The scan key is the exact image reference without its digest
+(`ghcr.io/u-ways/<app>:<sha>`, the policy's without_digest()), which the policy prefers over a
+repository key: the entry judges the scanned release only, so a tag that was never scanned, such as
+an older release a rollback re-binds, has no entry and is denied. Each entry carries a comment
+naming its CI run and the counting rule.
 
 Counting rule (spike S6): every non-excluded critical finding, and every non-excluded high finding
 that has a fix. The demo image's Debian base carries high findings with no fix released (18 of
@@ -47,6 +51,12 @@ def image_key(image: str) -> str:
     return re.sub(r":[^:/]+$", "", image.split("@", 1)[0])
 
 
+def scan_key(image: str) -> str:
+    """The key the scan data is written under: a port of the policy's without_digest(), the exact
+    reference of the scanned release, which the policy looks up before the repository key."""
+    return image.split("@", 1)[0]
+
+
 def counts(document: Mapping[str, Any]) -> tuple[int, int]:
     """(critical, high) from a findings/v1 document, by the counting rule above."""
     if document.get("schema") != FINDINGS_SCHEMA:
@@ -61,6 +71,20 @@ def counts(document: Mapping[str, Any]) -> tuple[int, int]:
         elif severity == "HIGH" and finding.get("fixable"):
             high += 1
     return critical, high
+
+
+def unfixed_highs(document: Mapping[str, Any]) -> int:
+    """The non-excluded high findings without a fix, which the counting rule leaves out."""
+    return sum(
+        1 for f in document.get("findings", []) or []
+        if not f.get("excluded") and str(f.get("severity", "")).upper() == "HIGH" and not f.get("fixable")
+    )
+
+
+def note(url: str, unfixed: int) -> str:
+    """The comment above a scan entry: where the counts come from and how they were counted."""
+    return (f"Scan results of this tag only, from {url or 'its CI run'}:\n"
+            f"every critical finding, and the high findings that have a fix ({unfixed} unfixed not counted).")
 
 
 def coverage(document: Mapping[str, Any]) -> float:
@@ -89,14 +113,18 @@ def edit_files(
     image: str, sha: str, critical: int, high: int, percent: float,
     runner: Callable[..., caplib.Result] = caplib.run,
     cve_file: pathlib.Path = CVE_FILE, coverage_file: pathlib.Path = COVERAGE_FILE,
+    comment: str = "",
 ) -> list[str]:
-    """Set the scan counts under the image's repository key (updated in place) and add the
-    coverage under the commit; values reach yq through the environment, never the expression."""
+    """Set the scan counts under the image's exact key (updated in place, with the comment above
+    it) and add the coverage under the commit; values reach yq through the environment, never the
+    expression."""
     validate(image, sha, critical, high, percent)
-    env = dict(os.environ, KEY=image_key(image), SHA=sha, CRITICAL=str(critical), HIGH=str(high), COVERAGE=str(percent))
+    env = dict(os.environ, KEY=scan_key(image), SHA=sha, CRITICAL=str(critical), HIGH=str(high), COVERAGE=str(percent),
+               NOTE=comment)
+    entry = ".spec.parameters.vulnerabilityData[strenv(KEY)]"
     edits = [
-        (cve_file, '.spec.parameters.vulnerabilityData[strenv(KEY)] = {"critical": (strenv(CRITICAL) | tonumber), '
-                   '"high": (strenv(HIGH) | tonumber)} | (.spec.parameters.vulnerabilityData[strenv(KEY)] | key) style="double"'),
+        (cve_file, f'{entry} = {{"critical": (strenv(CRITICAL) | tonumber), "high": (strenv(HIGH) | tonumber)}} '
+                   f'| ({entry} | key) style="double" | ({entry} | key) head_comment = strenv(NOTE)'),
         # A quoted key: a commit made only of digits and one "e" would otherwise read back as a number.
         (coverage_file, '.spec.parameters.coverageData[strenv(SHA)] = (strenv(COVERAGE) | tonumber) '
                         '| (.spec.parameters.coverageData[strenv(SHA)] | key) style="double"'),
@@ -154,20 +182,23 @@ def unpack(data: bytes, member: str) -> bytes:
         return archive.read(names[0])
 
 
-def release_data(repository: str, sha: str, runner: Callable[..., caplib.Result] = caplib.run) -> tuple[int, int, float, str]:
+def release_data(
+    repository: str, sha: str, runner: Callable[..., caplib.Result] = caplib.run
+) -> tuple[int, int, int, float, str]:
+    """(critical, fixable high, unfixed high, coverage, CI run URL) of a release's own CI run."""
     run = ci_run(repository, sha, runner)
     scan = json.loads(unpack(artefact(repository, run["id"], SCAN_ARTEFACT, runner), SCAN_ARTEFACT))
     cov = json.loads(unpack(artefact(repository, run["id"], COVERAGE_ARTEFACT, runner), "coverage.json"))
     critical, high = counts(scan)
-    return critical, high, coverage(cov), str(run.get("html_url", ""))
+    return critical, high, unfixed_highs(scan), coverage(cov), str(run.get("html_url", ""))
 
 
 def record(image: str, sha: str, runner: Callable[..., caplib.Result] = caplib.run) -> str:
     """The whole of `just record-policy-data`: read, edit, publish, prove admission."""
     repository = image_key(image).removeprefix("ghcr.io/")
-    critical, high, percent, url = release_data(repository, sha, runner)
-    log(f"    {image}: {critical} critical, {high} fixable high, coverage {percent}% ({url})")
-    files = edit_files(image, sha, critical, high, percent, runner)
+    critical, high, unfixed, percent, url = release_data(repository, sha, runner)
+    log(f"    {image}: {critical} critical, {high} fixable high ({unfixed} unfixed not counted), coverage {percent}% ({url})")
+    files = edit_files(image, sha, critical, high, percent, runner, comment=note(url, unfixed))
     applied = runner(["just", "apply-policies"], timeout=900)
     if not applied.ok:
         raise CheckFailed(f"just apply-policies failed: {applied.why()}")
@@ -176,7 +207,8 @@ def record(image: str, sha: str, runner: Callable[..., caplib.Result] = caplib.r
         raise CheckFailed(f"admission dry run denied {image}: {caplib.first_line(admitted.stdout + admitted.stderr)}")
     print(f"git add {' '.join(files)}")
     print(f'git commit -m "chore(policies): record the scan and coverage of {repository.split("/")[-1]} {sha[:12]}"')
-    return f"{critical} critical, {high} fixable high, coverage {percent}%; admitted by a production dry run"
+    return (f"{critical} critical, {high} fixable high ({unfixed} unfixed not counted), coverage {percent}% under "
+            f"{scan_key(image)}; admitted by a production dry run")
 
 
 def main(args: Sequence[str]) -> int:

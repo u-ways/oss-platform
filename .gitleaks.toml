@@ -1,0 +1,30 @@
+# gitleaks settings of this repository; the shared security workflow extends this file. Every
+# default rule stays on. Each allowlist below is scoped to one rule, one place and one exact line
+# shape, and says why that line is not a secret (OpenSpec change add-capstone-demo, design "As
+# built"; bootstrap-repository's design names this file as the place for such an exception).
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+# A release record's snapshot (releases/<namespace>/<component>/<release>.yaml, written by
+# `just release-canary`) holds the release's image, ghcr.io/u-ways/<app>:<40-hex commit>. When the
+# app's name ends in "api", the rule reads the commit after "-api:" as a key assignment. The
+# exported snapshot cannot be reworded, so only a line that is exactly such an image is allowed.
+[[rules.allowlists]]
+description = "Release snapshots: the image line, an image tagged with its 40-hex commit"
+condition = "AND"
+paths = ['''^releases/[^/]+/[^/]+/[^/]+\.yaml$''']
+regexTarget = "line"
+regexes = ['''^\s*image:\s*ghcr\.io/u-ways/[a-z0-9-]+(/[a-z0-9-]+)*:[0-9a-f]{40}\s*$''']
+
+# The vulnerability-scan data is keyed by the exact image of each scanned release
+# ("ghcr.io/u-ways/<app>:<40-hex commit>":), written by `just record-policy-data`; the same rule
+# reads an "-api:" app's key the same way. Only a line that is exactly such a key is allowed.
+[[rules.allowlists]]
+description = "Vulnerability-scan data: a key that is an image tagged with its 40-hex commit"
+condition = "AND"
+paths = ['''^policies/vulnerability-scan/constraint\.yaml$''']
+regexTarget = "line"
+regexes = ['''^\s*"ghcr\.io/u-ways/[a-z0-9-]+(/[a-z0-9-]+)*:[0-9a-f]{40}":\s*$''']
