@@ -70,9 +70,11 @@ class SchemaModelParity(unittest.TestCase):
         self.assertEqual(set(doc), {"name", "displayName", "description", "codeowners", "members", "quota"})
         self.assertTrue(all(not h.startswith("@") for h in doc["codeowners"]))
 
-    def test_seeded_teams_pass_both(self):
+    def test_seeded_and_added_teams_pass_both(self):
+        """The three seeded teams are there and every team file passes both validators; adding or
+        removing a valid team must not fail the check."""
         files = sorted((tthelp.ROOT / "teams").glob("*.yaml"))
-        self.assertEqual([f.stem for f in files], ["catalogue", "payments", "platform"])
+        self.assertLessEqual({"catalogue", "payments", "platform"}, {f.stem for f in files})
         for path in files:
             with self.subTest(team=path.name):
                 self.assertTrue(schema_accepts(path))

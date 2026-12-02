@@ -82,9 +82,12 @@ setup() {
   [ "$output" = "no teams" ]
 }
 
-@test "the repository's teams/ renders the three seeded teams" {
+@test "the repository's teams/ renders the three seeded teams, and any added team" {
   unset TEAMS_DIR
   run scripts/team-tenancy/render-source.sh --validate
   [ "$status" -eq 0 ]
-  [ "$output" = $'valid: catalogue\nvalid: payments\nvalid: platform' ]
+  for team in catalogue payments platform; do
+    grep -qx "valid: $team" <<<"$output"
+  done
+  run ! grep -v '^valid: [a-z0-9-]*$' <<<"$output"
 }
