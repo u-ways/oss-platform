@@ -12,7 +12,7 @@ Usage: kubectl logs … -c falco | falco_alerts.py [--namespace NS] [--rule RULE
   --scope pods (the default) keeps only alerts with Kubernetes metadata (a pod's namespace);
   all also keeps alerts from the k3d node and the host.
 Output: tsv  one line per alert: time, priority, rule, <namespace>/<pod>, command line ("-" for
-             a missing value)
+             a missing value; a control character shows as an escape such as \\x1b)
         json one JSON object per line: time, priority, rule, ns, pod, pid, proc, uid,
              container_id, cmdline, output
 Exit codes: 0 (also when nothing matched); 2 bad usage.
@@ -164,14 +164,27 @@ def filter_alerts(
     return out
 
 
+def _escape(ch: str) -> str:
+    code = ord(ch)
+    return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}" if code < 0x10000 else f"\\U{code:08x}"
+
+
+def printable(text: str) -> str:
+    """The text with every character that is not printable, but a tab, shown as an escape (\\x1b,
+    \\u202e, …). Alert fields such as the command line are chosen by whoever runs the process, so an
+    escape or control sequence in them must never reach the operator's terminal as it is."""
+    return "".join(ch if ch.isprintable() or ch == "\t" else _escape(ch) for ch in text)
+
+
 def _cell(value: Any) -> str:
     if value is None:
         return MISSING
-    return " ".join(str(value).split()) or MISSING
+    return printable(" ".join(str(value).split())) or MISSING
 
 
 def format_tsv(alert: Alert) -> str:
-    """time, priority, rule, <namespace>/<pod>, command line; tabs and newlines folded to spaces."""
+    """time, priority, rule, <namespace>/<pod>, command line; tabs and newlines folded to spaces, and
+    every other character that is not printable escaped."""
     where = f"{_cell(alert.namespace)}/{_cell(alert.pod)}"
     return "\t".join([_cell(alert.time), _cell(alert.priority), _cell(alert.rule), where, _cell(alert.cmdline)])
 

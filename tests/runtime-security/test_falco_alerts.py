@@ -97,6 +97,21 @@ class FormatTest(unittest.TestCase):
         _, out = run_cli("--pid", "4242", "--rule", "Root process in workload container")
         self.assertEqual(len(out.rstrip("\n").split("\t")), 5)
 
+    def test_control_characters_are_escaped(self):
+        """A command line is chosen by whoever runs the process: an escape sequence in it must not
+        erase or rewrite the operator's terminal lines, nor set its title."""
+        line = json.dumps({"time": "2099-12-02T02:00:09Z", "priority": "Warning", "rule": "Root process in workload container",
+                           "output_fields": {"k8s.ns.name": "team-a", "k8s.pod.name": "p\u202e",
+                                             "proc.cmdline": "miner \x1b[1A\x1b[2K\x1b]0;pwned\x07"}})
+        _, out = run_cli(lines=[line])
+        self.assertEqual(out, "2099-12-02T02:00:09Z\tWarning\tRoot process in workload container\t"
+                              "team-a/p\\u202e\tminer \\x1b[1A\\x1b[2K\\x1b]0;pwned\\x07\n")
+        self.assertTrue(all(ch.isprintable() or ch in "\t\n" for ch in out))
+
+    def test_printable_keeps_text_and_tabs(self):
+        self.assertEqual(falco_alerts.printable("a\tb é ✓"), "a\tb é ✓")
+        self.assertEqual(falco_alerts.printable("\x00\x7f\u2028\U000e0001"), "\\x00\\x7f\\u2028\\U000e0001")
+
     def test_json_format(self):
         _, out = run_cli("--format", "json", "--namespace", "falco-test")
         rows = [json.loads(line) for line in out.splitlines()]
