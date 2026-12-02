@@ -2,7 +2,7 @@
 
 | Status | Date | Owner | Deciders | Ticket |
 | --- | --- | --- | --- | --- |
-| Accepted | 2026-12-01 | u-ways | u-ways | none |
+| Accepted | 2026-12-02 | u-ways | u-ways | none |
 
 ## Problem statement
 
