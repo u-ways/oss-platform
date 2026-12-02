@@ -3,7 +3,7 @@ name = "osp-cli"
 version = "0.1.0"
 description = "osp: the oss-platform developer CLI (create, own and register apps on OpenChoreo)."
 readme = "README.md"
-license = "Apache-2.0"
+license = "MIT"
 requires-python = ">=3.14"
 # Exact pins: a remote `uv tool install` resolves from this metadata, not from uv.lock, while
 # `just install-osp` adds the lock's versions as constraints (design D10). A packaging test keeps

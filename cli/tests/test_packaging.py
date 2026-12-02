@@ -40,6 +40,12 @@ def test_a_hand_edited_pin_is_caught() -> None:
     assert any(lock.get(name) != version for name, version in pins(pyproject).items())
 
 
+def test_licence_matches_the_repository() -> None:
+    licence = tomllib.loads((CLI / "pyproject.toml").read_text())["project"]["license"]
+    assert licence == "MIT"
+    assert (CLI.parent / "LICENSE").read_text().startswith("MIT License")
+
+
 def test_dev_tools_match_the_shared_tools_project() -> None:
     shared = tomllib.loads((CLI.parent / "tools" / "pyproject.toml").read_text())["project"]["dependencies"]
     dev = tomllib.loads((CLI / "pyproject.toml").read_text())["dependency-groups"]["dev"]
