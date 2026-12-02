@@ -334,3 +334,43 @@ class EngineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ImageStageTest(unittest.TestCase):
+    def path(self, runner: Any, relay: bool) -> GoldenPath:
+        path = GoldenPath(SETTINGS, True, relay, runner=runner, kube=caphelp.FakeKube())
+        path._token = ("token-value", path.clock())
+        return path
+
+    def test_public_package(self) -> None:
+        with mock.patch("cluster.ghcr_pullable", lambda repository, tag: True):
+            self.assertIn("pullable anonymously", self.path(caphelp.FakeRunner(), False).image_stage("a" * 40))
+
+    def test_private_package_without_relay_names_both_remedies(self) -> None:
+        runner = caphelp.FakeRunner()
+        with mock.patch("cluster.ghcr_pullable", lambda repository, tag: False), self.assertRaises(caplib.CheckFailed) as ctx:
+            self.path(runner, False).image_stage("a" * 40)
+        self.assertIn("make it public once in the GitHub UI", str(ctx.exception))
+        self.assertIn("--relay=yes", str(ctx.exception))
+        self.assertEqual(runner.calls, [])
+
+    def test_relay_keeps_credentials_on_the_workstation(self) -> None:
+        seen: list[tuple[list[str], dict[str, Any]]] = []
+
+        def runner(argv: list[str], **kwargs: Any) -> caplib.Result:
+            seen.append((argv, kwargs))
+            out = json.dumps({"steps": []}) if argv[:3] == ["osp", "app", "create"] else ""
+            return caplib.Result(argv, 0, out, "")
+
+        with mock.patch("cluster.ghcr_pullable", lambda repository, tag: False), mock.patch.dict(os.environ, {"GH_TOKEN": "gh-secret"}):
+            detail = self.path(runner, True).image_stage("a" * 40)
+        self.assertIn("relayed through the workstation", detail)
+        login = next(kw for argv, kw in seen if argv[:2] == ["docker", "login"])
+        self.assertEqual(login["input"], "gh-secret")
+        config = login["env"]["DOCKER_CONFIG"]
+        self.assertFalse(os.path.exists(config))
+        stream = next(argv for argv, kw in seen if argv[0] == "bash")
+        self.assertNotIn("gh-secret", " ".join(stream))
+        self.assertIn(["just", "import-image", f"ghcr.io/u-ways/{SETTINGS.app}:{'a' * 40}"], [argv for argv, _ in seen])
+        resume = [kw for argv, kw in seen if argv[:3] == ["osp", "app", "create"]][-1]
+        self.assertEqual(resume["env"]["OSP_PULL_CHECK"], "warn")

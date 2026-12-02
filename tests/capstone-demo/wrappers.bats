@@ -2,6 +2,12 @@
 # Tests for the shell wrappers of scripts/capstone-demo/: each one cds to the repository root and
 # execs the standard-library Python with the system python3 (-B, so nothing is written next to the
 # code), passing its command and arguments unchanged (add-capstone-demo design D4).
+# covers: scripts/capstone-demo/capstone.sh
+# covers: scripts/capstone-demo/verify-layers.sh
+# covers: scripts/capstone-demo/drill-capstone.sh
+# covers: scripts/capstone-demo/verify-image-admission.sh
+# covers: scripts/capstone-demo/import-image.sh
+# covers: scripts/capstone-demo/run-demo-step.sh
 
 load ../helpers
 

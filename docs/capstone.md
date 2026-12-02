@@ -191,8 +191,8 @@ by `just render-capstone`; `just check` fails when they drift.
 
 ## Links
 
-- Latest evidence: [`docs/evidence/capstone-proof.md`](evidence/capstone-proof.md), written by
-  `just record-evidence`.
+- Latest evidence: `docs/evidence/capstone-proof.md`, written by `just record-evidence` from the
+  newest complete, passing `just prove-capstone` run.
 - Operator guide: [`docs/capstone-demo.md`](capstone-demo.md); demo script:
   [`docs/demo-script.md`](demo-script.md); retrospective: [`docs/retrospective.md`](retrospective.md).
 - Masterplan: [`docs/masterplan.drawio`](masterplan.drawio), exported to

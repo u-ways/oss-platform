@@ -77,7 +77,7 @@ OpenChoreo in the team's project and waits until it runs in `development`. Insta
 The platform doubles as a platform-engineering capstone. [`docs/capstone.md`](docs/capstone.md)
 maps every capstone item to its code and the check that proves it; `just verify` proves the
 platform in one table, and `just prove-capstone` runs the end-to-end proof whose latest result is
-in [`docs/evidence/capstone-proof.md`](docs/evidence/capstone-proof.md). The ten-minute demo is
+in `docs/evidence/capstone-proof.md` once `just record-evidence` has written it. The ten-minute demo is
 [`docs/demo-script.md`](docs/demo-script.md), the operator guide
 [`docs/capstone-demo.md`](docs/capstone-demo.md), and what we learnt
 [`docs/retrospective.md`](docs/retrospective.md).

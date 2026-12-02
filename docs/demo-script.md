@@ -20,8 +20,8 @@ over the previous release. The architecture and the map of capstone items are in
 3. Browser tabs: the portal at <http://openchoreo.localhost:8180> (signed in), Grafana at
    <http://localhost:3000> (dashboard "Platform / Workload pods", environment production, and
    "Argo Rollouts"), the Rollouts dashboard at <http://localhost:3100/rollouts> (the production
-   namespace of team payments), and [`docs/evidence/capstone-proof.md`](evidence/capstone-proof.md)
-   for fallbacks.
+   namespace of team payments), and `docs/evidence/capstone-proof.md` (or the latest
+   `.evidence/capstone/*-prove/report.md`) for fallbacks.
 4. A terminal that is a real TTY for the `falco` step.
 
 ## Script
