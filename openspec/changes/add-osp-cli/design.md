@@ -619,7 +619,7 @@ evaluate endpoint unavailable to developers, the fallback is a read of the targe
 - A packaging test asserts the exact runtime pins in `pyproject.toml` equal the versions in `uv.lock`.
 - An autouse fixture blocks sockets, so the suite cannot reach the network.
 - Live verification (task group 13) runs on the workstation against the real platform and a dedicated smoke app;
-  it is not part of `just check`.
+  it is not part of `just check`. The parts that need the app moved to `add-capstone-demo` (tasks 1.12 to 1.15).
 
 ## Spike results (2026-12-02)
 
@@ -641,7 +641,7 @@ are in `cli/tests/fixtures/openchoreo/` and `cli/tests/fixtures/github/`; the sp
 | 1.2 Portal | The portal catalogue lists `component:team-payments/osp-spike` with owner `group:default/team-payments` and system `payments`, about 2 s after the Component was created | No change (the Group entity itself stays unresolved while `portal-groups` is SKIP) |
 | 1.2 Login | `occ login` completes its PKCE flow through the tunnel (callback on `127.0.0.1`), and writes `~/.openchoreo/config`, which `osp` reads without changing it | No fallback |
 | 1.3 Teams | The archived `team-tenancy` spec and `teams/README.md` match D5 (flat fields, `team-<name>`, project `<name>` of `team-project`, owner `group:default/team-<name>`, apps as Components in the team project, no role bindings or Projects created by tools) | Fixtures copied to `cli/tests/fixtures/platform/` |
-| 1.4 GitHub | Pending: creating `u-ways/osp-smoke-api` was refused by the session's permission system, so the bootstrap, verified-commit, package-visibility and pull-request paths were not exercised on a live repository. GHCR behaves as D's facts say for the cases available: the anonymous token request answers 403 for the missing package and 200 (manifest `HEAD` 200) for the public template image | Recorded as pending in the pull request; the fakes follow the template's specs |
+| 1.4 GitHub | Not run: creating `u-ways/osp-smoke-api` was refused by the permission system of both implementing sessions, so the bootstrap, verified-commit, package-visibility and pull-request paths were not exercised on a live repository. GHCR behaves as the facts above say for the cases available: the anonymous token request answers 403 for the missing package and 200 (manifest `HEAD` 200) for the public template image | Moved to `add-capstone-demo` task 1.12 with the live runs of group 13 (its tasks 1.13 to 1.15); the fakes follow the template's specs |
 
 ## Contracts with other changes
 

@@ -528,6 +528,12 @@ description included), counts as the go-ahead. The owner may instead point `app`
 no further public repository exists; it then shares that repository with those checks, which also
 move it between teams. The package's visibility is changed only by the owner, by hand.
 
+`osp-cli`'s live checks that need a real app (`add-osp-cli` tasks 1.4 and 13.2 to 13.7: the GitHub
+path, the real create and its re-runs, the listing with a registered app and the transfers) were
+not run before that change was archived, because no session could create the smoke repository.
+They moved here as tasks 1.12 to 1.15 and run against this change's demo app under the same
+go-ahead.
+
 Without the go-ahead, the build takes the park path: every task that needs no new repository goes
 ahead (runner, registry, platform checks, catalogue, docs, masterplan); spikes S5, S6 and S7 run
 read-only against the template repository's own CI artefacts and a local run of its image on the
