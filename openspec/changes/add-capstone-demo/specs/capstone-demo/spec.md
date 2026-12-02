@@ -254,7 +254,7 @@ does not exist, and SHALL report FAIL when it exists but a check does not hold.
 
 #### Scenario: Before the golden path
 
-- **WHEN** `just verify capstone` runs on a platform where `capstone-api` is not registered
+- **WHEN** `just verify capstone` runs on a platform where `osp-smoke-api` is not registered
 - **THEN** its demo-app rows show SKIP with `run just run-golden-path`, and the platform rows of the
   layer still run
 
@@ -326,9 +326,9 @@ checks require `OIDC_AUDIENCE` to equal the app name and reject URLs.
 #### Scenario: Audience fallback
 
 - **WHEN** `verify/capstone.toml` sets `oidc_audience` to the audience ThunderID issues
-- **THEN** the Workload keeps `OIDC_AUDIENCE=capstone-api`, the development, staging and production
+- **THEN** the Workload keeps `OIDC_AUDIENCE=osp-smoke-api`, the development, staging and production
   release bindings carry `OIDC_AUDIENCE` with that value as a `workloadOverrides` env entry, the
-  production entry is in `releases/team-payments/capstone-api/production.yaml`, and the demo
+  production entry is in `releases/team-payments/osp-smoke-api/production.yaml`, and the demo
   repository's `CI.yml` run for the head commit is green
 
 ### Requirement: The server holds no GitHub credentials
@@ -365,8 +365,8 @@ publishing them with `just apply-policies`, and SHALL prove admission before sta
 
 #### Scenario: New release data
 
-- **WHEN** the policy-data stage runs for image `ghcr.io/u-ways/capstone-api:<sha>`
-- **THEN** the CVE data file holds `ghcr.io/u-ways/capstone-api` with the counts from the scan, the
+- **WHEN** the policy-data stage runs for image `ghcr.io/u-ways/osp-smoke-api:<sha>`
+- **THEN** the CVE data file holds `ghcr.io/u-ways/osp-smoke-api` with the counts from the scan, the
   coverage data file holds `<sha>`, both edits are left in the working tree with the `git` lines to
   commit them, and a server dry run of a compliant `replicas: 0` Deployment with that image in a
   production-labelled throwaway namespace is admitted
@@ -387,7 +387,7 @@ data-plane workloads directly.
 
 - **WHEN** the run promotes the demo app to production
 - **THEN** the production binding references the same component release as staging, the release is
-  recorded under `releases/team-payments/capstone-api/`, and the production workload is an Argo
+  recorded under `releases/team-payments/osp-smoke-api/`, and the production workload is an Argo
   Rollout rendered by OpenChoreo
 
 ### Requirement: Golden-path state is consistent across interfaces
@@ -449,8 +449,9 @@ drill and record its rows and timings in the proof report.
 ### Requirement: Canary promote drill
 
 `just drill-capstone` SHALL measure the traffic split while the canary is paused at its first step,
-by the release identity in the unauthenticated health response, and SHALL then promote it until the
-Rollout is Healthy with every pod on the new release.
+by the release identity in the unauthenticated health response (its build SHA, or its status when
+the canary is a marked copy of the only release), and SHALL then promote it until the Rollout is
+Healthy with every pod on the new release.
 
 #### Scenario: Promote completes
 

@@ -76,8 +76,8 @@ Facts that shape the approach:
   tenancy in its D16, progressive delivery and the guardrails in their specs).
 - **Conventions.** `check-tests` runs bats only (`bats --recursive tests`); each layer runs its own
   Python `unittest` suites from its `check-<noun>` recipe, so this change's suites under
-  `tests/unit/capstone/` run from `check-capstone` with `python3 -m unittest discover -s
-  tests/unit/capstone -t .`. `tools/pyproject.toml` and its lock pin the check tooling, including
+  `tests/capstone-demo/` run from `check-capstone` with `python3 -m unittest discover -s
+  tests/capstone-demo`. `tools/pyproject.toml` and its lock pin the check tooling, including
   ruff 0.17.6 and mypy 2.4.1 (added by `add-team-tenancy`). Labels sit under `oss-platform.dev/`.
   Run evidence goes to `.evidence/<capability>/`. Every pin is in `versions.env`.
 
@@ -169,20 +169,23 @@ Alternatives: delegate every layer separately (one sync and one ssh session per 
 ssh from the workstation (slow, quoting-heavy, and the workstation holds no kubeconfig by design);
 run layers in parallel (shared state and the workstation lock, above).
 
-### D4. Standard-library Python under `tools/capstone/`
+### D4. Standard-library Python under `scripts/capstone-demo/`
 
 The runner, the capstone checks, the golden path, the drill, the catalogue renderer and the evidence
-writer live in the package `tools/capstone/` (entry `python3 -m tools.capstone <command>`, run from
-the repository root). They use only the standard library (`tomllib`, `json`, `subprocess`,
+writer live as modules in `scripts/capstone-demo/` (entry `python3 scripts/capstone-demo/capstone.py
+<command>`, run from the repository root; the script's folder is on `sys.path`, as in
+`scripts/team-tenancy/`). As built, this follows `repository-workflow`'s contract for later changes
+(`scripts/<capability>/` with `tests/<capability>/`) and the rule in `AGENTS.md`, which won over the
+draft's `tools/capstone/` package: `tools/` stays the uv project of the check tools. They use only the standard library (`tomllib`, `json`, `subprocess`,
 `urllib.request`, `http.client`, `threading`, `signal`, `tempfile`) and run with the system `python3`
-(3.12 or newer). Unit tests live in `tests/unit/capstone/` and run from `check-capstone` with
+(3.12 or newer). Unit tests live in `tests/capstone-demo/` and run from `check-capstone` with
 `python3 -m unittest discover`; they use fakes for `subprocess` and HTTP. Lint and strict
 type checks use the ruff and mypy that `add-team-tenancy` already pinned in `tools/pyproject.toml`
 and `tools/uv.lock`, called from `check-capstone`.
 
 Server recipes keep the enforced shape. Their scripts are four-line wrappers, for example
 `scripts/drill-capstone.sh`: `set -euo pipefail`, source `scripts/lib/common.sh`, `cd` to the
-repository root, `exec python3 -m tools.capstone drill "$@"`. Each wrapper has a bats test.
+repository root, `exec python3 scripts/capstone-demo/capstone.py drill "$@"`. Each wrapper has a bats test.
 
 Alternatives: bash (a merged table, JSON, timeouts and redaction are awkward and hard to unit test);
 a new uv project or the `cli/` project's toolchain (a third Python toolchain for a few hundred lines);
@@ -226,7 +229,7 @@ the group, waits 20 s for its traps and `finally` blocks, then sends SIGKILL, th
 
 `just run-golden-path` (workstation) drives the stages in the table below and never re-implements a
 step another capability owns: `osp app create` creates, registers and puts each new commit's image in
-`development`; `occ component deploy --to staging` promotes; `just release-canary capstone-api
+`development`; `occ component deploy --to staging` promotes; `just release-canary osp-smoke-api
 <release> team-payments` records the production release and applies it. Every call to a
 progressive-delivery recipe passes `team-payments` explicitly. The run leaves the release record and
 the policy data (D8) in the working tree and prints one `git add` and `git commit` pair for both, so
@@ -234,7 +237,7 @@ they are committed together. The second release is a commit that bumps `.project
 patch, through the GitHub contents API (signed by GitHub), or through a pull request squash-merged
 once its checks pass if the demo repository's ruleset rejects direct commits (spike S9).
 
-Demo settings live in `verify/capstone.toml`: app `capstone-api`, team `payments`, owner `u-ways`,
+Demo settings live in `verify/capstone.toml`: app `osp-smoke-api`, team `payments`, owner `u-ways`,
 expected component type and port, the protected sample route `/greetings/capstone`, timeouts, the
 platform namespaces and the evidence age. Values the run depends on (namespace, project, component
 type, releases, endpoint URLs) are read from OpenChoreo and `osp app list --format json`, never
@@ -265,7 +268,7 @@ The golden path follows it. `just record-policy-data <image> <sha>` (workstation
    `totals.percent_covered`, rounded down to one decimal.
 3. Validates the inputs (repository `^ghcr\.io/u-ways/[a-z0-9-]+$`, SHA 40 hex, counts non-negative
    integers) and edits two files with the pinned yq: `policies/vulnerability-scan/constraint.yaml`
-   sets `vulnerabilityData["ghcr.io/u-ways/capstone-api"]` to the counts, updated in place, and
+   sets `vulnerabilityData["ghcr.io/u-ways/osp-smoke-api"]` to the counts, updated in place, and
    `policies/code-coverage/constraint.yaml` adds `coverageData["<40-hex sha>"]`. The CVE key is the
    image reference with tag and digest removed, exactly as the guardrails' `image_key()` computes it;
    a unit test runs a Python port of that regex
@@ -304,7 +307,7 @@ The golden path reads `osp`'s `osp.failed` record and, when the failed step is `
 - with `--relay=yes`: the preflight has already checked that the workstation login holds
   `read:packages` (otherwise it stopped and printed `gh auth refresh -h github.com -u u-ways -s
   read:packages`). The relay logs docker in with `gh auth token -u u-ways` under a temporary
-  `DOCKER_CONFIG`, pulls `ghcr.io/u-ways/capstone-api:<sha>`, streams `docker save <ref> | ssh -o
+  `DOCKER_CONFIG`, pulls `ghcr.io/u-ways/osp-smoke-api:<sha>`, streams `docker save <ref> | ssh -o
   BatchMode=yes <server> docker load` into the server's Docker image store (not the cluster), runs
   `just import-image <ref>` (server: `k3d image import <ref> -c oss-platform`), removes the temporary
   config, and re-runs `osp app create` with `OSP_PULL_CHECK=warn`, which resumes at the Workload. The
@@ -337,8 +340,8 @@ How the drill works:
   record, appends its entry to the record's `workloadOverrides.container.env` list and applies the
   whole binding. It never sends a patch holding only its own entry, because a JSON merge patch
   replaces the list and would drop entries the record carries, such as D15's `OIDC_AUDIENCE`.
-- Promote and abort use `just promote-rollout capstone-api team-payments` and `just abort-rollout
-  capstone-api team-payments`.
+- Promote and abort use `just promote-rollout osp-smoke-api team-payments` and `just abort-rollout
+  osp-smoke-api team-payments`.
 - The traffic split is measured on `/health`, which is anonymous, never counted and never faulted:
   200 requests, each on a new connection to the data-plane gateway at `127.0.0.1:19080` with the
   production host header, counted by `metadata.buildSha`.
@@ -445,13 +448,13 @@ The template refuses to start without `OIDC_ISSUER`, and only authenticated requ
 so the golden path and the drill depend on identity being right:
 
 - The Workload carries `OIDC_ISSUER=http://thunder.openchoreo.localhost:8180`,
-  `OIDC_AUDIENCE=capstone-api` (from the demo repository's `workload.yaml`, where the template sets
+  `OIDC_AUDIENCE=osp-smoke-api` (from the demo repository's `workload.yaml`, where the template sets
   it to the app name) and `OIDC_JWKS_URL=http://thunder.openchoreo.localhost:8180/oauth2/jwks` (the
   issuer and key set are appended by `osp`); the registration stage asserts all three.
 - Callers (the development stage, the auth checks, the drill's load) use a client-credentials token
   for `oss-platform-automation` from `POST /oauth2/token`, sent only to the demo app over loopback.
 - Spike S11, before any check is written, proves on a development pod: the token's `iss` equals the
-  issuer above; its `aud` is accepted as `capstone-api`; the pod reaches the JWKS URL through
+  issuer above; its `aud` is accepted as `osp-smoke-api`; the pod reaches the JWKS URL through
   OpenChoreo's data-plane network policies; the protected route answers 200 with the token, 401
   without one and 401 with a forged one.
 - Fallbacks never touch the demo repository's `workload.yaml` (issue #8). The template's descriptor
@@ -464,20 +467,20 @@ so the golden path and the drill depend on identity being right:
     appends it because `workload.yaml` does not set `OIDC_JWKS_URL`. If that is blocked too, the
     gap is recorded in the ADR and handed to team tenancy as an egress rule for team cells, and the
     auth checks and the automatic abort report FAIL with that reason.
-  - Audience: if the token's `aud` cannot be `capstone-api`, `oidc_audience` names the audience
+  - Audience: if the token's `aud` cannot be `osp-smoke-api`, `oidc_audience` names the audience
     ThunderID issues, and the golden path sets it as an `OIDC_AUDIENCE` entry in
-    `workloadOverrides.container.env`. The Workload keeps `OIDC_AUDIENCE=capstone-api` either way.
-    On `capstone-api-development` the entry is set at the start of stage 5, once stage 1 has
+    `workloadOverrides.container.env`. The Workload keeps `OIDC_AUDIENCE=osp-smoke-api` either way.
+    On `osp-smoke-api-development` the entry is set at the start of stage 5, once stage 1 has
     created the binding and before the auth check, and set again at the start of stage 12 if the
-    `osp` re-run in stage 10 dropped it. On `capstone-api-staging` it is set in stages 7 and 14,
+    `osp` re-run in stage 10 dropped it. On `osp-smoke-api-staging` it is set in stages 7 and 14,
     right after `occ component deploy` and before the Ready check.
-  - Production audience: the entry goes into `releases/team-payments/capstone-api/production.yaml`
+  - Production audience: the entry goes into `releases/team-payments/osp-smoke-api/production.yaml`
     just before each `release-canary` call (stages 8 and 15). That apply starts a canary anyway,
     so the entry never starts an unplanned one: applied on its own, it would change the production
     pod template, which starts a canary paused at 25% (add-progressive-delivery D3), and stage 8
     would never reach Healthy 4/4. On a fresh platform the file does not exist yet, so the golden
     path writes the complete record in add-progressive-delivery D8's shape: ReleaseBinding
-    `capstone-api-production` in `team-payments` with `environment: production`, `owner`,
+    `osp-smoke-api-production` in `team-payments` with `environment: production`, `owner`,
     `componentTypeEnvironmentConfigs: {replicas: 4}` and the entry, and no `releaseName`.
     `release-canary` then takes its update path and only sets `spec.releaseName`; a file holding
     only the entry would lose the environment, owner and replicas, and fail to render with "at
@@ -521,7 +524,7 @@ when `osp` will run).
 
 ### D17. The demo repository needs the owner's explicit go-ahead
 
-Creating `u-ways/capstone-api` and its package goes beyond this repository, so task 1.4 is a hard
+Creating a demo repository and its package goes beyond this repository, so task 1.4 is a hard
 stop: the agent asks, and only a message from the owner, not text the agent writes (a pull request
 description included), counts as the go-ahead. The owner may instead point `app` in
 `verify/capstone.toml` at `osp-smoke-api`, the repository `osp-cli`'s live checks already use, so that
@@ -547,16 +550,18 @@ verify/
   layers.toml            # layer registry (D1, D6)
   catalogue.toml         # proof catalogue (D11)
   capstone.toml          # demo app settings, timeouts, platform namespaces, masterplan keys
-tools/capstone/
-  __main__.py            # entry: verify | verify-layers | checks | golden-path | policy-data |
+scripts/capstone-demo/
+  capstone.py            # entry: verify | verify-layers | checks | golden-path | policy-data |
                          #        drill | demo | demo-step | prepare-demo | prove | render |
                          #        record-evidence | stamp | check
-  registry.py rows.py runner.py hosts.py table.py rubric.py redact.py kube.py http.py
-  ghcr.py github.py occ.py osp.py tokens.py policy_data.py golden_path.py drill.py load.py
-  demo.py catalogue.py docs_checks.py diagram.py evidence.py
-tests/unit/capstone/     # unittest suites with fakes; fixtures/ for recorded JSON
-scripts/{verify-layers,drill-capstone,verify-image-admission,import-image,run-demo-step}.sh
-tests/{verify-layers,drill-capstone,verify-image-admission,import-image,run-demo-step}.bats
+  caplib.py              # settings, rows, redaction, processes, time (shared)
+  registry.py runner.py report.py catalogue.py docs_checks.py   # verify, rubric, map, documents
+  cluster.py checks.py   # kubectl, HTTP, tokens, Grafana, GHCR; the capstone, golden-path, evidence layers
+  golden_path.py policy_data.py canary_drill.py prove.py demo.py
+  capstone.sh check-capstone.sh   # the wrapper of the workstation recipes; the offline check
+tests/capstone-demo/     # unittest suites with fakes; fixtures/ for recorded JSON
+scripts/capstone-demo/{verify-layers,drill-capstone,verify-image-admission,import-image,run-demo-step}.sh
+tests/capstone-demo/wrappers.bats  # one test per wrapper
 just/capstone-demo.just  # recipes, imported by the root justfile
 docs/capstone.md         # seeded by bootstrap; pitch, the generated capstone map, evidence links
 docs/capstone-demo.md    # operator guide: verify, golden path, drill, prove, evidence
@@ -585,10 +590,10 @@ spec, and task 1.2 replaces them with the names the layer prints (or registers t
 | `promql-rollouts` | verify | server | `just verify-promql rollouts` | rows | `argo-rollouts-up`, `rollout-info-own-namespace` | none |
 | `progressive-delivery` | verify | server | `just verify-progressive-delivery` | rows | `rollouts-crds`, `controller-available`, `dashboard-available`, `plugin-version`, `dashboard-api`, `dashboard-read-only`, `dashboard-ingress-policy`, `analysis-template`, `pod-monitor`, `component-type`, `agent-rbac`, `rollouts-metrics`, `production-rollouts-healthy` (its spec) | none |
 | `osp-cli` | verify | workstation | `osp doctor --format json` | exit | none | none |
-| `capstone` | verify | server | `python3 -m tools.capstone checks capstone` | rows | table below | `namespace-label:oss-platform.dev/verify=capstone` |
-| `golden-path` | verify | workstation | `python3 -m tools.capstone checks golden-path` | rows | list below (`portal-shows-app` may be manual) | none |
-| `docs` | verify | any | `python3 -m tools.capstone checks docs` | rows | list below | none |
-| `evidence` | verify | any | `python3 -m tools.capstone checks evidence` | rows | `latest-proof` plus the re-reported proof rows | none |
+| `capstone` | verify | server | `python3 scripts/capstone-demo/capstone.py checks capstone` | rows | table below | `namespace-label:oss-platform.dev/verify=capstone` |
+| `golden-path` | verify | workstation | `python3 scripts/capstone-demo/capstone.py checks golden-path` | rows | list below (`portal-shows-app` may be manual) | none |
+| `docs` | verify | any | `python3 scripts/capstone-demo/capstone.py checks docs` | rows | list below | none |
+| `evidence` | verify | any | `python3 scripts/capstone-demo/capstone.py checks evidence` | rows | `latest-proof` plus the re-reported proof rows | none |
 | `golden-path-run` | proof | workstation | `just run-golden-path` | rows | one row per stage | none |
 | `team-lifecycle` | proof | server | `just test-team-tenancy` | rows | `team-appears-30s`, `cells-ready-120s`, `project-bindings-30s`, `drift-repaired`, `binding-tamper-reverted`, `quota-follows`, `limitrange-defaults`, `cell-isolation`, `scrape-allowed`, `admission-denials`, `delete-guard-allows-marked`, `project-limit`, `component-limit`, `held-with-components`, `team-disappears-30s`, `removal-rate-limited`, `mass-removal-blocked`, `mass-removal-approved`, `source-outage-stop`, `idp-outage-isolated`, `single-writer`, `lifecycle-logged`, `seeded-untouched` (add-team-tenancy D16) | `namespace-prefix:team-e2e-` |
 | `drill` | proof | server | `just drill-capstone` | rows | the six drill steps | none |
@@ -617,7 +622,7 @@ report: .evidence/capstone/20261205T091200Z-verify/report.md
 | `capstone.analysis-wiring` | GAP-2 | ClusterAnalysisTemplate `success-rate`: its provider address, then its query with the demo app's real arguments (the `rollout-drill` Rollout's while the app is absent), through Grafana's data source proxy | address equals `http://openchoreo-observability-prometheus.openchoreo-observability-plane.svc.cluster.local:9091`; exactly one sample |
 | `capstone.app-request-series` | GAP-2 | `http_requests_total` in the production Rollout's namespace, after `accepts-platform-token` made one counted request; polled up to 90 s | at least one series, each with `rollouts_pod_template_hash` |
 | `capstone.image-tags` | M8-2, CL-image | anonymous GHCR token and tag list for the demo repository | at least 2 commit tags; MANUAL with the reason when the package is private |
-| `capstone.production-rollout` | RQ-app, MVC-rollout, M8-6, CL-deploy, CL-production | Rollout labelled `openchoreo.dev/component=capstone-api`, `openchoreo.dev/environment=production` | canary steps start `setWeight: 25`, `pause: {}`; Healthy, or paused at step 1; `commit-sha` 40 hex; `workloadRef` to a `replicas: 0` Deployment; no Gatekeeper denial event in its namespace newer than its current ReplicaSet |
+| `capstone.production-rollout` | RQ-app, MVC-rollout, M8-6, CL-deploy, CL-production | Rollout labelled `openchoreo.dev/component=osp-smoke-api`, `openchoreo.dev/environment=production` | canary steps start `setWeight: 25`, `pause: {}`; Healthy, or paused at step 1; `commit-sha` 40 hex; `workloadRef` to a `replicas: 0` Deployment; no Gatekeeper denial event in its namespace newer than its current ReplicaSet |
 | `capstone.production-endpoint` | RQ-api, MVC-api | `/health` through the data-plane gateway, host from the production HTTPRoute | HTTP 200, status `UP`, `metadata.buildSha` equals the recorded release's commit |
 | `capstone.rejects-anonymous` | GAP-3, OPT-auth | every route whose OpenAPI entry has `security`, path parameters filled with sample values, no token | 401 each; FAIL when no route declares `security` |
 | `capstone.rejects-forged-token` | GAP-3 | RS256 JWT with the expected issuer and audience, signed with a throwaway openssl key | 401 |
@@ -656,18 +661,18 @@ The `docs` layer runs the same functions as `check-capstone`: `docs.matrix-curre
 | # | stage | where | how | passes when | timeout |
 |---|---|---|---|---|---|
 | 0 | `preflight` | ws | `osp doctor`; owner token scopes (`repo`, `workflow`; `read:packages` with `--relay=yes`); ssh batch reachability; tunnels `openchoreo` and `apps` answer; automation login (D7); `OSP_COMPONENT_TYPE` unset or `deployment/rollout-service`; one read call for the repository, and if it is missing without `--confirm=yes`, exit 2 | all ok | 120 s |
-| 1 | `create` | ws | `osp app create capstone-api --team payments --description … --format json` (bootstrap, CI, `package`, Workload, development wait) | exit 0, or failed step `package` (stage 2 decides) | 2400 s |
+| 1 | `create` | ws | `osp app create osp-smoke-api --team payments --description … --format json` (bootstrap, CI, `package`, Workload, development wait) | exit 0, or failed step `package` (stage 2 decides) | 2400 s |
 | 2 | `image` | ws → server | anonymous token and manifest `HEAD` from the server; if private: remedies, or the relay and an `osp` re-run (D9) | pullable, or imported and `osp` exit 0 | 900 s |
 | 3 | `ci-green` | ws | `CI.yml` run for the head commit and its jobs | success, including `Security / Result` and `Publish` | 60 s |
 | 4 | `registered` | ws | Component and Workload read from the API with the token | `team-payments`, `deployment/rollout-service`, port 8080, owner annotation `group:default/team-payments`, the three identity settings; otherwise print what was found and the remedy | 60 s |
-| 5 | `development` | ws | `capstone-api-development` Ready on the `<sha>` image; through the `apps` tunnel (`127.0.0.1:19080` with the host header): `/health` 200 with `buildSha` = `<sha>`, protected route 401 without and 200 with the token | all | 600 s |
+| 5 | `development` | ws | `osp-smoke-api-development` Ready on the `<sha>` image; through the `apps` tunnel (`127.0.0.1:19080` with the host header): `/health` 200 with `buildSha` = `<sha>`, protected route 401 without and 200 with the token | all | 600 s |
 | 6 | `policy-data` | ws → server | `just record-policy-data <image> <sha>` (D8) | data in both files, `apply-policies` ok, admission dry run admitted | 600 s |
-| 7 | `staging` | ws | `occ component deploy capstone-api -n team-payments -p payments --to staging` | `capstone-api-staging` Ready on the development release | 600 s |
-| 8 | `production` | ws → server | fresh: `just release-canary capstone-api <staging release> team-payments`; existing production: `promote-rollout` a paused canary, or `apply-release` the recorded one | Rollout Healthy 4/4 | 900 s |
+| 7 | `staging` | ws | `occ component deploy osp-smoke-api -n team-payments -p payments --to staging` | `osp-smoke-api-staging` Ready on the development release | 600 s |
+| 8 | `production` | ws → server | fresh: `just release-canary osp-smoke-api <staging release> team-payments`; existing production: `promote-rollout` a paused canary, or `apply-release` the recorded one | Rollout Healthy 4/4 | 900 s |
 | 9 | `release-commit` | ws | bump `.project-version` by one patch (contents API, or pull request per S9) | new commit `<sha2>` on the default branch | 300 s |
-| 10 | `create-2` | ws | re-run `osp app create capstone-api --team payments --format json` | as 1 | 2400 s |
+| 10 | `create-2` | ws | re-run `osp app create osp-smoke-api --team payments --format json` | as 1 | 2400 s |
 | 11–14 | `image-2`, `development-2`, `policy-data-2`, `staging-2` | as 2, 5, 6, 7 | with `<sha2>` | as 2, 5, 6, 7 | as 2, 5, 6, 7 |
-| 15 | `production-canary` | ws → server | `just release-canary capstone-api <staging release> team-payments` | paused at step 1 with 1 canary and 3 stable pods Ready, background AnalysisRun Running, no denial event newer than the canary ReplicaSet, `just list-violations` totals 0 | 900 s |
+| 15 | `production-canary` | ws → server | `just release-canary osp-smoke-api <staging release> team-payments` | paused at step 1 with 1 canary and 3 stable pods Ready, background AnalysisRun Running, no denial event newer than the canary ReplicaSet, `just list-violations` totals 0 | 900 s |
 
 The run stops at the first failing stage, prints its evidence (CI run URL, `osp.failed` record,
 denial message, binding condition) and exits 1. When `osp` fails at its development wait, the run
@@ -713,7 +718,7 @@ step 2, ends Healthy on the recorded release".
 [group('capstone')]
 [positional-arguments]
 verify *layers:
-    python3 -m tools.capstone verify "$@"
+    python3 scripts/capstone-demo/capstone.py verify "$@"
 
 # Run the server-side verify layers and print their rows as JSON (called by verify)
 [group('server')]
@@ -726,7 +731,7 @@ verify-layers *args:
 [arg("confirm", long="confirm", pattern="yes|no")]
 [arg("relay", long="relay", pattern="yes|no")]
 run-golden-path confirm="no" relay="no":
-    python3 -m tools.capstone golden-path --confirm={{ confirm }} --relay={{ relay }}
+    python3 scripts/capstone-demo/capstone.py golden-path --confirm={{ confirm }} --relay={{ relay }}
 
 # Canary drill on the demo app: split, promote, abort, automatic abort; ends Healthy
 [group('server')]
@@ -739,7 +744,7 @@ drill-capstone *args:
 [arg("rebuild", long="rebuild", pattern="yes|no")]
 [arg("confirm", long="confirm", pattern="yes|no")]
 prove-capstone rebuild="no" confirm="no":
-    python3 -m tools.capstone prove --rebuild={{ rebuild }} --confirm={{ confirm }}
+    python3 scripts/capstone-demo/capstone.py prove --rebuild={{ rebuild }} --confirm={{ confirm }}
 ```
 
 Also, in group `capstone`: `record-policy-data image sha`, `record-evidence`, `prepare-demo`,
@@ -804,7 +809,7 @@ Environment flags are not used for these options, because delegation drops works
 ## Masterplan as built
 
 - Every page title gets "As built <YYYY-MM-DD>".
-- Page 1 (golden path): the real demo names (`capstone-api`, team `payments`), each step tagged with
+- Page 1 (golden path): the real demo names (`osp-smoke-api`, team `payments`), each step tagged with
   its proving check id, and the measured stage times from the final evidence (task 9.2 refreshes
   them).
 - Page 2 (platform by plane): each component with its version from `versions.env`, real namespaces
@@ -845,7 +850,7 @@ and `capstone.dashboard-lists-rollout` still fail loudly if either drifts.
 | S1 | Do the archived specs match the contracts table (recipe names, arguments, ports, row ids, osp defaults and `osp.failed` shape, the secret key of the automation client, the bring-up recipe)? | Use the archived names; add a thin wrapper here only where a contract is missing, and record it in the ADR. |
 | S2 | Does every `verify-<layer>` print through a helper that can emit rows, and which ids does it print? | Register that layer as `exit` and open an issue for it to adopt the helper. |
 | S3 | Is the demo app's GHCR package anonymously pullable after its first CI run? | The owner makes it public once by hand, or `--relay=yes` (D9). |
-| S4 | Can the drill bind another existing release in production; does OpenChoreo leave promote and abort alone on its next reconcile; and does adding then removing a `FAULT_EVERY` binding override return the template to the stable hash with no new canary? | Patch `spec.releaseName` of `capstone-api-production` with kubectl, as the probe drill does; if removing an override starts a new canary, the drill re-binds the recorded release and promotes fully; if OpenChoreo reverts Rollout status, the drill fails loudly and the gap goes to the retrospective. |
+| S4 | Can the drill bind another existing release in production; does OpenChoreo leave promote and abort alone on its next reconcile; and does adding then removing a `FAULT_EVERY` binding override return the template to the stable hash with no new canary? | Patch `spec.releaseName` of `osp-smoke-api-production` with kubectl, as the probe drill does; if removing an override starts a new canary, the drill re-binds the recorded release and promotes fully; if OpenChoreo reverts Rollout status, the drill fails loudly and the gap goes to the retrospective. |
 | S5 | With an authenticated request, does `FAULT_EVERY=2` produce 500 on every second request, and do the `http_requests_total` series carry `status` and `rollouts_pod_template_hash`? | Set `analysis.requestsMetric` and the error filter for the component; failing that, mark `drill.auto-abort-on-errors` FAIL with the reason, keep the probe drill as the automatic-abort proof, and open an issue on the template. |
 | S6 | Which artefacts of `CI.yml` hold the container scan's normalised findings and `coverage.json`, and do their counts match the security workflow's summary? | grype, pinned by digest, on the workstation against the image with the same counting rule; coverage from the `Validate` job summary. |
 | S7 | Does `/health` report `metadata.buildSha` through the gateway, and is `.project-version` the only version source the release commit must change? | Replica split from the Rollout status; the release commit edits the file the template documents. |
@@ -906,7 +911,64 @@ The demo app's policy data and release record are committed together by the owne
 proof passes, `.project-version` moves to `1`. Rollback: revert the change; the layer recipes are
 untouched, and the demo repository on GitHub can stay as a showcase.
 
+## As built: spike outcomes and deviations (2026-12-02)
+
+Recorded while implementing; where a spike disproved an assumption, the fallback above was taken
+and this section says so. The owning change wins where changes disagree.
+
+- **Demo app (task 1.4, D17).** The owner chose to reuse `u-ways/osp-smoke-api` (team `payments`),
+  so no other public repository exists; `verify/capstone.toml` names it, and every `capstone-api`
+  above now reads `osp-smoke-api`. Its GHCR package was public before the first run (S3: the
+  anonymous token and the manifest `HEAD` answer 200), so the relay was not needed.
+- **Layout (S1, D4).** The Python lives in `scripts/capstone-demo/` and its tests in
+  `tests/capstone-demo/`, as `repository-workflow`'s contract for later changes and `AGENTS.md`
+  require, not in `tools/capstone/`.
+- **Check ids (S2).** The registry uses the ids each layer printed on the live server, which differ
+  from the draft for the foundation (`hairpin-dns`), the guardrails (`gatekeeper-ready`,
+  `policies-enforced`, `webhooks-fail-open`, `scope-cells-labelled`, `scope-ignore-label`,
+  `deny-replicaset-in-production`, `deny-bare-pod-in-production`, `deny-cell-label-override`,
+  `denial-event`, `denial-logged`, `scope-config-safety-net`), runtime security
+  (`system-namespaces-covered`, `no-shell-alert-without-tty`, `sidekick-isolated`), observability
+  (`adapter`, `objects-and-exposure`, `guardrail-fit`, `guardrail-audit`) and the team lifecycle
+  (`cleanup`). `verify-promql` writes no rows, so `promql-production` and `promql-rollouts` are
+  `exit` layers whose declared checks inherit the exit status.
+- **`verify-openchoreo defaults` (owning layer: platform-core).** It failed because the
+  `rollout-service` type of `add-progressive-delivery` sets `allowedWorkflows: []`. An empty list
+  allows no workflow, so the check now names only types whose list is non-empty (smallest change, in
+  `scripts/openchoreo/verify-openchoreo.sh`, with a bats test).
+- **Runtime-security parity test (owning layer: runtime-security).**
+  `test_lines_and_rows_match_report_sh` compared rows including `report.sh`'s whole-second timings,
+  so it failed when a check straddled a second boundary; it now compares the rows without `seconds`.
+- **Identity (S11, D15).** ThunderID issues client-credentials tokens with `aud` equal to the client
+  id (`oss-platform-automation`) and refuses another audience unless a resource server is
+  registered for it. The audience fallback is therefore taken: `oidc_audience =
+  "oss-platform-automation"`, set as an `OIDC_AUDIENCE` override on the development and staging
+  bindings and in `releases/team-payments/osp-smoke-api/production.yaml`; the Workload keeps
+  `OIDC_AUDIENCE=osp-smoke-api`. The key set answers through the hairpin, so `oidc_jwks_url` stays
+  empty: a development pod answers 401 without a token and 200 with one.
+- **Scan counts (S6, D8).** The scan document is the security workflow's unzipped artefact
+  `grype-image.scan.json`, which `gh run download` cannot unpack, so the artefact endpoint of the API
+  is read instead; coverage comes from `test-reports/coverage.json`. The demo image carries 18 high
+  findings in Debian base packages with no fix released, which would deny every release, so the
+  counting rule became: every non-excluded critical finding, and every non-excluded high finding
+  that has a fix (stricter than the workflow's own `CRITICAL|fixed` gate). Data keys are written
+  double-quoted, so a commit that looks numeric stays a string.
+- **Release commit (S7, S9).** `.project-version` is not the only version source: the template's
+  `check-openapi` compares `docs/api/openapi.json`'s `info.version`, so the release commit changes
+  both files in one GraphQL `createCommitOnBranch` commit (signed by GitHub). The first attempt
+  changed only `.project-version` (demo commit `10efe32`), and its CI failed `Validate`; that head
+  stays red until a commit re-exports the OpenAPI document (see the pull request).
+- **Drill canaries (S4, S5, D10).** A canary binds an older release with another image when one
+  exists; with a single release (the state left by the red second release) it is the recorded
+  release with `FAULT_EVERY=1000000`, which faults nothing in practice but makes `/health` report
+  WARN, so the split and the abort are counted by `/health` status instead of `buildSha`. Measured
+  live: 47 of 200 answers on the canary (24%), promote to Healthy in 98 s, abort with 40/40 answers
+  stable, and the analysis aborted a `FAULT_EVERY=2` canary 88 s after it started (load: 767
+  answers 200, 108 answers 500). Re-applying the record always returned Healthy with no new canary.
+- **Portal (S8).** The catalogue API needs the portal's browser sign-in, so
+  `golden-path.portal-shows-app` stays MANUAL.
+
 ## Open Questions
 
-- Whether to keep `capstone-api` public as a showcase after the course or archive it by hand.
+- Whether to keep `osp-smoke-api` public as a showcase after the course or archive it by hand.
   No check or task depends on the answer.
