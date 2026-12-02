@@ -1,0 +1,23 @@
+# The drill's workload (design D12). @@ROLLOUT_PROBE_IMAGE@@ is replaced with the pin from
+# versions.env by `just apply-drill`. Every canary of the drill is a production workloadOverrides
+# env change (APP_VERSION, FAULT_EVERY), never an edit of this file.
+apiVersion: openchoreo.dev/v1alpha1
+kind: Workload
+metadata:
+  name: rollout-drill
+  namespace: default
+spec:
+  owner:
+    componentName: rollout-drill
+    projectName: rollout-drill
+  endpoints:
+    http:
+      type: HTTP
+      port: 8080
+  container:
+    image: "@@ROLLOUT_PROBE_IMAGE@@"
+    env:
+      - key: APP_VERSION
+        value: "1.0.0"
+      - key: FAULT_EVERY
+        value: "0"

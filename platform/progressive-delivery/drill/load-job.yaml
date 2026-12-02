@@ -1,0 +1,45 @@
+# The drill's traffic (design D12 of add-progressive-delivery): a short-lived Job in the component's
+# namespace that runs the probe's load mode against the component's Service, a new connection per
+# request so the split follows the pods. OpenChoreo's policy admits same-namespace pods on the
+# endpoint port. drill.py sets the name, namespace, image, arguments and deadline; the Job is
+# throwaway, labelled for the capstone's sweep and removed five minutes after it finishes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pd-load
+  namespace: default
+  labels:
+    oss-platform.dev/verify: progressive-delivery
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 300
+  activeDeadlineSeconds: 120
+  template:
+    metadata:
+      labels:
+        oss-platform.dev/verify: progressive-delivery
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: load
+          image: probe
+          args: [load]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi

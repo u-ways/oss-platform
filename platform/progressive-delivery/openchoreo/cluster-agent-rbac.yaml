@@ -1,0 +1,29 @@
+# OpenChoreo's data-plane cluster agent applies every rendered object with its own RBAC, and its
+# stock ClusterRole has no argoproj.io rules (design D11 of add-progressive-delivery). This grants
+# Rollouts only: the analysis template is platform-owned and never rendered by a component. A
+# separate role, so a chart upgrade cannot wipe it. NetworkPolicies need nothing new.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: oss-platform:cluster-agent-rollouts
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [rollouts]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oss-platform:cluster-agent-rollouts
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: oss-platform:cluster-agent-rollouts
+subjects:
+  - kind: ServiceAccount
+    name: cluster-agent-dataplane
+    namespace: openchoreo-data-plane

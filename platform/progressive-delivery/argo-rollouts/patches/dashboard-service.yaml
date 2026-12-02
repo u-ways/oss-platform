@@ -1,0 +1,13 @@
+# The dashboard is published on the foundation's port registry row "rollouts": NodePort 30031,
+# which k3d binds on the server's 127.0.0.1:3100 (platform/foundation/ports.tsv).
+apiVersion: v1
+kind: Service
+metadata:
+  name: argo-rollouts-dashboard
+spec:
+  type: NodePort
+  ports:
+    - port: 3100
+      protocol: TCP
+      targetPort: 3100
+      nodePort: 30031

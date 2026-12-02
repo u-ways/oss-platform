@@ -1,9 +1,12 @@
 # yamllint rules for every tracked *.yml and *.yaml file (just check-lint yamllint).
 extends: default
 
-# Vendored upstream files stay byte-identical to their release (just check-openchoreo).
+# Vendored upstream files stay byte-identical to their release (just check-openchoreo), and release
+# snapshots are written by `just release-canary` from the cluster as they are (releases/README.md).
 ignore: |
   platform/openchoreo/defaults/upstream/
+  releases/*/*/*.yaml
+  !releases/*/*/production.yaml
 
 rules:
   document-start: disable

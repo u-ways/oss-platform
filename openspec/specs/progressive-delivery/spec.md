@@ -1,4 +1,4 @@
-# Spec Delta
+# progressive-delivery Specification
 
 ## Purpose
 
@@ -7,7 +7,7 @@ Rollouts canaries that pause for a human, roll back on their own when Prometheus
 version failing or cannot measure it, and are recorded in git, with dashboard and metrics
 evidence.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Pinned and verified Argo Rollouts installation
 The platform SHALL install Argo Rollouts at `ARGO_ROLLOUTS_VERSION` from the upstream release
@@ -22,7 +22,7 @@ anything. Manifests MUST be cached outside the repository and applied with serve
 #### Scenario: Checksum mismatch
 - **WHEN** a downloaded upstream manifest does not match its pinned sha256
 - **THEN** the recipe exits non-zero naming the file and the expected and actual digests
-- **AND** no file is left in the cache for that version and no object is applied to the cluster
+- **AND** the mismatching manifest is not kept in the cache and no object is applied to the cluster
 
 #### Scenario: Idempotent re-run
 - **WHEN** `just install-progressive-delivery` runs a second time on an installed cluster
@@ -92,7 +92,7 @@ allow autoscaler traits, which would scale the replicas-zero Deployment.
 
 #### Scenario: Autoscaler trait refused
 - **WHEN** a `rollout-service` component attaches the `horizontal-pod-autoscaler` trait
-- **THEN** the component reports `Ready=False` with reason `InvalidConfiguration` naming the disallowed trait
+- **THEN** the component reports `Ready=False` with reason `InvalidConfiguration` stating that the type allows no traits
 - **AND** no new release is created for it
 
 ### Requirement: Canary steps
@@ -234,6 +234,17 @@ Prometheus MUST keep scraping `/metrics` on port `http` from the pods directly.
 - **WHEN** the same client sends `GET /<component>-http/%6Detrics`
 - **THEN** the response body has no Prometheus `# HELP` line
 
+### Requirement: Cross-origin calls only outside production
+The type SHALL render a CORS filter (any origin, no credentials) on the external HTTPRoutes of
+environments other than `production`, so that the portal's API console can call them, and MUST
+NOT render one in `production`, so that no other website can read a production API from a
+visitor's browser.
+
+#### Scenario: Production route has no CORS filter
+- **WHEN** a component with an `external` HTTP endpoint is bound to `production`
+- **THEN** its external HTTPRoute has no filter of type `CORS`
+- **AND** the same component's external HTTPRoute in `development` has the CORS filter
+
 ### Requirement: Automatic rollback on a failing canary
 Every production Rollout SHALL run background analysis from step 1 with the `success-rate`
 ClusterAnalysisTemplate, which measures the canary pods' HTTP success rate in Prometheus
@@ -333,6 +344,15 @@ warning, components whose Component, Project or production ProjectReleaseBinding
 - **WHEN** `just apply-releases` runs on a rebuilt cluster where a recorded component's Project has no production ProjectReleaseBinding
 - **THEN** it prints a WARN line naming the component and the missing object, applies nothing for it, and exits zero if every other record applied
 
+#### Scenario: Malformed record refused
+- **WHEN** a record's `production.yaml` or snapshot holds more than one YAML document, is not the expected kind, name, namespace, environment or owner, or names a release that is not a DNS label
+- **THEN** `just apply-release` and `just apply-releases` refuse it naming the problem and apply nothing from it
+- **AND** `just check` fails on it without a cluster
+
+#### Scenario: Credential-like plain variable
+- **WHEN** `just release-canary` exports a release with a plain environment variable whose name looks like a credential, such as `DB_PASSWORD`
+- **THEN** it exits non-zero naming the variable and leaves every file under `releases/` unchanged
+
 #### Scenario: One record for a component that is not registered
 - **WHEN** `just apply-release <component> <namespace>` runs for a record whose Component does not exist
 - **THEN** it exits non-zero, names the missing Component and changes nothing
@@ -359,8 +379,8 @@ on its status only, so that OpenChoreo's re-application of desired state never u
 The Argo Rollouts dashboard SHALL run in the cluster behind NodePort 30031, which the
 foundation's port registry row `rollouts` publishes on the server's 127.0.0.1 port 3100, and
 SHALL be opened from the workstation only with `just open-rollouts` (`just open-tunnels
-rollouts`). Its service account MUST be read-only on Rollouts and Deployments, and pods MUST
-NOT be able to reach it.
+rollouts`). Its service account MUST be read-only. Pods MUST NOT reach it through its ClusterIP
+or NodePort 30031 on the node address; the k3d load-balancer path stays open to them.
 
 #### Scenario: Dashboard API lists the Rollout
 - **WHEN** `GET http://127.0.0.1:3100/rollouts/api/v1/rollouts/<namespace>/info` is sent on the server
@@ -375,9 +395,13 @@ NOT be able to reach it.
 - **THEN** the response is an error caused by an RBAC refusal and the Rollout's status and generation are unchanged
 - **AND** `kubectl auth can-i patch rollouts.argoproj.io --as=system:serviceaccount:argo-rollouts:argo-rollouts-dashboard` answers no
 
-#### Scenario: Pods cannot reach the dashboard
+#### Scenario: Pods cannot reach the dashboard on the ClusterIP or the node port
 - **WHEN** a pod in a production namespace connects to the dashboard's ClusterIP Service or to NodePort 30031 on the node address
 - **THEN** the connection fails
+
+#### Scenario: Load-balancer path is read-only
+- **WHEN** a pod reaches the dashboard through the k3d load-balancer container's address, which the dashboard's ingress policy must admit because the tunnel arrives from it
+- **THEN** the dashboard can only read: `kubectl auth can-i` answers no for update, patch, create and delete on `rollouts.argoproj.io`, on its `status` subresource and on `deployments.apps` for the dashboard's service account
 
 ### Requirement: Rollouts metrics come from the observability stack
 The platform SHALL rely on the observability stack's Argo Rollouts ServiceMonitor and Grafana
@@ -449,6 +473,14 @@ release record whether it succeeds or fails, and MUST exit non-zero if any check
 #### Scenario: Drill fails part-way
 - **WHEN** any drill check fails or times out
 - **THEN** the drill re-applies the committed release record, which removes its overrides, waits for Healthy, deletes any throwaway namespace and exits non-zero naming the failed check
+
+#### Scenario: Drill interrupted
+- **WHEN** the drill process receives SIGHUP, SIGTERM or SIGINT part-way
+- **THEN** the current check fails, the committed release record is restored as when a check fails, and the drill exits non-zero
+
+#### Scenario: Drill after a killed run
+- **WHEN** a drill run was killed before it could restore, leaving the drill's overrides on the live binding and its Rollout Paused or Degraded
+- **THEN** the next `just drill-canary` re-applies the record, takes the Rollout back to Healthy and continues, rather than refusing at its preconditions
 
 #### Scenario: Evidence survives a sync
 - **WHEN** the workstation runs a delegated recipe after a drill

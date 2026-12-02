@@ -176,7 +176,7 @@ install() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   run install --list
-  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats\nk3d\nkubectl\nhelm\nkubectl-argo-rollouts\ngator\nocc\npromtool')" ]
+  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats\nk3d\nkubectl\nhelm\nkubectl-argo-rollouts\ngator\nocc\npromtool\nkustomize')" ]
 }
 
 @test "a store directory without a matching stamp is named, not nested" {

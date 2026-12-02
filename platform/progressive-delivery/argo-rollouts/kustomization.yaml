@@ -1,0 +1,23 @@
+# Argo Rollouts at ARGO_ROLLOUTS_VERSION (design D6 and D7 of add-progressive-delivery).
+# scripts/progressive-delivery/render.sh copies this folder and the two verified release manifests
+# (into upstream/) to a temporary tree, sets both images to their versions.env digests with
+# `kustomize edit set image`, and runs the pinned `kustomize build` there. Nothing upstream is
+# vendored; `just install-rollouts` applies the output with server-side apply.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argo-rollouts
+labels:
+  - pairs:
+      app.kubernetes.io/managed-by: oss-platform
+    includeSelectors: false
+    includeTemplates: false
+resources:
+  - namespace.yaml
+  - upstream/install.yaml
+  - upstream/dashboard-install.yaml
+  - dashboard-networkpolicy.yaml
+patches:
+  - path: patches/controller.yaml
+  - path: patches/dashboard.yaml
+  - path: patches/dashboard-service.yaml
+  - path: patches/dashboard-clusterrole.yaml

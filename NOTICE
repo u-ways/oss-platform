@@ -43,6 +43,11 @@ Copyright The OpenChoreo Authors. Licensed under the Apache License, Version 2.0
   Taken unchanged from the inline values of install/k3d/k3d-install.sh at tag v1.3.3:
     platform/openchoreo/observability-plane/values-events-otel-collector.yaml
 
+  Modified from samples/getting-started/component-types/service.yaml at tag v1.3.3 (the
+  production canary, security context, inline env, validations and two resources added; the
+  header of the file says what changed):
+    platform/progressive-delivery/component-types/rollout-service.yaml
+
 ThunderID v1.0.1, https://github.com/thunder-id/thunderid
 Copyright The ThunderID Authors. Licensed under the Apache License, Version 2.0.
 

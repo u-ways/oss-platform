@@ -1,0 +1,131 @@
+name: "Rollout probe"
+
+# Builds, tests and publishes the canary drill's probe image (design D9 of
+# add-progressive-delivery), then scans it with the shared security workflow. A tag is a digest of
+# the probe's sources and build images, so it is published once and never overwritten. This
+# workflow is not a required check: `just check` already runs the probe's tests on every pull
+# request, and versions.env pins the published tag and digest by pull request.
+
+on:
+  push:
+    paths:
+      - "platform/progressive-delivery/probe/**"
+      - "scripts/progressive-delivery/probe-tag.sh"
+      - "scripts/progressive-delivery/build-rollout-probe.sh"
+      - "versions.env"
+      - ".github/workflows/rollout-probe.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  OSS_PLATFORM_SERVER: local # server recipes run on the runner; CI never opens ssh
+
+concurrency:
+  group: rollout-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+
+  publish:
+    name: "Publish"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the repository
+      packages: write # push a new probe tag to ghcr.io
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout ${{ github.ref }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install just from versions.env
+        run: scripts/install-tools.sh just
+      - name: Test and build the probe
+        id: build
+        run: just build-rollout-probe | tee -a "$GITHUB_OUTPUT"
+      - name: Push the tag unless it exists
+        id: push
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          COVERAGE: ${{ steps.build.outputs.coverage }}
+          REGISTRY_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+            result="tag exists, not pushed"
+          else
+            docker push "$IMAGE"
+            result="pushed"
+          fi
+          digest="$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest}}' | jq -r .digest)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE"; exit 1; }
+          docker logout ghcr.io
+          echo "image=$IMAGE@$digest" >>"$GITHUB_OUTPUT"
+          {
+            echo "### Rollout probe"
+            echo
+            echo "| Image | Coverage | Result |"
+            echo "| --- | --- | --- |"
+            echo "| \`$IMAGE@$digest\` | $COVERAGE% | $result |"
+            echo
+            echo "Pin it in versions.env as \`ROLLOUT_PROBE_IMAGE=$IMAGE@$digest\`."
+          } >>"$GITHUB_STEP_SUMMARY"
+          echo "$result: $IMAGE@$digest (coverage $COVERAGE%)"
+
+  scan:
+    name: "Scan"
+    needs: [publish]
+    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@e9683f08fd9b5379994688a8637b8f376bb00988 # v1.0.0
+    permissions:
+      actions: read # list the run's artifacts (the shared workflow's duplicate check)
+      contents: read # the shared workflow's jobs declare it
+      pull-requests: write # the shared workflow's scan jobs declare it; there is no pull request here
+      security-events: write # the shared workflow's scan jobs declare it; SARIF upload stays off
+    with:
+      image: ${{ needs.publish.outputs.image }}
+      artifact-slug: rollout-probe
+      sca: false
+      licences: false
+      sast: false
+      secrets: false
+      iac: false
+      workflow-lint: false
+      dependency-review: false
+      post-pr-comment: false
+
+  counts:
+    name: "Counts"
+    needs: [publish, scan]
+    if: ${{ always() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {} # reads only the needs context
+    steps:
+      - name: Record the critical and high counts for the guardrails' data
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          COUNTS: ${{ needs.scan.outputs.image-counts }}
+          SCAN: ${{ needs.scan.result }}
+        run: |
+          counts="${COUNTS:-}"
+          [[ -n "$counts" ]] || counts='{"critical":"?","high":"?"}'
+          critical="$(jq -r '.critical' <<<"$counts")"
+          high="$(jq -r '.high' <<<"$counts")"
+          {
+            echo "### Probe image scan"
+            echo
+            echo "Scan job: $SCAN. Counts for policies/vulnerability-scan/constraint.yaml:"
+            echo
+            echo "| Image | Critical | High |"
+            echo "| --- | --- | --- |"
+            echo "| \`$IMAGE\` | $critical | $high |"
+          } >>"$GITHUB_STEP_SUMMARY"
+          echo "image $IMAGE critical $critical high $high (scan $SCAN)"
+          [[ "$SCAN" == success ]]

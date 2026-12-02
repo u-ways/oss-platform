@@ -41,3 +41,4 @@ The index is the only place where supersession is recorded.
 | [008](008-scope-guardrails-by-environment-label.md) | Scope the guardrails by OpenChoreo's environment label | Accepted |
 | [009](009-write-policies-in-rego-v1.md) | Write the policies in Rego v1 | Accepted |
 | [010](010-reuse-openchoreo-metrics-module.md) | Reuse OpenChoreo's metrics module as the only Prometheus | Accepted |
+| [011](011-ship-production-as-a-canary-through-workloadref.md) | Ship production as a canary Rollout that references a parked Deployment | Accepted |

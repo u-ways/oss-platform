@@ -1,0 +1,25 @@
+# Scrapes every rollout-service pod in any namespace (design D5 of add-progressive-delivery): the
+# type labels its pods oss-platform.dev/scrape: "true" and names the container port http. The
+# rollouts-pod-template-hash pod label becomes rollouts_pod_template_hash on every series, up
+# included, so the analysis can tell canary from stable pods. add-observability selects every
+# monitor without a label, so none is needed. One object for the whole cluster, in argo-rollouts.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: rollout-service
+  namespace: argo-rollouts
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchLabels:
+      oss-platform.dev/scrape: "true"
+  podTargetLabels:
+    - rollouts-pod-template-hash
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

@@ -1,0 +1,46 @@
+# The canary drill's project (design D12 of add-progressive-delivery): Project rollout-drill and one
+# ProjectReleaseBinding per environment it deploys to. Without a binding OpenChoreo renders no cell
+# namespace for that environment. The project is persistent (its production release is recorded in
+# releases/default/rollout-drill/), so it carries no oss-platform.dev/verify label.
+apiVersion: openchoreo.dev/v1alpha1
+kind: Project
+metadata:
+  name: rollout-drill
+  namespace: default
+  annotations:
+    openchoreo.dev/display-name: Rollout drill
+    openchoreo.dev/description: The canary drill of progressive delivery (just drill-canary)
+  labels:
+    openchoreo.dev/name: rollout-drill
+spec:
+  deploymentPipelineRef:
+    name: default
+  type:
+    kind: ClusterProjectType
+    name: default
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: rollout-drill-development
+  namespace: default
+  labels:
+    openchoreo.dev/project: rollout-drill
+    openchoreo.dev/environment: development
+spec:
+  owner:
+    projectName: rollout-drill
+  environment: development
+---
+apiVersion: openchoreo.dev/v1alpha1
+kind: ProjectReleaseBinding
+metadata:
+  name: rollout-drill-production
+  namespace: default
+  labels:
+    openchoreo.dev/project: rollout-drill
+    openchoreo.dev/environment: production
+spec:
+  owner:
+    projectName: rollout-drill
+  environment: production

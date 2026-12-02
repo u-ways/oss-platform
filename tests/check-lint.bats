@@ -66,6 +66,20 @@ lint() {
   [ "$status" -eq 0 ]
 }
 
+@test "the python step lints Python files with ruff and the rules in tools/pyproject.toml" {
+  mkdir -p "$FIX/tools/.venv/bin" "$FIX/scripts/x"
+  ln -s "$REPO_ROOT/tools/.venv/bin/ruff" "$FIX/tools/.venv/bin/ruff"
+  cp "$REPO_ROOT/tools/pyproject.toml" "$FIX/tools/"
+  printf 'import os\n\n\ndef f():\n    return 1\n' >"$FIX/scripts/x/tool.py"
+  run lint python
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL python: scripts/x/tool.py:1:8: F401"* ]]
+  printf 'def f():\n    return 1\n' >"$FIX/scripts/x/tool.py"
+  run lint python
+  [ "$status" -eq 0 ]
+  [ ! -e "$FIX/.ruff_cache" ]
+}
+
 @test "an unknown step is rejected" {
   run lint nonesuch
   [ "$status" -eq 1 ]

@@ -53,7 +53,9 @@ copied here.
 - Capability recipes live in `just/<capability>.just`, each imported by one line of the
   root `justfile`. Recipe names stay flat: `[verb]-[noun]`.
 - A recipe's logic lives in `scripts/<capability>/<recipe>.sh`, tested by
-  `tests/<capability>/<recipe>.bats`.
+  `tests/<capability>/<recipe>.bats`. Logic too big for shell may be Python (standard library
+  only, run with the system `python3`) beside it in `scripts/<capability>/`, tested by unittest
+  modules `tests/<capability>/test_*.py`; `just check-lint python` lints it with ruff.
 - Groups say where a recipe runs: `server` recipes run on the server (delegated from a
   workstation), `github` and `release` need a GitHub login, `docs` needs the workstation,
   `tools` and `check` run anywhere, `info` recipes print repository facts and run anywhere
@@ -61,4 +63,5 @@ copied here.
   `docs/access.md`), and `workstation` recipes run only on the workstation and refuse to run
   where the platform lives.
 - Shared shell helpers live in `scripts/lib/`; extend them rather than redefining them.
-- Python tools that the checks use live in `tools/`.
+- The pinned Python tools that the checks use (yamllint, check-jsonschema, ruff, and ruff's
+  rules) live in the uv project `tools/`.

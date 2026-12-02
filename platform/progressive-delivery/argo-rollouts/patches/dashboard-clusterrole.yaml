@@ -1,0 +1,24 @@
+# A read-only dashboard (design D7): upstream's role can update and patch every Rollout and
+# Deployment, and its API serves unauthenticated promote, abort, retry, undo, restart and set-image
+# calls. With these rules the API server refuses every one of them. Promote and abort stay on the
+# `just promote-rollout` and `just abort-rollout` recipes, which act with the operator's kubeconfig.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argo-rollouts-dashboard
+rules:
+  - apiGroups: [argoproj.io]
+    resources:
+      - rollouts
+      - rollouts/status
+      - analysisruns
+      - experiments
+      - analysistemplates
+      - clusteranalysistemplates
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
