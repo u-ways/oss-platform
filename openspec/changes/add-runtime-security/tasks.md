@@ -251,6 +251,8 @@ group's delegation when working from the workstation. Paths and recipe names are
   and the namespace.
   As built `create-platform` already ran `install-observability`, so this change inserts both
   `install-falco` steps (after `apply-policies` and after `install-observability`).
+  Done live: the task 8.4 bring-up ended with Falco ready; `just uninstall-falco` removed the
+  release and `falco-system`, and a reinstall was ready in 22 seconds.
 - [x] 4.7 Write the "Install, upgrade and remove" and "Troubleshooting" sections of
   `docs/runtime-security.md`:
   - BTF missing;
@@ -334,6 +336,8 @@ group's delegation when working from the workstation. Paths and recipe names are
 - [x] 6.5 Prove the noise budget. After the platform has been idle for 10 minutes, `noise-budget`
   must pass and print its window. Document in `docs/runtime-security.md` how to read a failing
   budget and add a tuning entry.
+  Done: after ten idle minutes `noise-budget` passed over the full 600-second window (03:14:09 to
+  03:24:09 UTC on 2026-12-02) with no alert at all.
 - [x] 6.6 Add the `demo` subcommand, the entry script `scripts/start-falco-demo.sh` and its recipe,
   and extend `entry-scripts.bats`. Verify unattended from the workstation with
   `printf 'whoami\nexit\n' | script -qec 'just start-falco-demo' /dev/null`: both rule alerts are
@@ -358,8 +362,10 @@ group's delegation when working from the workstation. Paths and recipe names are
   - `on` with no CRDs exits non-zero, names the CRD, and leaves the Helm revision unchanged.
   - `off` creates none of the objects.
   Done live: `off` removed the three objects, `on` and `auto` (CRDs present) created them, with
-  no Falco restart. Not run live: `auto` and `on` without the CRDs, because the observability
-  stack is installed and its CRDs must not be deleted; `install.bats` covers both.
+  no Falco restart. `auto` without the CRDs ran live in the task 8.4 bring-up (the first
+  `install-falco`, before `install-observability`, printed the note and installed no overlay).
+  Not run live: `on` without the CRDs, because the observability stack's CRDs must not be
+  deleted; `install.bats` covers it.
 - [x] 7.3 Prove forwarding end to end, only if a Prometheus Operator stack from add-observability
   already exists on the server: run `just install-falco` and then `just verify-runtime-security`;
   `forwarding` must pass. Otherwise confirm that `forwarding` reports `SKIP` with its reason, and
@@ -402,6 +408,9 @@ group's delegation when working from the workstation. Paths and recipe names are
   4. The out-of-repository scrub check, `python3 -I <scrub checker> .`, with no hits.
 
   Paste the summarised `PASS` lines into the PR's Test section.
+  Done 2026-12-02: `create-platform` from an empty cluster exited 0 in 24 minutes, then
+  `verify-runtime-security` passed 16 of 16 (`forwarding` PASS, the observability stack being
+  part of the bring-up); `just check`, the strict validation and the scrub check were clean.
 
 ## Workflow follow-up
 

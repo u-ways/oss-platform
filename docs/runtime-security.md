@@ -174,7 +174,8 @@ just verify-runtime-security
   `/etc/falco/rules.d/oss-platform-rules.yaml | schema validation: ok`.
 - **Upgrade.** Change the pins in `versions.env` together (chart version and checksum, then the
   image digests), run `just check`, then `just install-falco`.
-- **Rollback.** `helm rollback falco -n falco-system` undoes a bad upgrade on the server.
+- **Rollback.** After a bad upgrade, `helm rollback falco -n falco-system` returns to the previous
+  revision on the server (a fresh install has none to return to).
 - **Remove.** `just uninstall-falco`. The chart and rules caches under `~/.cache/oss-platform/`
   stay, and are safe to delete.
 
@@ -415,3 +416,16 @@ whole platform installed:
   dashboard ConfigMap without restarting Falco; the dashboard "Falcosidekick" showed in Grafana's
   folder Security, `forwarding` passed, and `just verify-observability` (15 passed) and
   `just verify-policies` (91 passed) stayed green.
+- `just uninstall-falco` removed the release, `falco-system` and nothing else; `just install-falco`
+  then reinstalled it in 22 seconds. The commands in this guide were run as written.
+
+### 2026-12-02: bring-up from an empty cluster (task 8.4)
+
+`just delete-cluster`, then `just create-platform` exited 0 in 24 minutes. Its first
+`install-falco` ran before the observability stack and printed "forwarding is off until the
+observability stack is installed (missing CRD servicemonitors.monitoring.coreos.com)"; the second,
+after `install-observability`, turned forwarding on and kept the same Falco pod. Then
+`just verify-runtime-security`: 16 passed, 0 failed, with the Gatekeeper audit after the install
+(`guardrails-audit-clean`) and no alert from a platform namespace since the pod started
+(`noise-budget`, 378 seconds). After a reinstall and ten idle minutes, `noise-budget` passed over the
+full 600-second window with no alert at all, and the other 15 checks passed again.
