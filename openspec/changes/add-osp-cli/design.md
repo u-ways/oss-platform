@@ -61,8 +61,8 @@ Facts that shape the approach (checked on 2026-12-01 unless marked otherwise):
 - **Golden-path component type** (`progressive-delivery`). `deployment/rollout-service` renders a Deployment outside
   production and a canary Rollout in production, and derives the `commit-sha` annotation from a 40-hex image tag
   (or its `commitSha` parameter). It has no `port` parameter: the container port is the Workload's single HTTP
-  endpoint's port. (The upstream `deployment/service` type, usable through `OSP_COMPONENT_TYPE`, has a `port`
-  parameter that defaults to 8000.)
+  endpoint's port. (Spike 1.2: the upstream `deployment/service` type of v1.3.3 declares no parameters either; `osp`
+  still reads the type's schema, so a type that declares `port` gets it.)
 - **Template** (`fastapi-app-template`, changes `rebuild-template` and `add-platform-integration`). The `BOOTSTRAP`
   workflow (`.github/workflows/BOOTSTRAP.yml`) runs on the first push of a generated repository, commits one
   verified commit `chore: bootstrap from fastapi-app-template` through the API, deletes itself and dispatches
@@ -135,7 +135,8 @@ checkout's `platform/foundation/ports.tsv` (8180 when no checkout is found). One
 
 Before the first authenticated request of a run, `osp` fetches `/.well-known/oauth-protected-resource` without
 credentials. It sends a token only when the reply is JSON with `resource`, `authorization_servers` and
-`openchoreo_security_enabled`; a `resource` that differs from the URL in use is a warning. Anything else (404, HTML,
+`openchoreo_security_enabled`; a `resource` whose origin (scheme, host and port) differs from the URL in use is a
+warning (v1.3.3 names its MCP path, `http://api.openchoreo.localhost:8180/mcp`, so paths are not compared). Anything else (404, HTML,
 a refused connection) fails the run before a token leaves the process, so a service that happens to listen on a
 reserved port such as 8080 never sees it. When `openchoreo_security_enabled` is `false`, no token is needed.
 
@@ -551,7 +552,7 @@ from `OPENCHOREO_VERSION` in the checkout's `versions.env` (1.3.3 when no checko
   | `check-cli` | `lint-cli typecheck-cli test-cli`; `check` depends on it |
   | `install-osp` | `uv tool install --force --python 3.14 --editable ./cli` (repository root) |
   | `run-osp *ARGS` | `uv run --project cli --locked --python 3.14 osp {{ARGS}}` (repository root, so relative paths behave as typed) |
-  | `install-desk-tools` | `scripts/install-tools.sh desk`: the pinned, checksum-verified tools of the workstation group `TOOLS_DESK="occ"` |
+  | `install-desk-tools` | `scripts/install-tools.sh --link-user-bin desk`: the pinned, checksum-verified tools of the workstation group `TOOLS_DESK="occ"`, linked into `~/.local/bin` like `just login-occ` does, so an installed `osp` finds `occ` outside the recipes |
 
 - There is no `validate-teams` recipe here: `team-tenancy` owns that name and full team-file validation. Instead, a
   test in `test-cli` runs `osp validate` against the repository's own `teams/`, so a team file `osp` cannot read
@@ -618,6 +619,28 @@ evaluate endpoint unavailable to developers, the fallback is a read of the targe
 - An autouse fixture blocks sockets, so the suite cannot reach the network.
 - Live verification (task group 13) runs on the workstation against the real platform and a dedicated smoke app;
   it is not part of `just check`.
+
+## Spike results (2026-12-02)
+
+Recorded on the platform (OpenChoreo v1.3.3, ThunderID chart 1.0.1) through the tunnel, as the seeded
+`payments-dev@example.org` (groups `[team-payments]`, signed in with the `openchoreo-cli` PKCE flow). Redacted replies
+are in `cli/tests/fixtures/openchoreo/` and `cli/tests/fixtures/github/`; the spike objects were deleted afterwards.
+
+| Spike | Finding | Effect |
+| --- | --- | --- |
+| 1.1 Template | The merged template specs match D10's constants: `BOOTSTRAP.yml` commits `chore: bootstrap from fastapi-app-template` and dispatches `CI.yml`; `Publish` runs on `main` after `Validate`, `Build` and `Security`; images are `ghcr.io/<owner>/<repo>:<40-hex sha>`; port 8080; `workload.yaml` has one `http` endpoint and already sets `OIDC_AUDIENCE` to the app name (platform-integration "Identity settings contract"), so for template apps `osp` adds only `OIDC_ISSUER` and `OIDC_JWKS_URL`; `catalog-info.yaml` starts with `group:default/platform`; `CODEOWNERS` starts with `* @u-ways`. The template's own `main` carries a `pull_request` rule (`rules/branches/main`), as generated repositories will after `configure-repository` | No change |
+| 1.2 Metadata | `/.well-known/oauth-protected-resource` answers without credentials with `resource: http://api.openchoreo.localhost:8180/mcp`, `authorization_servers`, `openchoreo_security_enabled: true` and the `openchoreo-cli` client | Origins are compared, not full URLs (D3) |
+| 1.2 Authorisation | `POST /api/v1/authz/evaluates` without `subject_context` works for a developer; resource types are the action prefixes (`component`, `workload`, `project`, ...); `component:create` allowed in `team-payments`, denied in `team-catalogue` ("no matching policies found"); `releasebinding:delete` denied | No fallback needed (D14) |
+| 1.2 Lists | A list in a namespace the caller may not read answers 200 with no items, not 403; `GET /api/v1/namespaces` lists only `team-payments`; reading one object there answers 403 `FORBIDDEN` | `osp app list` decides readability through `authz/evaluates`, never from a 403 |
+| 1.2 Registration | REST create, `PUT` (annotations kept) and delete of a Component of `deployment/rollout-service` without `parameters` and of its Workload succeed as the developer; the API adds the labels `openchoreo.dev/project` and `openchoreo.dev/component`; the `rollout-service` schema has no `port` (its pre-render rules require exactly one HTTP endpoint with `port` equal to `targetPort`) | No fallback; the D6 manifests are what the fixtures record |
+| 1.2 autoDeploy | A Workload creates `osp-spike-development` at once; changing the Workload image creates a new ComponentRelease and moves the existing development binding to it (Ready again in about 30 s) | The D8 fallback stays as a safety net only |
+| 1.2 Rendering | The rendered Deployment carries `commit-sha` equal to the 40-hex image tag; the template image starts with the D7 `OIDC_*` values and answers `/health` 200 through the `apps` forward; a token with another audience gets 401 `Invalid token` (not 503), so the JWKS is reachable from the team cell | No change |
+| 1.2 Diagnostics | Without `OIDC_ISSUER` the pod crash-loops: the binding stays `ResourcesProgressing`, `k8sresources/tree` shows the Pod's container `waiting.reason: CrashLoopBackOff`, and `k8sresources/events` (`kind`, `version`, `name`, optional `group`) returns `BackOff` and probe `Unhealthy` Warnings | D8's timeout diagnostics read exactly these |
+| 1.2 Deletion | Deleting the Workload, then the Component, removes the bindings and ComponentReleases with it | A transfer needs no `releasebinding:delete` |
+| 1.2 Portal | The portal catalogue lists `component:team-payments/osp-spike` with owner `group:default/team-payments` and system `payments`, about 2 s after the Component was created | No change (the Group entity itself stays unresolved while `portal-groups` is SKIP) |
+| 1.2 Login | `occ login` completes its PKCE flow through the tunnel (callback on `127.0.0.1`), and writes `~/.openchoreo/config`, which `osp` reads without changing it | No fallback |
+| 1.3 Teams | The archived `team-tenancy` spec and `teams/README.md` match D5 (flat fields, `team-<name>`, project `<name>` of `team-project`, owner `group:default/team-<name>`, apps as Components in the team project, no role bindings or Projects created by tools) | Fixtures copied to `cli/tests/fixtures/platform/` |
+| 1.4 GitHub | Pending: creating `u-ways/osp-smoke-api` was refused by the session's permission system, so the bootstrap, verified-commit, package-visibility and pull-request paths were not exercised on a live repository. GHCR behaves as D's facts say for the cases available: the anonymous token request answers 403 for the missing package and 200 (manifest `HEAD` 200) for the public template image | Recorded as pending in the pull request; the fakes follow the template's specs |
 
 ## Contracts with other changes
 
