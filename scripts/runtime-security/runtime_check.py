@@ -280,7 +280,7 @@ class Shell:
         except json.JSONDecodeError as exc:
             raise CommandError(argv, 0, f"not JSON: {out[:200]}") from exc
 
-    def raw(self, path: str, check: bool = True, timeout: float = 30) -> subprocess.CompletedProcess:
+    def api_get(self, path: str, check: bool = True, timeout: float = 30) -> subprocess.CompletedProcess:
         return self.kubectl("get", "--raw", path, check=check, timeout=timeout)
 
     def tty(self, *kubectl_args: str, timeout: float = 60) -> subprocess.CompletedProcess:
@@ -574,7 +574,7 @@ class Session:
     def falco_driver(self) -> str:
         pod = self.falco_pod()
         name = pod["metadata"]["name"]
-        raw = self.shell.raw(f"/api/v1/namespaces/{FALCO_NS}/pods/{name}:8765/proxy/versions").stdout
+        raw = self.shell.api_get(f"/api/v1/namespaces/{FALCO_NS}/pods/{name}:8765/proxy/versions").stdout
         try:
             versions = json.loads(raw)
         except json.JSONDecodeError as exc:
@@ -626,7 +626,7 @@ class Session:
         return f"checksum/rules {want[:12]} on every pod, and the cluster holds the repository's rules{note}"
 
     def sidekick_ping(self) -> str:
-        out = self.shell.raw(f"/api/v1/namespaces/{FALCO_NS}/services/{SIDEKICK}:http/proxy/ping").stdout.strip()
+        out = self.shell.api_get(f"/api/v1/namespaces/{FALCO_NS}/services/{SIDEKICK}:http/proxy/ping").stdout.strip()
         if out != "pong":
             raise Fail(f"Falcosidekick /ping answered '{out[:80]}', not pong")
         return "pong through the API server service proxy"
@@ -762,7 +762,7 @@ class Session:
         last = {"value": 0.0, "error": ""}
 
         def count() -> float | None:
-            result = self.shell.raw(path, check=False)
+            result = self.shell.api_get(path, check=False)
             if result.returncode != 0:
                 last["error"] = first_line(result.stderr or result.stdout) or f"exit status {result.returncode}"
                 return None
@@ -868,7 +868,7 @@ class Session:
             return promql_value(result.stdout) if result.returncode == 0 else None
         path = (f"/api/v1/namespaces/{PROMETHEUS_NS}/services/http:{PROMETHEUS_SERVICE}:{PROMETHEUS_PORT}/proxy/api/v1/query?"
                 + urllib.parse.urlencode({"query": expr}))
-        result = self.shell.raw(path, check=False)
+        result = self.shell.api_get(path, check=False)
         if result.returncode != 0:
             return None
         data = json.loads(result.stdout).get("data", {}).get("result", [])
