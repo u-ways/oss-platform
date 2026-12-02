@@ -12,8 +12,9 @@ ssh, with every platform UI and API on an `ssh -L` tunnel to `127.0.0.1` (ADR 00
 gateway is port 8180 in the port registry. OpenChoreo v1.3.3 serves a REST API with create, read,
 update and delete for components and workloads, cursor pagination and `POST /api/v1/authz/evaluates`
 ([API spec at v1.3.3](https://github.com/openchoreo/openchoreo/blob/v1.3.3/openapi/openchoreo-api.yaml)),
-and `occ login` keeps a PKCE or client-credentials login in `~/.openchoreo/config`
-([CLI reference](https://openchoreo.dev/docs/)). Checked live on 2026-12-02: a team member's token
+and `occ login` keeps a PKCE or client-credentials login in `~/.openchoreo/config`, refreshing an
+expired token on use under its own lock
+([occ's config storage at v1.3.3](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/occ/cmd/config/storage.go)). Checked live on 2026-12-02: a team member's token
 (`groups: [team-payments]`) may evaluate its own permissions, create, update and delete Components
 and Workloads in `team-payments`, and is denied in `team-catalogue`.
 

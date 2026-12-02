@@ -11,7 +11,7 @@ Every team has its own OpenChoreo namespace `team-<team>` with one team project 
 `developer` role a team's group holds there may create and update Components and Workloads but not
 Projects ([default roles at v1.3.3](https://github.com/openchoreo/openchoreo/blob/v1.3.3/install/helm/openchoreo-control-plane/values.yaml)),
 and the portal resolves a Component's `backstage.io/owner` annotation before its Project's
-([Backstage entity ownership](https://openchoreo.dev/docs/)). `osp` has to decide where an app lives,
+([Backstage entity ownership, v1.3.x](https://openchoreo.dev/docs/platform-engineer-guide/backstage-ownership/)). `osp` has to decide where an app lives,
 how its owner is recorded and what changing the owner means. Checked live on 2026-12-02: a Component
 created by a team member appeared in the portal with owner `group:default/team-payments`, and deleting
 it removed its release bindings and releases.
