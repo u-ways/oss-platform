@@ -1,7 +1,7 @@
 """`osp app create`: one test per spec scenario, named after it, run against the fakes."""
 
 from conftest import World
-from fakes import OWNER
+from fakes import OWNER, TEMPLATE
 
 from osp.errors import OspError
 
@@ -225,10 +225,15 @@ def test_resume_after_bootstrap_with_the_templates_default_owner(world: World) -
 
 
 def test_records_written_in_one_commit(world: World) -> None:
+    template = world.github.repo(TEMPLATE).head().files
+    template[".github/CODEOWNERS"] = "# Default owners.\n* @template-maintainer\n/docs/ @docs-writer\n"
     assert world.create_app().code == 0
     commits = [m for m in world.github.mutations if m[0] == "commit"]
     message = "chore(ownership): assign orders-api to team payments"
-    assert commits == [("commit", "u-ways/orders-api", "main", message, "catalog-info.yaml")]
+    assert commits == [("commit", "u-ways/orders-api", "main", message, ".github/CODEOWNERS", "catalog-info.yaml")]
+    files = world.github.repo("orders-api").head().files
+    assert files[".github/CODEOWNERS"] == "# Default owners.\n* @u-ways\n/docs/ @docs-writer\n"
+    assert "owner: group:default/payments" in files["catalog-info.yaml"]
 
 
 def test_records_already_correct(world: World) -> None:
