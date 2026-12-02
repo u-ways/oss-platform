@@ -5,8 +5,9 @@ description = "osp: the oss-platform developer CLI (create, own and register app
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.14"
-# Exact pins: `uv tool install` resolves from this metadata, not from uv.lock (design D10).
-# A packaging test keeps them equal to uv.lock.
+# Exact pins: a remote `uv tool install` resolves from this metadata, not from uv.lock, while
+# `just install-osp` adds the lock's versions as constraints (design D10). A packaging test keeps
+# them equal to uv.lock.
 dependencies = ["httpx==0.29.0", "ruamel.yaml==0.19.1"]
 
 [project.scripts]

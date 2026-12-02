@@ -36,10 +36,15 @@ test-cli *args:
 [group('cli')]
 check-cli: lint-cli typecheck-cli test-cli
 
-# Install osp from this checkout as an editable uv tool (on the workstation)
+# Install osp from this checkout as an editable uv tool, held to the versions in cli/uv.lock
 [group('cli')]
 install-osp:
-    uv tool install --force --python 3.14 --editable ./cli
+    #!/usr/bin/env bash
+    set -euo pipefail
+    constraints="$(mktemp)"
+    trap 'rm -f "$constraints"' EXIT
+    uv export --project cli --locked --no-dev --no-emit-project --format requirements.txt --quiet -o "$constraints"
+    uv tool install --force --python 3.14 --editable ./cli --constraints "$constraints"
 
 # Run osp from this checkout without installing it, for example: just run-osp team list
 [group('cli')]

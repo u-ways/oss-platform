@@ -32,19 +32,24 @@ Your identity needs membership of a team's group (`team-<team>`, listed as `memb
 
 ## Install
 
-From the repository, at a tag or commit (uv 0.12.6 or later):
-
-```bash
-uv tool install --python 3.14 "git+https://github.com/u-ways/oss-platform@<ref>#subdirectory=cli"
-osp --version    # osp 0.1.0 (git <ref> <commit>)
-```
-
-From a checkout, as an editable install that follows your working tree:
+From a checkout, as an editable install that follows your working tree and holds every dependency to the
+version in `cli/uv.lock` (the versions CI tested):
 
 ```bash
 just install-osp
 osp --version    # osp 0.1.0 (editable)
 ```
+
+From the repository without a checkout (uv 0.12.6 or later), at a tag or a full commit SHA, never a branch name:
+
+```bash
+uv tool install --python 3.14 "git+https://github.com/u-ways/oss-platform@<tag-or-sha>#subdirectory=cli"
+osp --version    # osp 0.1.0 (git <ref> <commit>)
+```
+
+This path does not read `cli/uv.lock`: `httpx` and `ruamel.yaml` are exact pins, but their own dependencies and
+the `uv_build` backend resolve from PyPI at install time. For the locked versions, check out the same ref and run
+`just install-osp`.
 
 `just run-osp <arguments>` runs it from the checkout without installing it. Remove it with
 `uv tool uninstall osp-cli`; apps already created stay valid.

@@ -451,7 +451,8 @@ an API `409` and a stale `expectedHeadOid` all lead to observing again.
 | OpenChoreo API | v1 paths of control plane 1.3.x | `osp doctor` warns on another minor |
 
 Runtime pins are exact in `pyproject.toml` because `uv tool install` resolves from the project metadata, not from
-`uv.lock`. `cli/pyproject.toml` and `cli/uv.lock` are therefore named in the `versions.env` header (bootstrap's
+`uv.lock`; `just install-osp` therefore passes the lockfile's versions as constraints, and the guide says that a
+remote install from git resolves the transitive dependencies fresh (use a tag or full SHA, or a checkout). `cli/pyproject.toml` and `cli/uv.lock` are therefore named in the `versions.env` header (bootstrap's
 `repository-workflow` exception for every uv project), Dependabot's `uv` ecosystem keeps both current through a `/cli` entry, and a
 packaging test asserts that the two agree. A direct `uv tool install` from git builds through the `uv_build` backend,
 so a workstation uv of 0.12.6 or later works; `required-version` only governs project commands, which run through
@@ -550,7 +551,7 @@ from `OPENCHOREO_VERSION` in the checkout's `versions.env` (1.3.3 when no checko
   | `typecheck-cli` | `uv run --locked mypy` |
   | `test-cli *ARGS` | `uv run --locked pytest {{ARGS}}` (coverage floor 90%, branch coverage) |
   | `check-cli` | `lint-cli typecheck-cli test-cli`; `check` depends on it |
-  | `install-osp` | `uv tool install --force --python 3.14 --editable ./cli` (repository root) |
+  | `install-osp` | `uv export --project cli --locked --no-dev --no-emit-project` into a temporary constraints file, then `uv tool install --force --python 3.14 --editable ./cli --constraints <file>` (repository root), so the installed tool has exactly the locked versions |
   | `run-osp *ARGS` | `uv run --project cli --locked --python 3.14 osp {{ARGS}}` (repository root, so relative paths behave as typed) |
   | `install-desk-tools` | `scripts/install-tools.sh --link-user-bin desk`: the pinned, checksum-verified tools of the workstation group `TOOLS_DESK="occ"`, linked into `~/.local/bin` like `just login-occ` does, so an installed `osp` finds `occ` outside the recipes |
 
