@@ -16,6 +16,34 @@ install-falco *args:
 uninstall-falco *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
 
+# Print recent Falco alerts, oldest first: [since (10m)] [namespace|-] [pods|all]
+[group('runtime-security')]
+[group('server')]
+[positional-arguments]
+show-alerts *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Prove detection unattended in the throwaway namespace falco-test, then clean up (PASS/FAIL)
+[group('runtime-security')]
+[group('server')]
+[positional-arguments]
+test-runtime-detection *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Verify the runtime-security layer on the live cluster, one line per stable check (PASS/FAIL/SKIP)
+[group('runtime-security')]
+[group('server')]
+[positional-arguments]
+verify-runtime-security *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Open a root shell in a fresh pod that Falco watches, then print its alerts (needs a terminal)
+[group('runtime-security')]
+[group('server')]
+[positional-arguments]
+start-falco-demo *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
 # Validate a Falco rules file offline against the pinned stable ruleset (needs docker)
 [group('check')]
 [group('runtime-security')]

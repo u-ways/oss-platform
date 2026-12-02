@@ -49,6 +49,14 @@ uncovered() {
   done < <(yq -r '.systemNamespaces[]' "$CONTRACT")
 }
 
+# test_namespace_objects: the namespace and probe pod the live test creates, as JSON
+test_namespace_objects() {
+  python3 -c 'import json, sys
+sys.path.insert(0, sys.argv[1])
+import runtime_check as rc
+print(json.dumps([rc.namespace_manifest(), rc.pod_manifest("p", "i"), rc.TEST_LABELS]))' "$REPO_ROOT/scripts/runtime-security"
+}
+
 @test "falco-system carries no environment label, and is privileged for Pod Security" {
   run yq -r '.metadata.labels | has("openchoreo.dev/environment")' "$REPO_ROOT/platform/runtime-security/namespace.yaml"
   [ "$output" = false ]
@@ -56,6 +64,13 @@ uncovered() {
   [ "$output" = privileged ]
   run bash -c 'grep -v "^[[:space:]]*#" "$1" | grep -c openchoreo.dev/environment' _ "$REPO_ROOT/platform/runtime-security/namespace.yaml"
   [ "$output" = 0 ]
+}
+
+@test "the test namespace and probe pod carry no environment label" {
+  run test_namespace_objects
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"name": "falco-test"'* ]]
+  [[ "$output" != *openchoreo.dev/environment* ]]
 }
 
 @test "a label added to the namespace manifest is caught" {
