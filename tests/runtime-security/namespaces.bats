@@ -121,3 +121,14 @@ print(json.dumps([rc.namespace_manifest(), rc.pod_manifest("p", "i"), rc.TEST_LA
   run uncovered "$copy"
   [[ "$output" == *"openchoreo-data-plane (Gatekeeper Config openchoreo-*)"* ]]
 }
+
+@test "the docs name both platform rules and the course rules they replace" {
+  doc="$REPO_ROOT/docs/runtime-security.md"
+  for name in "Interactive shell in workload container" "Root process in workload container" \
+    "Platform self-test marker" "Terminal shell in container" "Container Running as Root"; do
+    grep -qF "$name" "$doc" || { echo "docs/runtime-security.md does not name '$name'"; false; }
+  done
+  for name in $(yq -r '.[] | (.list // .macro // "") | select(test("^oss_platform_"))' "$RULES"); do
+    grep -qF "$name" "$doc" || { echo "docs/runtime-security.md does not name $name"; false; }
+  done
+}

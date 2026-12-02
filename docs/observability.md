@@ -34,9 +34,9 @@ visible. Why the module is reused instead of a second stack is in
 | `just check-observability` | anywhere, part of `just check` | The offline checks (see [Offline checks](#offline-checks)). |
 | `just update-rollouts-dashboard` | workstation, needs the network | Re-vendors the Argo Rollouts dashboard at `ARGO_ROLLOUTS_VERSION` and prints its SHA-256 for `versions.env`. |
 
-`just create-platform` runs `install-observability` after the policies. `add-runtime-security`
-inserts its Falco install before it and once more after it, so Falco's forwarding finds the
-monitoring CRDs on its second run.
+`just create-platform` runs `install-falco` after the policies, then `install-observability`, then
+`install-falco` again, so Falco's forwarding finds the monitoring CRDs on its second run (see
+[runtime security](runtime-security.md#forwarding-to-observability)).
 
 ## Metrics backend
 

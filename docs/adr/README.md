@@ -42,3 +42,4 @@ The index is the only place where supersession is recorded.
 | [009](009-write-policies-in-rego-v1.md) | Write the policies in Rego v1 | Accepted |
 | [010](010-reuse-openchoreo-metrics-module.md) | Reuse OpenChoreo's metrics module as the only Prometheus | Accepted |
 | [011](011-ship-production-as-a-canary-through-workloadref.md) | Ship production as a canary Rollout that references a parked Deployment | Accepted |
+| [012](012-detect-runtime-threats-with-falco-modern-ebpf.md) | Detect runtime threats with Falco on the modern eBPF probe | Accepted |
