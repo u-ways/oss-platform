@@ -70,8 +70,11 @@ def recorded_release(settings: Settings, root: pathlib.Path = caplib.ROOT) -> tu
     snapshot = folder / f"{release}.yaml"
     image = ""
     if snapshot.exists():
-        found = re.search(r"^\s*image:\s*(\S+)\s*$", snapshot.read_text(encoding="utf-8"), re.M)
-        image = found.group(1).strip("'\"") if found else ""
+        # The snapshot also carries the component type's templates (image: ${workload.container.image}),
+        # so take the workload's own value: the last image line that is not a template expression.
+        values = re.findall(r"^\s*image:\s*(\S+)\s*$", snapshot.read_text(encoding="utf-8"), re.M)
+        literal = [v.strip("'\"") for v in values if "${" not in v]
+        image = literal[-1] if literal else ""
     return release, image
 
 

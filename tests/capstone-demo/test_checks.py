@@ -324,7 +324,8 @@ class RecordedReleaseTest(unittest.TestCase):
             folder.mkdir(parents=True)
             (folder / "production.yaml").write_text("spec:\n  releaseName: osp-smoke-api-abc\n", encoding="utf-8")
             (folder / "osp-smoke-api-abc.yaml").write_text(
-                "spec:\n  workload:\n    container:\n      image: ghcr.io/u-ways/osp-smoke-api:" + "a" * 40 + "\n", encoding="utf-8"
+                "spec:\n  template: |\n    image: ${workload.container.image}\n  workload:\n    container:\n"
+                "      image: ghcr.io/u-ways/osp-smoke-api:" + "a" * 40 + "\n", encoding="utf-8"
             )
             self.assertEqual(checks.recorded_release(SETTINGS, root), ("osp-smoke-api-abc", "ghcr.io/u-ways/osp-smoke-api:" + "a" * 40))
         self.assertEqual(checks.image_tag("ghcr.io/u-ways/x:" + "a" * 40 + "@sha256:" + "b" * 64), "a" * 40)
