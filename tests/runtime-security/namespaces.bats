@@ -3,7 +3,8 @@
 # the test namespace never carry the environment label the guardrails select on; falco-system
 # stays in the Gatekeeper Config exclusions and falco-test never enters them; the Falco
 # system-namespace list covers every namespace the Config excludes and every system namespace of
-# OpenChoreo's namespace contract; the docs name both rules and their course counterparts.
+# OpenChoreo's namespace contract; the docs name both rules and their course counterparts; the
+# runc exec-helper exemption stays pinned to the node's runc binary.
 
 load ../helpers
 
@@ -131,4 +132,13 @@ print(json.dumps([rc.namespace_manifest(), rc.pod_manifest("p", "i"), rc.TEST_LA
   for name in $(yq -r '.[] | (.list // .macro // "") | select(test("^oss_platform_"))' "$RULES"); do
     grep -qF "$name" "$doc" || { echo "docs/runtime-security.md does not name $name"; false; }
   done
+}
+
+@test "the runc exec-helper exemption needs the node's runc binary as the parent, not only its name" {
+  condition="$(yq -r '.[] | select(.macro == "oss_platform_runc_exec_init") | .condition' "$RULES")"
+  [[ "$condition" == *"proc.pname = runc"* ]]
+  [[ "$condition" == *"proc.args = init"* ]]
+  # a workload can rename a forked child to runc without an exec; it cannot fake the executable path
+  [[ "$condition" == *"proc.pexepath = /bin/runc"* ]] || { echo "the macro lost its proc.pexepath term: $condition"; false; }
+  [[ "$condition" != *" or "* ]]
 }

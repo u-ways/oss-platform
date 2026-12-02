@@ -70,10 +70,13 @@
 # inside the container (proc.name 6, cmdline "6 init", parent runc) before it starts the
 # requested command, which the root rule then reports. Seen on 2026-12-02 for every exec into the
 # live test's busybox pod; without this, each exec raised two root alerts, one of them for runc.
-# The blind spot is a process run as "<anything> init" by a parent named runc, and that parent
-# raises the root alert itself.
+# The parent's name and the arguments are not enough: a root process in a workload can rename a
+# forked child to "runc" (prctl, no exec) and run "<payload> init" from it. So the parent must
+# also have been started from the node's runc binary, /bin/runc in the k3s image (measured on
+# 2026-12-02: proc.pexepath /bin/runc for every helper). A workload process reaches that path only
+# by executing a file there, and as root that exec raises the root alert itself.
 - macro: oss_platform_runc_exec_init
-  condition: (proc.pname = runc and proc.args = init)
+  condition: (proc.pname = runc and proc.args = init and proc.pexepath = /bin/runc)
 
 # Hook for future, reviewed exceptions to the root rule (extend with override: condition:
 # replace, and say why in docs/runtime-security.md). Empty today.
