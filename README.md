@@ -50,14 +50,6 @@ in [`docs/observability.md`](docs/observability.md), and teams as code with the 
 [`docs/team-tenancy.md`](docs/team-tenancy.md), with the team contract in
 [`teams/README.md`](teams/README.md).
 
-## Developer CLI
-
-`osp` is the developer's command line on the workstation: `osp app create orders-api --team payments`
-creates the repository from the template, records the owning team, registers the app with
-OpenChoreo in the team's project and waits until it runs in `development`. Install it with
-`just install-osp` (or `uv tool install` from this repository's `cli/` folder) and start with
-`osp doctor`; the guide is [`docs/osp-cli.md`](docs/osp-cli.md).
-
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
 never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERVER` (default
@@ -66,6 +58,14 @@ never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERV
 `just show-ports`, print repository facts and run anywhere; the one exception that writes is
 `just show-ports --update-docs`, which regenerates the ports table in `docs/access.md`. Recipes in
 the `workstation` group, such as `just open-tunnels`, run only on the workstation.
+
+## Developer CLI
+
+`osp` is the developer's command line on the workstation: `osp app create orders-api --team payments`
+creates the repository from the template, records the owning team, registers the app with
+OpenChoreo in the team's project and waits until it runs in `development`. Install it with
+`just install-osp` (or `uv tool install` from this repository's `cli/` folder) and start with
+`osp doctor`; the guide is [`docs/osp-cli.md`](docs/osp-cli.md).
 
 ## Layout
 
