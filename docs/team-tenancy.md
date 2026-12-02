@@ -42,7 +42,7 @@ the labels, not the name, carry the namespace and project.
 | `just check-teams` | anywhere, part of `just check` | Team files, unit and bats tests, ruff, mypy (strict), the kustomize render and the offline guardrail case |
 | `just test-team-model [unittest\|bats]` | anywhere | The layer's unit tests and bats tests on their own |
 | `just install-team-tenancy` | server | Installs or converges the controller, its RBAC, the admission policies, the agent quota role and the `team-project` type |
-| `just uninstall-team-tenancy [remove-teams]` | server | Removes the controller and its policies; every team stays unless given `remove-teams` |
+| `just uninstall-team-tenancy [remove-teams]` | server | Removes the controller, its RBAC and its scope guard; every team stays, still fenced by the `team-project` type, its admission policy and the agent quota role, unless given `remove-teams`, which removes the teams and then those fences (and fails, keeping them, while a team namespace is still terminating) |
 | `just apply-teams` | server | Publishes `teams/` and waits until the controller has observed it |
 | `just plan-teams` | server | Previews what publishing `teams/` would change, without changing anything |
 | `just approve-team-removal HASH` | server | Approves removing more than two teams, bound to the published snapshot's hash |
@@ -114,7 +114,7 @@ is not in the snapshot. Removals pass these guards, in order:
 3. **ThunderID down.** No group change and no removal (`deferred: idp-unavailable`); the Kubernetes
    objects of the declared teams are still reconciled.
 4. **Mass removal.** More than two orphans: none is removed (`blocked: mass-delete`, with a warning
-   Event) until `just approve-team-removal <hash>` approves that exact snapshot.
+   Event) until `just approve-team-removal <hash>` approves that exact published snapshot.
 5. **Components.** A team with Components, or whose Components cannot be counted, is held
    (`held: 1 component`).
 6. **Rate limit.** One removal starts per pass, in name order; the rest are `deferred: rate-limit`.
@@ -124,10 +124,17 @@ finalizers remove the cells.
 
 ### Approving a mass removal
 
-`just plan-teams` and `just show-team-status` print the snapshot hash and the blocked teams. Review
-them, then run `just approve-team-removal <hash>`: it refuses any hash but the published one, prints
-the teams it lets the controller remove, and annotates `teams-source`. The controller then removes
-one team per pass. Publishing another snapshot needs a new approval.
+Only a published snapshot can be approved, so the order is:
+
+1. `just plan-teams` previews the rendered snapshot and lists the teams it would block. Until that
+   snapshot is published, it says to publish it first rather than printing an approve command.
+2. `just apply-teams` publishes it; the controller blocks the removals and `apply-teams` prints the
+   published hash with the approve command.
+3. `just approve-team-removal <hash>` with the published hash (`just show-team-status` prints it on
+   its `hash` and `blocked` lines). It refuses any hash but the published one, prints the teams it
+   lets the controller remove, and annotates `teams-source`.
+
+The controller then removes one team per pass. Publishing another snapshot needs a new approval.
 
 ### Troubleshooting by outcome
 
@@ -185,11 +192,13 @@ and pipeline, the project type, the access roles, the guards (`maxRemovalsPerPas
 ### RBAC
 
 The controller's ClusterRole `oss-platform-teams-controller` holds namespaces (get, list, watch,
-create, patch, delete), resourcequotas (get, list, create, patch), events (create, patch), the
-OpenChoreo environments, pipelines, projects and bindings (get, list, watch, create, patch),
-components (get, list) and clusterauthzrolebindings (get, list, watch, create, patch, delete). Its
-Role in `oss-platform-teams` reads ConfigMaps and writes only `teams-status`. It has no access to
-Secrets (the IdP credential is a mounted file), pods, `pods/exec` or workloads.
+create, patch, delete), resourcequotas (get, list, create, patch), the OpenChoreo environments,
+pipelines, projects and bindings (get, list, watch, create, patch), components (get, list) and
+clusterauthzrolebindings (get, list, watch, create, patch, delete). Its Role in
+`oss-platform-teams` reads ConfigMaps, writes only `teams-status`, and creates Events, which the
+controller records only there. It has no access to Secrets (the IdP credential is a mounted file),
+pods, `pods/exec` or workloads. Its network policy lets only the platform Prometheus pods reach the
+metrics port.
 
 ### Admission policies
 

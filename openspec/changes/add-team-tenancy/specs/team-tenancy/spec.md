@@ -506,9 +506,16 @@ in name order and reported as deferred.
 ### Requirement: Mass removal needs approval
 
 When a snapshot would remove more than two teams, the platform SHALL remove none of them until the
-operator runs `just approve-team-removal <hash>` with that snapshot's hash, as printed by
-`just plan-teams` and `just show-team-status`. The approval MUST be bound to the hash so a later
-snapshot needs a new approval, and the recipe MUST refuse a hash that is not the published one.
+operator has published it and runs `just approve-team-removal <hash>` with its hash. The approval
+MUST be bound to the hash so a later snapshot needs a new approval, and the recipe MUST refuse a
+hash that is not the published one.
+
+#### Scenario: Only the published snapshot is offered for approval
+
+- **WHEN** `just plan-teams` plans a snapshot that would remove three teams
+- **THEN** it prints the approve command with the hash only if that snapshot is the published one,
+  and otherwise says to publish it with `just apply-teams` first; `just apply-teams` and
+  `just show-team-status` print the approve command with the published hash
 
 #### Scenario: Three teams disappear from the snapshot
 
@@ -721,15 +728,24 @@ Kubernetes Secret, and MUST leave existing users unchanged.
 
 ### Requirement: Uninstalling keeps teams by default
 
-`just uninstall-team-tenancy` SHALL stop reconciliation and remove the controller and its policies
-while leaving every team namespace, project, binding, access binding and group in place, and MUST
-remove managed teams only when given the argument `remove-teams`.
+`just uninstall-team-tenancy` SHALL stop reconciliation and remove the controller, its RBAC and
+its scope guard while leaving every team in place with the fences its projects need: the
+`team-project` type, the agent's quota role and the project-type admission policy. It MUST remove
+managed teams, and then those fences, only when given the argument `remove-teams`.
 
 #### Scenario: Uninstall without the argument
 
 - **WHEN** `just uninstall-team-tenancy` runs on a seeded cluster
 - **THEN** the controller Deployment is gone, and `team-platform`, `team-payments` and
-  `team-catalogue` with their bindings, access bindings and groups still exist
+  `team-catalogue` with their bindings, access bindings and groups still exist, and a Project of
+  type `default` in a team namespace is still refused
+
+#### Scenario: A team namespace does not finish terminating
+
+- **WHEN** `just uninstall-team-tenancy remove-teams` runs and a team namespace still exists after
+  the wait
+- **THEN** the recipe fails naming that namespace, and the project type, its admission policy and
+  the agent's quota role are kept so a re-run can finish
 
 ### Requirement: Documented team journey
 

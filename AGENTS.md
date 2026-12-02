@@ -63,5 +63,5 @@ copied here.
   `docs/access.md`), and `workstation` recipes run only on the workstation and refuse to run
   where the platform lives.
 - Shared shell helpers live in `scripts/lib/`; extend them rather than redefining them.
-- The pinned Python tools that the checks use (yamllint, check-jsonschema, ruff, and ruff's
-  rules) live in the uv project `tools/`.
+- The pinned Python tools that the checks use (yamllint, check-jsonschema, ruff and ruff's
+  rules, and mypy with its strict configuration) live in the uv project `tools/`.

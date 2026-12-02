@@ -34,8 +34,10 @@ working tree, and reconciles them continuously and safely.
     per-cell quota and team name;
   - a ClusterAuthzRoleBinding that gives the ThunderID group `team-<name>` the `developer` role
     in its own namespace only, plus read access to cluster-level types;
-  - a ThunderID group `team-<name>` whose members match the file; the portal already syncs it as
-    the Group entity `group:default/team-<name>`, which is the owner of the team's projects.
+  - a ThunderID group `team-<name>` whose members match the file. The team's projects name the
+    portal owner `group:default/team-<name>`, the Group entity the portal's ThunderID module derives
+    from that group; the v1.3.3 portal cannot sync ThunderID groups yet (spike 1.9), so
+    `portal-groups` reports SKIP and the gap is recorded.
 - Level-triggered reconciliation: create what is missing, restore drifted labels, fields and
   tampered bindings, and remove orphaned teams behind these guards: at most one removal started
   per pass; no removal at all when a snapshot would remove more than two teams, until the operator

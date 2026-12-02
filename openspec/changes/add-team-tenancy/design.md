@@ -83,8 +83,10 @@ design must meet. The facts below shape the approach.
   - The portal includes the catalogue module that syncs ThunderID users and groups into Backstage
     User and Group entities (`ThunderUserGroupEntityProvider`, every 600 s by default), named after
     the sanitised group name, so the group `team-payments` becomes `group:default/team-payments`.
-    It runs only when the portal's `thunder.baseUrl` (`THUNDER_BASE_URL`) is set; the v1.3.3 chart
-    does not set it by default, but accepts it through `backstage.extraEnv`.
+    It runs only when the portal's `thunder.baseUrl` (`THUNDER_BASE_URL`) is set. Spike 1.9 found
+    that the v1.3.3 chart has no setting for it, that the module takes only a static token while
+    ThunderID 1.0.1's group API needs a short-lived System token, and that it reads members from a
+    group list ThunderID does not fill, so the portal does not sync team groups (D15).
   - Deleting a control-plane namespace runs OpenChoreo's finalizers: the Environment finalizer
     waits until every binding and its RenderedRelease are gone, then the cells are deleted through
     the agent. The binding finalizer requeues every 5 s.
@@ -539,7 +541,7 @@ parse.
 | Cells | `dp-team-payments-<project>-<environment>-<hash>` (OpenChoreo naming) |
 | ThunderID group / JWT `groups` value | `team-payments` |
 | Access binding | ClusterAuthzRoleBinding `team-payments` |
-| Portal owner | `backstage.io/owner: group:default/team-payments` (the Group entity the portal syncs from ThunderID, D15); app repositories' `catalog-info.yaml` keeps the template's form `group:default/payments` |
+| Portal owner | `backstage.io/owner: group:default/team-payments` (the Group entity the portal's ThunderID module would derive from the group; the v1.3.3 portal does not sync it, D15); app repositories' `catalog-info.yaml` keeps the template's form `group:default/payments` |
 | Label on namespace and cells | `oss-platform.dev/team: payments` |
 
 The recipe `validate-teams` belongs to this change. `add-osp-cli` reads the flat fields above,
@@ -547,17 +549,16 @@ uses namespace `team-<name>` and the team project, sets the portal owner
 `group:default/team-<name>` on its Components, leaves bindings to the controller, and defines no
 recipe of its own named `validate-teams`.
 
-### D15. Portal team groups come from ThunderID
+### D15. Portal team groups: the owner is set, the sync is a recorded gap
 
-The portal's ThunderID catalogue module already turns every ThunderID group into a Backstage Group
-entity with its user members, so the team project's owner annotation points at
-`group:default/team-<name>` and no extra catalogue registration is needed. Spike 1.9 checks whether the
-portal built by `add-openchoreo-core` already has `THUNDER_BASE_URL` (through `backstage.extraEnv`),
-whether the module needs a token for ThunderID's group API, the synced entity names and members,
-and how a script can read the catalogue API. If the sync is not configured, this change adds the
-setting to `add-openchoreo-core`'s control-plane values file itself (one reviewed edit, then
-`just install-openchoreo control-plane`); if the portal image lacks the module, the
-`portal-groups` check reports `skip` with that reason and the gap goes to the retrospective.
+The team project's owner annotation points at `group:default/team-<name>`, the name the portal's
+ThunderID catalogue module gives the Group entity it derives from the ThunderID group
+`team-<name>`, so the owner resolves as soon as the portal can sync groups and no extra catalogue
+registration is needed. Spike 1.9 found that the v1.3.3 portal cannot sync ThunderID 1.0.1 groups:
+the chart has no setting for the ThunderID URL, the module takes only a static token while
+ThunderID's group API needs a short-lived system token, and the group list carries no members. So
+this change makes no edit to `add-openchoreo-core`; the `portal-groups` check reports `skip` with
+that reason, `docs/team-tenancy.md` records the gap, and the gap goes to the retrospective.
 
 ### D16. Live proofs and stable check ids
 
@@ -610,7 +611,7 @@ stays quiet):
 | Step | Check ids | What it does |
 | --- | --- | --- |
 | 1 | `team-appears-30s`, `cells-ready-120s`, `project-bindings-30s` | Publish canonical + `e2e-a`; poll every 1 s until the namespace (with marks), team project, access binding and group exist: at most 30 s. All three cells `Ready`: at most 120 s. Create a second Project `e2e-a-other` (type `team-project`, no bindings, as `osp` would): its three bindings within 30 s. |
-| 2 | `drift-repaired`, `binding-tamper-reverted` | Delete the `e2e-a` namespace, strip the managed-by label, delete the group in ThunderID, remove a member: each repaired within 30 s. Merge-patch the production binding of `e2e-a` with `cpu: "64"` and a foreign key `namespaceLabels: {openchoreo.dev/environment: development}`: both reverted within 30 s, and the production cell's `openchoreo.dev/environment` stays `production` throughout (polled every 1 s). |
+| 2 | `drift-repaired`, `binding-tamper-reverted` | Delete the `e2e-a` namespace, strip the managed-by label, delete the group in ThunderID, remove a member: each repaired within 30 s. With the guardrails installed, merge-patch the production binding of `e2e-a` with `namespaceLabels: {openchoreo.dev/environment: development}`: denied at admission, with `protect-cell-environment-labels` named in the answer (without the constraint the detail says the override was not tried). Then merge-patch it with `cpu: "64"` and a non-protected foreign key `namespaceLabels: {e2e-foreign: x}`: both reverted within 30 s, and the production cell's `openchoreo.dev/environment` stays `production` throughout (polled every 1 s). |
 | 3 | `quota-follows` | Change `e2e-a` `quota.cpu`; every cell quota follows within 60 s. |
 | 4 | `limitrange-defaults`, `cell-isolation`, `scrape-allowed` | A busybox (`TEAMS_PROBE_IMAGE`) probe pod running `httpd` on 8080 and serving a one-line `/metrics` (`probe_up 1`), labelled `openchoreo.dev/component: e2e-probe`, in the `e2e-a` development cell, created without resources (it must get the LimitRange defaults), plus a NetworkPolicy shaped like OpenChoreo's project-visibility rule for it. Client pods (`wget -T 3`): same cell (answers), the `e2e-a-other` development cell (times out: a project-only endpoint from another project of the same team), an `e2e-b` development cell (times out). A PodMonitor for the probe gives `up == 1` in Prometheus through the observability layer's query recipe (`skip` with a note if that layer is absent). The probe stays Ready throughout. The gateway path into a team cell is proven by the capstone golden path. |
 | 5 | `admission-denials`, `delete-guard-allows-marked` | Dry runs: a Project with type `default` in `team-e2e-a` denied; delete of `openchoreo-control-plane` and of an unmarked throwaway `team-e2e-unmarked-<hex>` as the controller denied by `oss-platform-teams-scope-guard`; patch of `default` as the controller denied; delete of the marked `team-e2e-a` as the controller allowed; with the guardrails installed, a plain Deployment in the `payments` production cell denied. |
@@ -773,7 +774,7 @@ Metrics: `teams_passes_total{outcome}`, `teams_actions_total{kind,action}`,
 | `cluster-agent-rbac.yaml` | ClusterRole `oss-platform:cluster-agent-quotas` and its ClusterRoleBinding to `openchoreo-data-plane/cluster-agent-dataplane` (D7) |
 | `cluster-project-type.yaml` | `team-project` (D7) |
 | `controller.yaml` | Deployment `teams-controller` (replicas 1, `strategy: Recreate`, image name `teams-controller` replaced at install time, `automountServiceAccountToken: true`, security context: `runAsNonRoot`, `runAsUser/runAsGroup/fsGroup 65534`, `readOnlyRootFilesystem`, `allowPrivilegeEscalation: false`, `capabilities.drop [ALL]`, `seccompProfile RuntimeDefault`; resources 20m/64Mi requests, 200m/128Mi limits; `emptyDir` on `/tmp`; `HOME=/tmp`; Secret `teams-controller-idp` mounted read-only at `/etc/teams-controller/idp`; liveness and readiness `GET /healthz :8080`, period 10 s, failure threshold 3); Service `teams-controller` port 8080 `http-metrics` |
-| `network-policy.yaml` | Ingress to the controller only from `openchoreo-observability-plane` on 8080 |
+| `network-policy.yaml` | Ingress to the controller on 8080 only from the platform Prometheus pods in `openchoreo-observability-plane` (the peer of `allow-prometheus-scrape`) |
 | `monitoring/` | ServiceMonitor `teams-controller` (applied only when `servicemonitors.monitoring.coreos.com` exists) |
 | `demo-users.yaml` | The three demo users: username, given name, family name, Secret key |
 
@@ -783,13 +784,14 @@ ClusterRole `oss-platform-teams-controller`:
 | --- | --- | --- |
 | `""` | `namespaces` | get, list, watch, create, patch, delete |
 | `""` | `resourcequotas` | get, list, create, patch |
-| `""` | `events` | create, patch |
 | `openchoreo.dev` | `environments`, `deploymentpipelines`, `projects`, `projectreleasebindings` | get, list, watch, create, patch (`delete` on `projectreleasebindings` only if spike 1.5 selects the bindings-first teardown) |
 | `openchoreo.dev` | `components` | get, list |
 | `openchoreo.dev` | `clusterauthzrolebindings` | get, list, watch, create, patch, delete |
 
 Role `teams-controller` in `oss-platform-teams`: `configmaps` get, list, watch; `configmaps`
-create; `configmaps` patch and update with `resourceNames: [teams-status]`. No access to Secrets
+create; `configmaps` patch and update with `resourceNames: [teams-status]`; `events` create and
+patch (the controller records Events only in its own namespace, so a cluster-wide grant would only
+let its token forge Events elsewhere). No access to Secrets
 (the IdP credential arrives as a mounted volume), pods, `pods/exec`, workloads or any other
 resource. The admission scope guard (D6) narrows the cluster-wide verbs to `team-*` names and
 namespaces.
@@ -804,8 +806,8 @@ Each server recipe follows the bootstrap shape: its entry script is
 | `check-teams` | check | `validate-teams`, `test-team-model`, ruff and mypy over `platform/team-tenancy/controller` and `scripts/team-tenancy`, `kustomize build platform/team-tenancy` with the offline manifest tests, and the gator case (D17); added to `just check` |
 | `validate-teams` | check | yq + `teams_controller validate`, file-name, extension and duplicate checks, `check-jsonschema` |
 | `test-team-model` | check | `tools/.venv/bin/python -m unittest discover -s tests/team-tenancy -t .` and the BATS tests for the scripts |
-| `install-team-tenancy` | server | `require_cluster`; apply `namespace.yaml`; `credentials.py ensure` (D10); `kustomize build platform/team-tenancy`, substitute `TEAMS_CONTROLLER_IMAGE` with yq, `kubectl apply --server-side --field-manager=oss-platform -f -` (agent RBAC before the project type); apply `monitoring/` if the CRD exists; `rollout status`; delete `teams-controller-code-*` ConfigMaps not referenced by the Deployment |
-| `uninstall-team-tenancy [teams]` | server | Deletes the controller Deployment first (reconciliation stops), then its Service, monitor, ConfigMaps, RBAC and admission policies. Keeps the ClusterProjectType, the agent quota role and every team, because team projects still render through them. With the argument `remove-teams` it then removes the managed teams (refusing while any has Components): access bindings, groups, namespaces, then the type and the agent role |
+| `install-team-tenancy` | server | `require_cluster`; apply `namespace.yaml`; `credentials.py ensure` (D10); `kustomize build platform/team-tenancy`, substitute `TEAMS_CONTROLLER_IMAGE` with yq, `kubectl apply --server-side --field-manager=oss-platform-team-tenancy -f -` (agent RBAC before the project type); apply `monitoring/` if the CRD exists; `rollout status`; delete `teams-controller-code-*` ConfigMaps not referenced by the Deployment |
+| `uninstall-team-tenancy [remove-teams]` | server | Deletes the controller Deployment first (reconciliation stops), then its Service, monitor, ConfigMaps, RBAC and the scope guard `oss-platform-teams-scope-guard`. Keeps every team with what fences it: the ClusterProjectType, the agent quota role (team projects still render through them) and the admission policy `oss-platform-teams-project-type` (without it a project of another type could be created in a team namespace, and types are immutable). With the argument `remove-teams` it then removes the managed teams (refusing while any has Components): access bindings, groups, namespaces and, once every team namespace is gone, the project-type policy, the type and the agent role; a namespace still terminating after the wait fails the recipe, naming it, with those three kept for a re-run |
 | `apply-teams` | server | Render and validate (standard library only); refuse an empty set; publish `teams-source` with its hash, clearing any approval when the published hash changes; wait up to 60 s until `teams-status` reports the hash; print per-team states and, when blocked, the `approve-team-removal` command to run |
 | `approve-team-removal HASH` | server | Refuse unless `HASH` equals the published snapshot hash; print the teams the approval will remove; set `oss-platform.dev/approve-mass-removal=HASH` on `teams-source` |
 | `plan-teams` | server | Render, then `kubectl exec -i deploy/teams-controller -- python -B -m teams_controller plan --source -` (no shell, no TTY); prints the snapshot hash |
@@ -817,8 +819,10 @@ Each server recipe follows the bootstrap shape: its entry script is
 | `test-team-tenancy` | server | Throwaway-team proofs with stable ids (D16); always restores in a `finally` |
 
 Approval is an argument, not an environment variable, because delegation carries only arguments to
-the server. Binding it to the hash that `plan-teams` and `show-team-status` print ties consent to
-the exact snapshot the operator reviewed.
+the server. Binding it to the published hash that `apply-teams` and `show-team-status` print ties
+consent to the exact snapshot the operator reviewed with `plan-teams` and then published; for a
+snapshot that is not published yet, `plan-teams` says to publish it first instead of printing an
+approve command.
 
 `plan-teams` output uses `osp`'s plan symbols: `+` create, `!` change, `-` remove, and `=` for a
 deferral, hold or block with its reason.
@@ -866,8 +870,9 @@ so the repository keeps one Python toolchain.
   from the published spec] → Spike 1.6 exercises every call with `curl`; fallbacks: look up the
   OU id via `/organization-units` and use the id-based endpoints; set passwords through
   `/users/{id}/update-credentials`.
-- [The portal does not sync ThunderID groups] → `portal-groups` reports `skip` with the reason, and a
-  correction is raised against `add-openchoreo-core` (D15).
+- [The portal does not sync ThunderID groups] → Confirmed by spike 1.9: `portal-groups` reports
+  `skip` with the reason, the gap is recorded in `docs/team-tenancy.md` and the retrospective, and
+  `add-openchoreo-core` is not changed (D15).
 - [Code delivered in a ConfigMap is unusual] → It is reviewed like any code, is far below the
   1 MiB limit (about 60 KB), changes roll the Deployment through the name hash, and a unit test
   keeps the generator list complete. Trade-off accepted to avoid a build and registry path the
@@ -913,7 +918,8 @@ two). Destroying the cluster with the foundation's teardown removes everything.
 
 ## Spike outcomes and implementation notes
 
-Recorded in full in `docs/team-tenancy.md` ("Spike results"); what they changed here:
+Recorded in full in `docs/team-tenancy.md` ("Spike results"). The decisions above already state
+what was built; this section is the changelog of what the spikes and the review changed:
 
 - **Scripts** live in `scripts/team-tenancy/<recipe>.sh`, the repository's convention
   (`repository-workflow` spec, AGENTS.md), not `scripts/<recipe>.sh`.

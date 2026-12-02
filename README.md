@@ -32,6 +32,7 @@ just create-platform    # bring the whole platform up: the cluster, then OpenCho
 just verify-openchoreo  # check the OpenChoreo layer end to end
 just verify-policies    # prove the Gatekeeper guardrails live (replays every policy example)
 just verify-observability  # check Prometheus, Grafana, the dashboards and the PromQL checks
+just verify-teams       # check the team tenancy: every team's namespace, cells, access and group
 just open-grafana       # forward Grafana to http://localhost:3000 (password: just show-grafana-password)
 just open-portal        # forward the portal, API, observer and apps to this workstation
 just show-openchoreo-credentials  # the console logins, generated per cluster
@@ -44,8 +45,10 @@ OpenChoreo's planes, logins, occ, MCP and runbooks in
 [`docs/platform-core.md`](docs/platform-core.md), and the Gatekeeper guardrails in
 [`docs/policy-guardrails.md`](docs/policy-guardrails.md) with the policy catalogue in
 [`policies/README.md`](policies/README.md), Falco's runtime detection in
-[`docs/runtime-security.md`](docs/runtime-security.md), and metrics, Grafana and the PromQL checks
-in [`docs/observability.md`](docs/observability.md).
+[`docs/runtime-security.md`](docs/runtime-security.md), metrics, Grafana and the PromQL checks
+in [`docs/observability.md`](docs/observability.md), and teams as code with the teams controller in
+[`docs/team-tenancy.md`](docs/team-tenancy.md), with the team contract in
+[`teams/README.md`](teams/README.md).
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
