@@ -7,11 +7,16 @@
 ## Problem statement
 
 Admission guardrails see only what a manifest declares, and the platform's guardrails police only
-staging and production, with a webhook that fails open. Nothing sees a shell opened in a running
-container or a root process where admission did not look, and the capstone asks for runtime
-detection beside the guardrails ("Falco watches"). The platform runs on one k3d node, a privileged
-Docker container on a shared Ubuntu kernel (7.0, with BTF) where automation has no sudo. Facts
-checked on 2026-12-02.
+staging and production ([ADR 008](008-scope-guardrails-by-environment-label.md)), with a webhook
+that fails open: Gatekeeper's admission webhook uses `failurePolicy: Ignore` by default
+([Gatekeeper: failing closed](https://open-policy-agent.github.io/gatekeeper/website/docs/failing-closed/)),
+and the platform keeps it ([policy guardrails](../policy-guardrails.md)). Nothing sees a shell
+opened in a running container or a root process where admission did not look, and the capstone
+asks for runtime detection beside the guardrails ("Falco watches"). The platform runs on one k3d
+node, a privileged Docker container on a shared Ubuntu kernel (7.0, with BTF) where automation has
+no sudo. Falco's modern eBPF probe needs a kernel that exposes BTF
+([kernel event source](https://falco.org/docs/concepts/event-sources/kernel/)). Facts checked on
+2026-12-02.
 
 ## Decision
 
@@ -38,9 +43,9 @@ it opened the syscall source and resolved pod metadata through k3s's containerd 
 
 | Alternative | Reason not chosen |
 | --- | --- |
-| The kernel-module driver (`kmod`) | It must be built against host kernel headers that the server does not ship for automation, and it would load out-of-tree code into the one kernel every service on the server shares |
-| `driver.kind: auto` | It adds the driver loader and may pick the kernel module, so the driver would not be deterministic |
-| Falco's operator chart (`falco-operator`) | More moving parts, and never verified in the course's lab; the plain chart covers every setting needed |
+| The kernel-module driver (`kmod`) | Without a prebuilt module for the kernel, it is built against host kernel headers ([chart README, drivers](https://github.com/falcosecurity/charts/blob/falco-9.2.2/charts/falco/README.md)) that the server does not ship for automation, and it would load out-of-tree code into the one kernel every service on the server shares ([kernel event source](https://falco.org/docs/concepts/event-sources/kernel/)) |
+| `driver.kind: auto` | The chart's default: it adds the driver loader, which picks modern eBPF or falls back to the kernel module per node ([chart README](https://github.com/falcosecurity/charts/blob/falco-9.2.2/charts/falco/README.md)), so the driver would not be deterministic |
+| Falco's operator chart (`falco-operator`) | It installs an operator and its CRDs to manage Falco, its rules files and plugins ([falco-operator chart](https://github.com/falcosecurity/charts/tree/master/charts/falco-operator)): more moving parts, never verified in the course's lab, and the plain chart covers every setting needed |
 | No runtime detection | Root and shells in the unpoliced development environment, and anything during a webhook outage, would go unseen; the capstone requires it |
 
 ## Consequences

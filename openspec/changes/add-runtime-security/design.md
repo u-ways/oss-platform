@@ -368,10 +368,10 @@ stable macros (`spawned_process`, `container`, `shell_procs`, `container_entrypo
 - macro: oss_platform_workload
   condition: (oss_platform_pod_container and not oss_platform_system_namespace)
 
-# runc's exec helper ("6 init", parent runc), seen live on 2026-12-02 for every kubectl exec into
-# a root container (see below).
+# runc's exec helper ("6 init", parent runc started from /bin/runc), seen live on 2026-12-02 for
+# every kubectl exec into a root container (see below).
 - macro: oss_platform_runc_exec_init
-  condition: (proc.pname = runc and proc.args = init)
+  condition: (proc.pname = runc and proc.args = init and proc.pexepath = /bin/runc)
 
 # Hook for future, reviewed exceptions (extend with override: condition: replace).
 - macro: oss_platform_expected_root_process
@@ -455,8 +455,15 @@ stable macros (`spawned_process`, `container`, `shell_procs`, `container_entrypo
   container, runc re-executes itself inside the container before it starts the requested command:
   `proc.name` `6`, command line `6 init`, parent `runc`, UID 0, with the pod's namespace. The root
   rule reported it beside the real command, two alerts per exec. `oss_platform_runc_exec_init`
-  (`proc.pname = runc and proc.args = init`) exempts exactly that shape; the blind spot is a
-  process run as `<anything> init` by a parent named `runc`, which itself raises the root alert.
+  exempts exactly that shape. The name and arguments alone are not enough: a root process in a
+  workload can rename a forked child to `runc` with `prctl(PR_SET_NAME)`, which needs no exec, and
+  run `<payload> init` from it. So the macro also requires the parent's executable path, measured
+  live on 2026-12-02: `proc.pexepath` `/bin/runc` (the k3s image's runc; the helper itself shows
+  `proc.exepath` `/runc`). A workload process gets that parent path only by executing a file at
+  `/bin/runc`, and as root that exec raises the root alert itself. The blind spot that remains is
+  a root `<anything> init` started by a non-root process that was itself started from `/bin/runc`
+  inside the workload (through a set-user-ID binary). `namespaces.bats` keeps the path term in
+  the macro.
 - We disable a rule through `falco.rules` only as a last resort, with the reason recorded in
   `docs/runtime-security.md`.
 - The offline lint (D13) fails when a name that starts with `oss_platform_` is used in a
@@ -518,6 +525,18 @@ We configure no outputs; the Prometheus endpoint is always served.
   live check `sidekick-isolated` shows that a pod in `falco-test` cannot reach port 2801 (kube-router
   rejects the connection, so it fails in about one second); with the policy deleted the same
   request answered `pong`. The policy also carries `app.kubernetes.io/managed-by: oss-platform`.
+- The Falco pods get an ingress policy too, `platform/runtime-security/networkpolicy-falco.yaml`
+  (`falco-ingress`), with no allow rule. Falco's embedded webserver listens on port 8765 of the pod
+  address, and `/versions` names the exact Falco, engine and plugin versions, which helps an
+  attacker tailor an evasion; no pod needs it, because Falco only sends. Kubelet probes and the API
+  server pod proxy that `falco-driver` reads `/versions` through come from the node and still pass
+  (verified on 2026-12-02 after review: `falco-driver` passed with the policy; from a scratch pod
+  `/versions` was refused with it and answered without it). `sidekick-isolated` also checks it.
+- Falcosidekick runs with the baseline every other platform component sets, through the chart's
+  `falcosidekick.podSecurityContext` and `falcosidekick.securityContext`: non-root (the chart's UID
+  1234), `RuntimeDefault` seccomp, no privilege escalation, every capability dropped and a
+  read-only root file system. `falco-system` enforces Pod Security `privileged`, so nothing else
+  would apply it.
 - `helm test` is never run, and its hook is not rendered (D13).
 - The foundation's port registry has no row for a Falcosidekick UI (its contract C5). The UI stays
   off and there is no `open-falcosidekick-ui` recipe. `no-exposure` asserts that no Service in
@@ -561,7 +580,7 @@ say so.
 ### D9. A live test that needs no terminal, with positive controls
 
 `scripts/runtime-security/runtime_check.py` has three subcommands: `test`, `verify` and `demo`,
-called by the entry scripts of `test-runtime-detection`, `verify-runtime-security` and
+called by the recipe scripts of `test-runtime-detection`, `verify-runtime-security` and
 `start-falco-demo`. Every run draws a 6-hex run ID. The probe pod is named `falco-probe-<run id>`,
 and every marker is `oss-platform-selftest-<run id>-<step>`, so each assertion matches this run's
 pod or marker and never a counter or alert left by an earlier run.
@@ -596,8 +615,8 @@ The `test` subcommand:
 9. Poll Falcosidekick `/metrics` until the series with `k8s_pod_name="<pod>"` sum to at least 2
    (`sidekick-counted`). The pod name is new in every run, so a series left by an earlier run
    cannot satisfy this.
-10. From the probe pod, `wget -T 3 -qO- http://falco-falcosidekick.falco-system:2801/ping` must
-    fail (`sidekick-isolated`).
+10. From the probe pod, `wget -T 3` to Falcosidekick's ClusterIP on port 2801 (`/ping`) and to the
+    Falco pod's IP on port 8765 (`/versions`) must both fail (`sidekick-isolated`).
 11. Delete the namespace (`--wait`, 120 seconds).
 
 The `verify` subcommand runs the checks below in this order and exits non-zero on any `FAIL`. The
@@ -605,19 +624,19 @@ check IDs are a stable interface: add-capstone-demo's layer registry declares th
 
 | Check ID | What it checks |
 |---|---|
-| `falco-ready` | The DaemonSet is ready, and the `falco` container has not restarted in the last hour (`restartCount` with `lastState.terminated.finishedAt`). The detail shows `kubectl top pod`. |
-| `falco-driver` | `/versions`, read through the API server pod proxy (`/api/v1/namespaces/falco-system/pods/<pod>:8765/proxy/versions`), reports `falco_version` equal to `FALCO_VERSION`. The rendered `falco.yaml` in the chart's ConfigMap has `engine.kind: modern_ebpf`. If the pod is younger than one hour, its log also shows the modern BPF line. |
-| `rules-loaded` | The pod's `checksum/rules` annotation equals the DaemonSet template's, and the `oss-platform-rules.yaml` key in ConfigMap `falco-rules` equals the repository file (trailing newline ignored). The pod is Ready, which Falco only reaches after loading every rules file. If the pod is younger than one hour, its log also shows the file passed schema validation. |
+| `falco-ready` | The DaemonSet is ready, and the `falco` container has not crashed in the last hour: a restart whose `lastState.terminated.finishedAt` is within the hour fails unless its reason is `Unknown` or `ContainerStatusUnknown` (the runtime lost the container, as after a node restart: `k3d cluster stop` and `start`, `docker restart` of the node, a reboot) or `Completed` (exit 0); such a restart is printed in the detail. The detail shows `kubectl top pod`. |
+| `falco-driver` | `/versions`, read through the API server pod proxy (`/api/v1/namespaces/falco-system/pods/<pod>:8765/proxy/versions`), reports `falco_version` equal to `FALCO_VERSION`. The rendered `falco.yaml` in the chart's ConfigMap has `engine.kind: modern_ebpf`. If the `falco` container started less than an hour ago (`state.running.startedAt`, where its log begins), its log also shows the modern BPF line. |
+| `rules-loaded` | The pod's `checksum/rules` and `oss-platform.dev/artifacts` annotations equal the DaemonSet template's (D12), and the `oss-platform-rules.yaml` key in ConfigMap `falco-rules` equals the repository file (trailing newline ignored). The pod is Ready, which Falco only reaches after loading every rules file. If the `falco` container started less than an hour ago, its log also shows the file passed schema validation. |
 | `sidekick-ping` | Falcosidekick `/ping` through the API server service proxy returns `pong`. |
 | `no-exposure` | Every Service in `falco-system` is `ClusterIP`; no UI or Redis. |
 | `system-namespaces-covered` | Every live namespace matched by the guardrails `Config` exclusions, and every namespace labelled `app.kubernetes.io/managed-by=oss-platform` (the mark the foundation's `ensure_namespace` sets), is in the Falco list. Skipped: `falco-test`, namespaces labelled `oss-platform.dev/verify` (other layers' throwaway namespaces) and namespaces with `openchoreo.dev/environment`. |
-| `guardrails-admit` | Regression guard: the DaemonSet's pod template is admitted in `falco-system` by a server-side dry run. |
+| `guardrails-admit` | Regression guard: the DaemonSet's pod template is admitted in `falco-system` by a server-side dry run, and `falco-system` holds no `FailedCreate` event (each one is named). |
 | `guardrails-audit-clean` | Regression guard: no constraint violations in `falco-system`. |
-| `noise-budget` | Window: 10 minutes, or since the Falco pod started if that is shorter. The window is printed. No alert whose `k8s.ns.name` is in the Falco list, other than "Platform self-test marker". |
+| `noise-budget` | Window: 10 minutes, or since the newest `falco` container started (its log begins there) if that is shorter. The window is printed. No alert whose `k8s.ns.name` is in the Falco list, other than "Platform self-test marker". |
 | `detect-shell-and-root` | Steps 2 to 8 above, marker `b` and step 5. |
 | `no-shell-alert-without-tty` | Step 8, marker `a`. |
 | `sidekick-counted` | Step 9. |
-| `sidekick-isolated` | Step 10. |
+| `sidekick-isolated` | Step 10: neither Falcosidekick nor Falco's webserver answers a workload pod. |
 | `exempt-system-namespace` | `kubectl exec` of `id`, then the TTY command of step 7 with marker `c`, in the `falco` container in `falco-system`. Pass only if the self-test alert for marker `c` arrives with `k8s.ns.name` `falco-system` and the Falco container's ID, and neither platform rule fires for its PID or for `id`. |
 | `exempt-node-process` | `docker exec <node> sh -c 'true oss-platform-selftest-<run id>-d'` in the k3d server node (labels `k3d.cluster=oss-platform`, `k3d.role=server`). Pass only if the self-test alert arrives with the `container.id` that spike 1.3 recorded for node execs, and neither platform rule fires for its PID. |
 | `forwarding` | `SKIP` when forwarding is off or no Prometheus exists; otherwise the D11 query. |
@@ -755,15 +774,32 @@ Alternatives considered:
 ### D12. Deterministic rule roll-out
 
 The chart's own `checksum/rules` pod annotation is the hash of the `falco-rules` ConfigMap, which
-holds our rules. Any change to the rules therefore replaces the pods; we add no annotation of our
-own. The render test asserts that the annotation changes when the rules file changes.
+holds our rules, so any change to the rules replaces the pods. The render test asserts that the
+annotation changes when the rules file changes.
 
-After `kubectl rollout status ds/falco`, `install-falco` waits until the new pod's log shows
-`/etc/falco/rules.d/oss-platform-rules.yaml | schema validation: ok`. The pod is minutes old at
-that point, so log rotation cannot hide the line. `verify` does not depend on start-up log lines
-(D9).
+The chart checksums nothing else that falcoctl reads: the ruleset and container plugin references
+(`falcoctl.config.artifact.install.refs` and `collectors.containerEngine.pluginRef`) live only in
+the `falco-falcoctl` ConfigMap, and the init container's arguments are just `artifact install`.
+Bumping `FALCO_RULES_REF` alone (falco-rules releases on its own) would update that ConfigMap and
+leave the pod, and its old ruleset, in place. So `rs_helm_args` adds one annotation of our own,
+`oss-platform.dev/artifacts`, set to the sha256 of both references (a hash, not a pin): a new
+reference changes the pod template and replaces the pods. The render test asserts that a changed
+`FALCO_RULES_REF` changes it, and `rules-loaded` requires every pod to carry the template's value.
 
-`watch_config_files` stays on, but nothing depends on hot reload.
+After `kubectl rollout status ds/falco`, `install-falco` finds the pod whose `checksum/rules` and
+`oss-platform.dev/artifacts` equal the template's, and judges it by whether it was there before the
+upgrade (its UID is recorded before `helm upgrade`):
+
+- **A new pod** must log `/etc/falco/rules.d/oss-platform-rules.yaml | schema validation: ok`. It is
+  minutes old, so log rotation cannot hide the line. The log is read whole into a variable and
+  matched there: piping `kubectl logs` into `grep -q` under `pipefail` fails once a long log
+  follows the line (grep exits at the match and the writer dies of SIGPIPE).
+- **An unchanged pod** (a re-run with the same inputs) is never judged by its log, which may have
+  rotated past the start-up lines or grown long: it passes when it is Ready and the cluster's
+  `falco-rules` ConfigMap equals the repository file, the same evidence `rules-loaded` uses.
+
+`verify` does not depend on start-up log lines either (D9). `watch_config_files` stays on, but
+nothing depends on hot reload.
 
 ### D13. Files and recipes
 
@@ -781,6 +817,7 @@ The layout follows bootstrap's contract and the sibling layers:
 just/runtime-security.just            recipes, imported by the root justfile
 platform/runtime-security/
   namespace.yaml                      falco-system with labels (D10)
+  networkpolicy-falco.yaml            D7: no ingress to the Falco pods
   networkpolicy-falcosidekick.yaml    D7
   falco/values.yaml                   non-version settings (below)
   falco/values-forwarding.yaml        D11 overlay
@@ -789,8 +826,9 @@ scripts/runtime-security/
   lib.sh                              pinned helm arguments from versions.env, chart fetch and sha256,
                                       node container lookup, BTF and helm checks
   install-falco.sh                    set -euo pipefail, sources scripts/lib: preflight (BTF, helm
-                                      version, chart sha256), forwarding mode, namespace,
-                                      NetworkPolicy, helm upgrade --install, rollout wait, rules wait
+                                      version, chart sha256), forwarding mode, namespace, both
+                                      NetworkPolicies, helm upgrade --install, rollout wait, rules
+                                      wait (D12)
   uninstall-falco.sh                  helm uninstall --wait, delete falco-test and falco-system
   show-alerts.sh                      D8
   test-runtime-detection.sh           require_cluster, export versions.env, exec runtime_check.py test
@@ -804,20 +842,31 @@ scripts/runtime-security/
 tests/runtime-security/
   fixture.bash                        shared set-up: real chart and rules caches, fake pins
   check-runtime-security.bats         the pins check, failing unittest and bats cases
-  entry-scripts.bats                  the entry scripts hand over with the pins exported; show-alerts
-                                      and uninstall against fakes; the demo without a terminal
-  install.bats                        stubbed docker/helm/kubectl: checksum mismatch, missing BTF and
+  install-falco.bats                  stubbed docker/helm/kubectl: checksum mismatch, missing BTF and
                                       wrong helm stop before any cluster call; --forwarding on without
-                                      CRDs stops before helm; auto and off decide the overlay
-  render.bats                         rendered manifests (task 4.1, 7.1)
+                                      CRDs stops before helm; auto and off decide the overlay; a new
+                                      pod's rules line under a long log; an unchanged pod without
+                                      its log (D12)
+  uninstall-falco.bats                the release and the namespaces go; nothing installed changes
+                                      nothing
+  show-alerts.bats                    reads the window and formats it; filters; escapes control
+                                      characters; refuses bad arguments
+  test-runtime-detection.bats         the recipe scripts hand over to runtime_check.py with the pins
+  verify-runtime-security.bats        exported, refuse arguments and stop on a missing cluster
+  start-falco-demo.bats               refuses to start without a terminal; hands over with one
+  render.bats                         rendered manifests (task 4.1, 7.1), both NetworkPolicies, the
+                                      artefacts annotation, no port registry row
   namespaces.bats                     no environment label; guardrails Config entries; namespace
-                                      coverage against config.yaml and namespaces.yaml; the docs
-  lint.bats                           broken fixtures fail with the expected message
+                                      coverage against config.yaml and namespaces.yaml; the docs;
+                                      the runc exemption's executable path
+  lint-falco-rules.bats               broken fixtures fail with the expected message
   pins.bats                           pins appear only in versions.env (openspec/ and docs/ excluded)
   test_falco_alerts.py                parsing, filtering, ordering, formatting
   test_runtime_check.py               preflight failure, Prometheus text parsing, poll timeout,
                                       cleanup, PID matching, report-format parity, VERIFY_ROWS rows,
-                                      system-namespace reader
+                                      system-namespace reader, and the verify checks themselves
+                                      against a fake cluster (forwarding's SKIP paths, rules-loaded
+                                      on an old pod, the noise window, restarts, FailedCreate)
   fixtures/broken-rules.yaml          references an undefined macro
   fixtures/unknown-list-rules.yaml    uses an undefined oss_platform_ list
   fixtures/falco-log.txt              mixed log: alerts, a no-metadata alert, missing cmdline,
@@ -862,8 +911,8 @@ render, so the untagged Helm test hook never appears. With `--forwarding` it als
 - `driver.kind: modern_ebpf`
 - `collectors.kubernetes.enabled: false`
 - `falcoctl.artifact.follow.enabled: false`
-- `falcosidekick`: `enabled: true`, `replicaCount: 1`, `webui.enabled: false`, and requests of 10m
-  CPU and 32Mi memory with a 128Mi memory limit
+- `falcosidekick`: `enabled: true`, `replicaCount: 1`, `webui.enabled: false`, requests of 10m
+  CPU and 32Mi memory with a 128Mi memory limit, and the pod and container security contexts (D7)
 - `resources`: requests of 100m CPU and 512Mi memory, a 1Gi memory limit and no CPU limit
   (throttling causes dropped events)
 - the `falco` block:
@@ -887,6 +936,7 @@ render, so the untagged Helm test hook never appears. With `--forwarding` it als
 - `--set-json falcoctl.config.artifact.follow.refs=["$FALCO_RULES_REF"]` (unused, pinned anyway)
 - `--set-string collectors.containerEngine.pluginRef=$FALCO_CONTAINER_PLUGIN_REF`
 - `--set-file customRules.oss-platform-rules\.yaml=…`
+- `--set-string podAnnotations.oss-platform\.dev/artifacts=<sha256 of both references>` (D12)
 
 The authoritative wait is `kubectl rollout status`, because Helm 4.3 changed how `--wait` works.
 

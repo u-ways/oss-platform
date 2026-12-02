@@ -44,7 +44,8 @@ straight after the admission guardrails land.
   - Falcosidekick's `/ping` and `/metrics` are read through the Kubernetes API
     server proxy, so no port is published or tunnelled.
   - A NetworkPolicy lets only Falco and the platform's Prometheus reach
-    Falcosidekick, so no workload can inject fake alerts.
+    Falcosidekick, so no workload can inject fake alerts. A second one closes
+    the Falco pods to every pod, so Falco's version endpoint stays private.
 - A scripted, non-interactive live detection test (`just test-runtime-detection`):
   - It runs in a throwaway namespace, `falco-test`, that the guardrails do not
     police. Prevention leaves policed namespaces nothing to detect.
@@ -116,7 +117,7 @@ is. Its label-based scope and its `Config` exclusions already leave
 ## Impact
 
 - New files:
-  - `platform/runtime-security/` (namespace, NetworkPolicy, chart values,
+  - `platform/runtime-security/` (namespace, NetworkPolicies, chart values,
     forwarding overlay, rules).
   - `scripts/runtime-security/` (one script per recipe, as the repository's
     recipe contract resolves them, plus the render and check scripts, the

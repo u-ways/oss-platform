@@ -161,6 +161,8 @@ group's delegation when working from the workstation. Paths and recipe names are
   Add `fixtures/broken-rules.yaml` (undefined macro), `fixtures/unknown-list-rules.yaml`
   (undefined `oss_platform_` list) and `tests/runtime-security/lint.bats`. Verify that
   `just lint-falco-rules` passes, and that each fixture fails and names the macro or identifier.
+  As built: `scripts/runtime-security/lint-falco-rules.sh`, with no entry script (design D13), tested
+  by `tests/runtime-security/lint-falco-rules.bats`.
 - [x] 3.3 Add the tuning entries listed by 1.5, and only those. Tune through each stable rule's
   hook macro, or through `override: condition: append` when the rule's condition is a plain `and`
   chain. Each entry gets a comment citing its evidence row. Verify that `just lint-falco-rules`
@@ -218,7 +220,8 @@ group's delegation when working from the workstation. Paths and recipe names are
   proves that a wrong helm version, a checksum mismatch and missing BTF each exit non-zero with the
   spec's message, without calling `kubectl` or `helm upgrade`. Verify the bats suite.
   As built the BTF check runs first, then the helm version, then the chart, so missing BTF stops
-  before any Helm call, as the spec requires.
+  before any Helm call, as the spec requires. The script is `scripts/runtime-security/install-falco.sh`,
+  tested by `tests/runtime-security/install-falco.bats`.
 - [x] 4.3 Complete `install.sh`: apply the namespace, `helm upgrade --install` with the `lib.sh`
   arguments, `kubectl rollout status`, then wait for
   `oss-platform-rules.yaml | schema validation: ok` in the new pod's log. Add the entry script
@@ -226,7 +229,8 @@ group's delegation when working from the workstation. Paths and recipe names are
   `tests/runtime-security/entry-scripts.bats`, covering this entry script. Verify on the server that
   a fresh install is ready within 300 seconds, and that `just check` (`check-justfile`) passes.
   Done: a re-install with the images already on the node was ready in 24 seconds; task 8.4 gives
-  the cold bring-up. `install.bats` covers `install-falco.sh` (there is no separate entry script).
+  the cold bring-up. As built: `install-falco.sh` itself, with no entry script and no
+  `entry-scripts.bats`; `tests/runtime-security/install-falco.bats` covers it.
 - [x] 4.4 Add `platform/runtime-security/networkpolicy-falcosidekick.yaml` (D7), applied by
   `install.sh` before Helm. Verify on the server:
   - Falcosidekick `/ping` through the API server proxy still returns `pong`, and the pod stays
@@ -238,6 +242,8 @@ group's delegation when working from the workstation. Paths and recipe names are
   If the proxy or probes fail, apply the `ipBlock` fallback from D7 and record it.
   Done: `pong` through the proxy with the policy; the counter rose; `wget -T 3` from a scratch pod
   failed in 1.1 seconds and answered `pong` with the policy deleted. No `ipBlock` was needed.
+  As built: applied by `scripts/runtime-security/install-falco.sh`, with `networkpolicy-falco.yaml`
+  (task 9.4).
 - [x] 4.5 Prove idempotency and the rules roll-out on the server:
   - Run `just install-falco` twice. The Falco pod's name and start time must not change.
   - Edit a comment in the rules file and re-run. The pods must be replaced, and the command must
@@ -250,7 +256,9 @@ group's delegation when working from the workstation. Paths and recipe names are
   cluster on the server ends with Falco ready, and that `just uninstall-falco` removes the release
   and the namespace.
   As built `create-platform` already ran `install-observability`, so this change inserts both
-  `install-falco` steps (after `apply-policies` and after `install-observability`).
+  `install-falco` steps (after `apply-policies` and after `install-observability`). The script is
+  `scripts/runtime-security/uninstall-falco.sh`, with no entry script, tested by
+  `tests/runtime-security/uninstall-falco.bats`.
   Done live: the task 8.4 bring-up ended with Falco ready; `just uninstall-falco` removed the
   release and `falco-system`, and a reinstall was ready in 22 seconds.
 - [x] 4.7 Write the "Install, upgrade and remove" and "Troubleshooting" sections of
@@ -287,6 +295,9 @@ group's delegation when working from the workstation. Paths and recipe names are
   - A filter on another namespace prints nothing and exits 0.
   - `just show-alerts 15m <scratch ns>` run from the workstation, through delegation, prints the
     same output.
+
+  As built: `scripts/runtime-security/show-alerts.sh` itself, with no entry script, tested by
+  `tests/runtime-security/show-alerts.bats`.
 - [x] 5.3 Write the "Reading alerts" section of `docs/runtime-security.md`. Cover `show-alerts`, the
   raw JSON fields, how far back logs reach, and `/ping` and `/metrics` through the API server proxy.
   Verify that the documented commands run as written.
@@ -309,6 +320,9 @@ group's delegation when working from the workstation. Paths and recipe names are
   - Stopping Falcosidekick (scale to 0) makes `sidekick-counted` fail on the next run, which proves
     the check does not pass on an earlier run's counter. Scale it back.
   - Interrupting the test with Ctrl+C while it polls leaves no `falco-test` namespace.
+
+  As built: `scripts/runtime-security/test-runtime-detection.sh`, with no entry script, tested by
+  `tests/runtime-security/test-runtime-detection.bats`.
 - [x] 6.2 Add the `verify` subcommand with every D9 check, the entry script
   `scripts/verify-runtime-security.sh` and its recipe. Lines use `report.sh`'s format, and rows go
   to `VERIFY_ROWS` when it is set. The noise budget reads the system-namespace list with
@@ -319,7 +333,12 @@ group's delegation when working from the workstation. Paths and recipe names are
 
   Verify on the server that every check passes and that `forwarding` is `SKIP` when no Prometheus
   exists. Do not edit `verify/layers.toml`: add-capstone-demo registers the layer.
-  `forwarding` passed live (a Prometheus exists); its SKIP path is covered by the unit tests.
+  As built: `scripts/runtime-security/verify-runtime-security.sh`, with no entry script, tested by
+  `tests/runtime-security/verify-runtime-security.bats`. `forwarding` passed live (a Prometheus
+  exists, so its SKIP paths never ran live). Its SKIP and FAIL paths are proven by
+  `VerifyChecksTest` in `test_runtime_check.py`, which drives the real `Session.forwarding` through
+  `run_checks` against a fake cluster: no ServiceMonitor (or no CRD) gives `SKIP` with exit 0, no
+  Prometheus Service gives `SKIP`, and a live test that did not run gives `FAIL` (task 9.6).
 - [x] 6.3 Prove that the exemption checks catch real regressions. Locally, without committing:
   - Remove `falco-system` from the rules list and re-install: `exempt-system-namespace` must fail
     because a platform alert fired.
@@ -344,6 +363,8 @@ group's delegation when working from the workstation. Paths and recipe names are
   printed for the demo pod, and `falco-test` is gone afterwards. Verify that
   `just start-falco-demo < /dev/null` exits non-zero with the "needs a terminal" message. Write the
   "Demo" section of `docs/runtime-security.md` with both commands.
+  As built: `scripts/runtime-security/start-falco-demo.sh`, with no entry script, tested by
+  `tests/runtime-security/start-falco-demo.bats`.
 
 ## 7. Optional forwarding
 
@@ -357,6 +378,8 @@ group's delegation when working from the workstation. Paths and recipe names are
 
   Extend `install.bats` so that `--forwarding on` with no CRDs stops before `helm upgrade` and
   names the CRD. Verify that both suites pass.
+  As built: the mode is in `scripts/runtime-security/install-falco.sh`, and the cases are in
+  `tests/runtime-security/install-falco.bats`.
 - [x] 7.2 Verify the modes live on the server:
   - `auto` with no Prometheus Operator CRDs prints the note and creates no forwarding objects.
   - `on` with no CRDs exits non-zero, names the CRD, and leaves the Helm revision unchanged.
@@ -411,6 +434,47 @@ group's delegation when working from the workstation. Paths and recipe names are
   Done 2026-12-02: `create-platform` from an empty cluster exited 0 in 24 minutes, then
   `verify-runtime-security` passed 16 of 16 (`forwarding` PASS, the observability stack being
   part of the bring-up); `just check`, the strict validation and the scrub check were clean.
+
+## 9. Review follow-ups (pull request #14)
+
+- [x] 9.1 Re-running `install-falco` on a long-lived pod: record the Falco pod UIDs before
+  `helm upgrade`; an unchanged pod passes without its log when it carries the template's
+  annotations, is Ready and the rules ConfigMap equals the repository file; a new pod's log is read
+  into a variable, never piped into `grep -q` under `pipefail` (design D12). `install-falco.bats`
+  covers an unchanged pod with no start-up line, a ConfigMap that differs, an unready pod, and a new
+  pod with 2 MB of log after the line (which fails with the old pipe).
+  Done live: a second `just install-falco` printed "unchanged" for the same pod and start time.
+- [x] 9.2 Roll the pods when only `FALCO_RULES_REF` or `FALCO_CONTAINER_PLUGIN_REF` changes: the
+  `oss-platform.dev/artifacts` pod annotation (sha256 of both references, design D12), required by
+  `install-falco` and `rules-loaded`; `render.bats` proves a changed reference changes it.
+- [x] 9.3 `falco-ready` fails only on a crash: a restart whose reason is `Unknown`,
+  `ContainerStatusUnknown` (the runtime lost the container, as after a node restart) or `Completed`
+  is printed, not failed. The young-log checks and the noise window use the `falco` container's
+  `startedAt`, where its log begins. Unit tests model a node restart (reason `Unknown`, exit 255);
+  a real node restart was not run, because the cluster is changed only through recipes and none
+  restarts it while it is healthy.
+- [x] 9.4 `networkpolicy-falco.yaml` (`falco-ingress`): no pod reaches Falco's webserver on 8765;
+  `sidekick-isolated` also checks it. Done live: `falco-driver` passed through the API server pod
+  proxy with the policy; from a scratch pod `/versions` was refused with the policy and answered
+  without it; `just install-falco` restored it.
+- [x] 9.5 Falcosidekick runs non-root with `RuntimeDefault` seccomp, no privilege escalation, no
+  capabilities and a read-only root file system (`render.bats`). Done live: the pod was Ready and
+  `sidekick-ping`, `sidekick-counted` and `sidekick-isolated` passed.
+- [x] 9.6 Unit tests that call the real verify checks against a fake cluster: `forwarding`'s SKIP and
+  FAIL paths, `rules-loaded` on a pod older than an hour (no log read; a ConfigMap that differs
+  fails), the shortened noise window, restarts, and `FailedCreate` events.
+- [x] 9.7 `guardrails-admit` also fails, naming each event, when `falco-system` holds a
+  `FailedCreate` event (the spec's "Install with guardrails enforcing").
+- [x] 9.8 The runc exemption also requires `proc.pexepath = /bin/runc`, measured live (the k3s
+  image's runc), because a workload can rename a forked child to `runc` without an exec;
+  `namespaces.bats` keeps the term. Done live: no root alert for runc's helper during the live test.
+- [x] 9.9 Alert fields are printed through `falco_alerts.printable`, so a control character from a
+  command line shows as an escape in `show-alerts`, the demo and the verify lines.
+- [x] 9.10 The spec's noise-budget scenario states the shortened window; `render.bats` checks that
+  the port registry has no Falco row; ADR 012 links a public source for each claim; the bats files
+  are named after their recipes (`install-falco.bats`, `lint-falco-rules.bats`, `show-alerts.bats`,
+  `uninstall-falco.bats`, `start-falco-demo.bats`, `test-runtime-detection.bats`,
+  `verify-runtime-security.bats`).
 
 ## Workflow follow-up
 

@@ -17,6 +17,7 @@ and run `just export-diagrams`.
 | --- | --- |
 | [`platform/runtime-security/namespace.yaml`](../platform/runtime-security/namespace.yaml) | `falco-system`, privileged for Pod Security, without the environment label |
 | [`platform/runtime-security/networkpolicy-falcosidekick.yaml`](../platform/runtime-security/networkpolicy-falcosidekick.yaml) | `falcosidekick-ingress`: only Falco and the platform Prometheus reach Falcosidekick |
+| [`platform/runtime-security/networkpolicy-falco.yaml`](../platform/runtime-security/networkpolicy-falco.yaml) | `falco-ingress`: no pod reaches the Falco pods (only the node does) |
 | [`platform/runtime-security/falco/values.yaml`](../platform/runtime-security/falco/values.yaml) | the chart settings (no versions) |
 | [`platform/runtime-security/falco/values-forwarding.yaml`](../platform/runtime-security/falco/values-forwarding.yaml) | the forwarding overlay: ServiceMonitor, PrometheusRule, dashboard |
 | [`platform/runtime-security/falco/rules/oss-platform-rules.yaml`](../platform/runtime-security/falco/rules/oss-platform-rules.yaml) | the platform rules, the system-namespace list and every exemption |
@@ -28,7 +29,7 @@ and run `just export-diagrams`.
 
 | Recipe | Runs | What it does |
 | --- | --- | --- |
-| `just install-falco [--forwarding auto\|on\|off]` | server | Checks kernel BTF in the k3d node, the pinned helm and the chart checksum before any cluster call, applies the namespace and the NetworkPolicy, upgrades or installs the release, and returns once the new Falco pod logged the platform rules. Running it again changes no pod. |
+| `just install-falco [--forwarding auto\|on\|off]` | server | Checks kernel BTF in the k3d node, the pinned helm and the chart checksum before any cluster call, applies the namespace and both NetworkPolicies, upgrades or installs the release, and returns once the Falco pod has the platform rules loaded. Running it again changes no pod. |
 | `just uninstall-falco` | server | Removes the release, then `falco-test` (if a test was interrupted) and `falco-system`. |
 | `just show-alerts [since] [namespace] [scope]` | server | Prints recent alerts, oldest first (see [Reading alerts](#reading-alerts)). |
 | `just test-runtime-detection` | server | The unattended live detection test (see [Live test and verification](#live-test-and-verification)). |
@@ -87,7 +88,7 @@ listed here.
 | --- | --- | --- | --- |
 | The platform's system namespaces, by exact name | `oss_platform_system_namespace` over the list `oss_platform_system_namespaces` | no team workload runs there, and their controllers start root processes by design | an attacker inside a system namespace raises no platform alert. The namespaces are platform-owned and outside team access |
 | Containers without Kubernetes metadata | `oss_platform_pod_container` (required by both rules) | `docker exec` processes in the k3d node container, and the processes k3s and containerd start themselves (runc, containerd-shim, CNI calls), resolve with the node container's Docker ID and no namespace | a process in the node container itself; the stable rules still watch it |
-| runc's exec helper | `oss_platform_runc_exec_init` | for every `kubectl exec` into a root container, runc re-executes itself inside the container (`proc.name` `6`, command line `6 init`, parent `runc`) before it starts the requested command; without this, each exec raised a second root alert for runc | a process run as `<anything> init` by a parent named `runc`, which itself raises the root alert |
+| runc's exec helper | `oss_platform_runc_exec_init` | for every `kubectl exec` into a root container, runc re-executes itself inside the container (`proc.name` `6`, command line `6 init`, parent `runc` started from `/bin/runc`, the k3s image's runc) before it starts the requested command; without this, each exec raised a second root alert for runc. The parent's executable path is required as well as its name, because a workload can rename a forked child to `runc` without an exec | a root process run as `<anything> init` by a parent started from `/bin/runc`. Inside a workload such a parent exists only if the workload executes a file at `/bin/runc`, which as root raises the root alert itself; the residue is a non-root `/bin/runc` that starts a set-user-ID binary as `<binary> init` |
 | A future build plane | `oss_platform_build_namespace` (`never_true` today) | no workflow plane is installed ([ADR 007](adr/007-install-openchoreo-without-the-workflow-plane.md)) | none today |
 | Reviewed root processes | `oss_platform_expected_root_process` (`never_true` today) | the hook for a future, reviewed exception; extend it with `override: condition: replace` and add a row here | none today |
 
@@ -169,11 +170,21 @@ just verify-runtime-security
   sidecar, so rules never change between installs. The OCI layer's `falco_rules.yaml` is
   byte-identical to the file at the git tag `falco-rules-5.2.0` that the offline lint validates.
 - **Idempotency.** Re-running with unchanged inputs creates a Helm revision but keeps the Falco pod
-  (same name and start time). A change to the rules file changes the chart's `checksum/rules` pod
-  annotation, so the pod is replaced, and the recipe returns only after the new pod logs
+  (same name and start time). The recipe records the pod's UID before `helm upgrade`, and judges an
+  unchanged pod without its log, which a long-lived pod may have rotated away: it passes when it
+  carries the template's annotations, is Ready, and ConfigMap `falco-rules` equals the repository
+  file. A change to the rules file changes the chart's `checksum/rules` pod annotation, so the pod
+  is replaced, and the recipe returns only after the new pod logs
   `/etc/falco/rules.d/oss-platform-rules.yaml | schema validation: ok`.
 - **Upgrade.** Change the pins in `versions.env` together (chart version and checksum, then the
-  image digests), run `just check`, then `just install-falco`.
+  image digests), run `just check`, then `just install-falco`. The ruleset and container plugin
+  references (`FALCO_RULES_REF`, `FALCO_CONTAINER_PLUGIN_REF`) may move on their own: falco-rules
+  releases separately. The chart keeps them only in the `falco-falcoctl` ConfigMap, which no chart
+  checksum covers, so `install-falco` sets the pod annotation `oss-platform.dev/artifacts` to the
+  sha256 of both: a new reference replaces the pod, and its init container installs the new
+  ruleset. Bump `FALCO_RULES_FILE_URL` and `FALCO_RULES_FILE_SHA256` with `FALCO_RULES_REF`, so the
+  offline lint validates the same file. `rules-loaded` fails while a pod still carries the old
+  annotation.
 - **Rollback.** After a bad upgrade, `helm rollback falco -n falco-system` returns to the previous
   revision on the server (a fresh install has none to return to).
 - **Remove.** `just uninstall-falco`. The chart and rules caches under `~/.cache/oss-platform/`
@@ -190,7 +201,9 @@ just show-alerts 1h - all            # every namespace, plus the node's and the 
 ```
 
 Each line is tab-separated: time, priority, rule, `<namespace>/<pod>` and the command line (`-`
-for a missing value), oldest first. Scope `pods` (the default) hides alerts without Kubernetes
+for a missing value), oldest first. A command line is chosen by whoever runs the process, so every
+character that is not printable is shown as an escape (`\x1b`, `\u202e`): an alert can never
+erase or rewrite lines on your terminal. The demo and the verify lines do the same. Scope `pods` (the default) hides alerts without Kubernetes
 metadata; `all` shows them as `-/-`. A window or filter that matches nothing prints nothing and
 exits 0. From a workstation the recipe runs on the server through the usual delegation.
 
@@ -236,23 +249,24 @@ can pass on an earlier run's alerts or counters.
    marker's PID) and `no-shell-alert-without-tty` (for marker a a root alert, and no shell alert,
    with its PID).
 5. `sidekick-counted`: this pod's series in Falcosidekick's `/metrics` sum to at least 2.
-6. `sidekick-isolated`: from the probe pod, `wget -T 3` to Falcosidekick's ClusterIP fails.
+6. `sidekick-isolated`: from the probe pod, `wget -T 3` to Falcosidekick's ClusterIP (port 2801)
+   and to the Falco pod's IP (port 8765, `/versions`) both fail.
 7. `falco-test` is deleted, also after a failure or Ctrl+C.
 
 `just verify-runtime-security` prints one line per check, in this order:
 
 | Check ID | Checks |
 | --- | --- |
-| `falco-ready` | the DaemonSet is ready and the `falco` container did not restart in the last hour; prints `kubectl top` |
-| `falco-driver` | `/versions` through the API server's pod proxy reports the pinned Falco and container plugin; `falco.yaml` has `engine.kind: modern_ebpf`; a pod younger than an hour logged the modern BPF probe |
-| `rules-loaded` | every pod carries the DaemonSet template's `checksum/rules`, is Ready, and the cluster's `oss-platform-rules.yaml` equals the repository's; a young pod logged the schema validation |
+| `falco-ready` | the DaemonSet is ready and the `falco` container did not crash in the last hour (a restart after a node restart is printed, not failed: see [Troubleshooting](#troubleshooting)); prints `kubectl top` |
+| `falco-driver` | `/versions` through the API server's pod proxy reports the pinned Falco and container plugin; `falco.yaml` has `engine.kind: modern_ebpf`; a `falco` container that started less than an hour ago logged the modern BPF probe |
+| `rules-loaded` | every pod carries the DaemonSet template's `checksum/rules` and `oss-platform.dev/artifacts`, is Ready, and the cluster's `oss-platform-rules.yaml` equals the repository's; a young `falco` container logged the schema validation |
 | `sidekick-ping` | Falcosidekick `/ping` answers `pong` |
-| `no-exposure` | every Service in `falco-system` is ClusterIP; no UI or Redis workload |
+| `no-exposure` | every Service in `falco-system` is ClusterIP; no UI or Redis workload (offline, `render.bats` also checks that the port registry has no Falco row) |
 | `system-namespaces-covered` | see [Exemptions and why](#exemptions-and-why) |
-| `guardrails-admit` | a Pod built from the DaemonSet template is admitted in `falco-system` (server-side dry run) |
+| `guardrails-admit` | a Pod built from the DaemonSet template is admitted in `falco-system` (server-side dry run), and `falco-system` holds no `FailedCreate` event (each is named) |
 | `guardrails-audit-clean` | no Gatekeeper audit violation in `falco-system` (SKIP without Gatekeeper) |
-| `noise-budget` | no alert but the self-test marker from a system namespace in the last 10 minutes, or since the Falco pod started if that is shorter; the window is printed |
-| `detect-shell-and-root`, `no-shell-alert-without-tty`, `sidekick-counted`, `sidekick-isolated` | the live test above |
+| `noise-budget` | no alert but the self-test marker from a system namespace in the last 10 minutes, or since the newest `falco` container started (its log begins there) if that is shorter; the window is printed |
+| `detect-shell-and-root`, `no-shell-alert-without-tty`, `sidekick-counted`, `sidekick-isolated` | the live test above (`sidekick-isolated` covers Falco's webserver too) |
 | `exempt-system-namespace` | `id` and a marked shell with a terminal in the `falco` container: the marker arrives with namespace `falco-system` and the Falco container's ID, and no platform rule fires in `falco-system` |
 | `exempt-node-process` | `docker exec <k3d server node> sh -c 'true <marker d>'`: the marker arrives with the node container's Docker ID and no namespace, and no platform rule fires for its PID |
 | `forwarding` | `sum(falcosecurity_falcosidekick_falco_events_total{k8s_pod_name="<this run's pod>"})` is above zero in the platform Prometheus within 120 seconds; SKIP when forwarding is off or there is no Prometheus |
@@ -330,6 +344,13 @@ JSON alerts included; this layer adds nothing for it.
   `kubectl -n falco-system logs ds/falco -c falco | grep -i drop`. The pod has no CPU limit, so
   throttling is not a cause. On this server Falco used about 30m CPU and 125 MiB when idle, and
   about 240m during a live test.
+- **After a node restart.** `just create-cluster` after a reboot stops and starts the k3d node, and
+  so does a `docker restart` of it: every container restarts, Falco's included. Kubernetes reports
+  the old `falco` container as terminated with reason `Unknown` (exit code 255), so `falco-ready`
+  prints the restart in its detail and passes; only another reason (`Error`, `OOMKilled`, …) within
+  the hour fails it. The `falco` container's log starts again, so `noise-budget` reads only since
+  it started (the window it prints is shorter than 600 seconds for the first ten minutes), and
+  `falco-driver` and `rules-loaded` read the start-up lines from the new log.
 - **TOCTOU warnings at start-up.** Lines such as `failure while attaching TOCTOU mitigation program
   for 'connect' system call` are expected on this kernel: detection continues; only the mitigation
   of a time-of-check race is off. `libpman: disabled BPF iterators` is expected too: the pod is not
@@ -349,7 +370,10 @@ JSON alerts included; this layer adds nothing for it.
   default login is `admin/admin`), and `/ping` and `/metrics` are read through the API server proxy.
   Its `/` and `/test` routes accept unauthenticated POSTs, which is why the NetworkPolicy admits only
   Falco and the platform Prometheus; the node itself (kubelet probes, the API server proxy) is
-  admitted by k3s's network policy controller without a rule.
+  admitted by k3s's network policy controller without a rule. Falcosidekick runs non-root with a
+  read-only root file system, no capabilities and the runtime's seccomp profile. Falco's own
+  webserver (port 8765, whose `/versions` names every version) is closed to every pod by
+  `falco-ingress`; the node still reaches it.
 
 ## Offline checks
 
@@ -363,12 +387,18 @@ JSON alerts included; this layer adds nothing for it.
   condition but not defined in the file (Falco reads an unknown name inside `in (…)` as a literal),
   then `falco -V <stable> -V <ours>` in the pinned image, whose bundled container plugin resolves
   the `container.*` and `k8s.*` fields;
-- `unittest`: the alert reader against committed fixtures, and the live checks' logic (PID matching,
-  Prometheus text parsing, poll time-outs, clean-up, report-format parity with
-  `scripts/lib/report.sh`, `VERIFY_ROWS` rows, the system-namespace reader);
+- `unittest`: the alert reader against committed fixtures (control characters escaped), the live
+  checks' logic (PID matching, Prometheus text parsing, poll time-outs, clean-up, report-format
+  parity with `scripts/lib/report.sh`, `VERIFY_ROWS` rows, the system-namespace reader), and the
+  verify checks themselves against a fake cluster: `forwarding`'s SKIP paths, `rules-loaded` on a
+  pod older than an hour, the shortened noise window, restarts after a node restart, and
+  `FailedCreate` events;
 - `bats`: the render (one Falcosidekick, no UI, ClusterIP only, every image `tag@sha256`, no Helm
-  test hook, the `checksum/rules` roll-out, the forwarding objects and their capability gate), the
-  install preflight with stubbed tools, the namespaces and their coverage, the entry scripts.
+  test hook, the `checksum/rules` and `oss-platform.dev/artifacts` roll-outs, Falcosidekick's
+  security context, both NetworkPolicies, no port registry row, the forwarding objects and their
+  capability gate), `install-falco` with stubbed tools (preflight, an unchanged pod judged without
+  its log, a new pod under a long log), the namespaces and their coverage, the runc exemption's
+  executable path, and one file per recipe script.
 
 ## Footprint
 
@@ -418,6 +448,24 @@ whole platform installed:
   `just verify-policies` (91 passed) stayed green.
 - `just uninstall-falco` removed the release, `falco-system` and nothing else; `just install-falco`
   then reinstalled it in 22 seconds. The commands in this guide were run as written.
+
+### 2026-12-02: review follow-ups (task 9)
+
+- **runc's helper, measured.** A temporary rule showed every helper as `proc.name` `6`,
+  `proc.args` `init`, `proc.exepath` `/runc`, `proc.pname` `runc` and `proc.pexepath` `/bin/runc`;
+  with the path term in the macro, the live test raised root alerts for `id`, both marked shells and
+  `wget`, and none for the helper.
+- `just install-falco` replaced the pod once (new rules macro and the artefacts annotation) in 29
+  seconds; run again, it printed `falco-lxx9c: unchanged (template annotations, Ready, and the rules
+  ConfigMap equals the repository file)` with the same pod UID and start time, without reading the
+  log.
+- `falco-ingress`: `falco-driver` passed through the API server pod proxy; from a scratch pod,
+  `wget` to the Falco pod's `:8765/versions` was refused with the policy and returned the versions
+  JSON without it; `just install-falco` put it back.
+- `just test-runtime-detection`: 7 passed (15 seconds); `sidekick-isolated` reported both
+  `:2801/ping` and `:8765/versions` refused after about 1.1 seconds. `just verify-runtime-security`:
+  16 passed, with the hardened Falcosidekick, `guardrails-admit` reporting no `FailedCreate`
+  event and `noise-budget` reading from the new `falco` container's start.
 
 ### 2026-12-02: bring-up from an empty cluster (task 8.4)
 
