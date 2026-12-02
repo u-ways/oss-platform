@@ -114,7 +114,10 @@ Plan: 5 to create, 1 to change, 0 to delete. Waits: bootstrap, CI image, develop
 5. **ownership**: one commit sets `spec.owner: group:default/<team>` in `catalog-info.yaml` and the
    team's code owners on the first `*` rule of `.github/CODEOWNERS`; comments and other rules stay.
    When the default branch requires pull requests, the commit goes through a pull request
-   `osp/ownership-<team>` that is squash-merged once its required checks pass.
+   `osp/ownership-<team>` that is squash-merged once its required checks pass. `osp` merges only its own
+   branch's pull request, only at the commit it checked and only when it changes nothing but these two
+   files; it stops if a pull request from a fork uses the same branch name, and it treats required checks
+   that never report as not passed.
 6. **team project**: the team's namespace, project and `development` binding exist.
 7. **component**: the Component `<name>` of type `deployment/rollout-service` in the team project,
    with automatic deployment, the portal owner `group:default/team-<team>` and the label
@@ -125,10 +128,12 @@ Plan: 5 to create, 1 to change, 0 to delete. Waits: bootstrap, CI image, develop
 10. **workload**: the Workload `<name>-workload` with that image, the endpoints and environment of
     the repository's `workload.yaml`, the identity settings (`OIDC_ISSUER`, `OIDC_AUDIENCE`,
     `OIDC_JWKS_URL`) when `workload.yaml` does not set them, and the commit as its source.
-11. **development**: waits until `<name>-development` is Ready on that image (up to 600 s).
+11. **development**: waits until `<name>-development` is Ready on that image (up to 600 s), counting
+    only a Ready condition that the binding's controller reported after the change.
 
-`--timeout SECONDS` overrides the limit of every wait. The summary lists each step's result
-(`created`, `updated`, `unchanged`, `waited 2m14s`) and the repository, CI and portal links:
+`--timeout SECONDS` overrides the limit of every wait, including the ownership pull request's checks.
+The summary lists each step's result (`created`, `updated`, `unchanged`, `waited 2m14s`) and the
+repository, CI and portal links:
 
 ```text
 orders-api (team payments, namespace team-payments, project payments):
@@ -287,7 +292,10 @@ secrets and Authorization headers never appear in any output, at any verbosity.
 | `cannot reach the OpenChoreo API` | The tunnel is closed | `just open-tunnels openchoreo`, then `osp doctor` |
 | `does not identify itself as an OpenChoreo API` | Something else listens on the API's port, or `OSP_OPENCHOREO_URL` is wrong | Close it, or unset the variable; no token was sent |
 | `no valid OpenChoreo credential` | No occ login, or it expired and occ could not refresh it | `just login-occ` |
-| `permission denied in team-<team>` | Your identity is not in the group `team-<team>` | Ask to be added to `members` in `teams/<team>.yaml` (then `just apply-teams`) |
+| `permission denied in team-<team>` | Your identity is not in the group `team-<team>`; the hint names the denied actions | Ask to be added to `members` in `teams/<team>.yaml` (then `just apply-teams`) |
+| `permission denied` for every action of a team you are in | The team, or your membership, is not published yet, or your token predates it | `just apply-teams`, `just show-team-status`, then `just login-occ` again (the doctor warns `access none ... but teams/ lists you`) |
+| `an open pull request from another repository uses osp's branch name` | Someone opened a fork pull request from `osp/ownership-<team>` | Close it (osp did not open it); re-run |
+| `changes more than the ownership records` | Something else was pushed to `osp/ownership-<team>` | Remove those changes from the branch, or close the pull request; re-run |
 | `the GitHub token belongs to ...` | `GH_TOKEN` is another account's | Unset `GH_TOKEN`, or set it from `gh auth token --user u-ways` |
 | Bootstrap run failed or timed out | The template's first-run workflow failed or is slow | Open the run's link; re-run the same command once it is fixed |
 | `the CI run ... concluded failure` | The default branch does not build | Fix it with a pull request; re-run |
