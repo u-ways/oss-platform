@@ -46,6 +46,7 @@ from osp.teams import Team
 DISPLAY_ANNOTATION = "openchoreo.dev/display-name"
 DESCRIPTION_ANNOTATION = "openchoreo.dev/description"
 PULL_REQUEST_RULE = "pull_request"
+FAILED_CONCLUSIONS = ("failure", "cancelled", "timed_out", "startup_failure")
 CHECK_PENDING_GRACE = 60.0
 
 CREATE_ACTIONS = (
@@ -299,22 +300,23 @@ class BootstrapWait(BaseStep[AppCtx]):
     def observe(self, ctx: AppCtx) -> Obs:
         if ctx.repo_planned or ctx.repo is None:
             return Obs(False, ctx.full_name, detail="the template bootstrap has not run yet")
-        for run in ctx.gh.workflow_runs(ctx.app, BOOTSTRAP_WORKFLOW):
-            if run.status == "completed" and run.conclusion in ("failure", "cancelled", "timed_out", "startup_failure"):
-                return Obs(
-                    False,
-                    ctx.full_name,
-                    blocking=f"the template bootstrap run concluded {run.conclusion}: {run.url}",
-                    hint="read that run's log; fix the repository by hand, then re-run",
-                )
         workflow = ctx.gh.read_file(ctx.app, BOOTSTRAP_WORKFLOW, ctx.branch)
         catalog = ctx.gh.read_file(ctx.app, CATALOG_FILE, ctx.branch)
         name = descriptors.catalog_facts(catalog)[0] if catalog else None
+        if workflow is None and name == ctx.app:
+            return Obs(True, ctx.full_name, action="wait", detail="bootstrapped")
+        runs = ctx.gh.workflow_runs(ctx.app, BOOTSTRAP_WORKFLOW)
+        latest = max(runs, key=lambda r: r.id) if runs else None
+        if latest and latest.status == "completed" and latest.conclusion in FAILED_CONCLUSIONS:
+            return Obs(
+                False,
+                ctx.full_name,
+                blocking=f"the template bootstrap run concluded {latest.conclusion}: {latest.url}",
+                hint="read that run's log; fix the repository by hand, then re-run",
+            )
         if workflow is not None:
             return Obs(False, ctx.full_name, detail=f"{BOOTSTRAP_WORKFLOW} still exists on {ctx.branch}")
-        if name != ctx.app:
-            return Obs(False, ctx.full_name, detail=f"{CATALOG_FILE} names {name!r}, not {ctx.app!r}")
-        return Obs(True, ctx.full_name, action="wait", detail="bootstrapped")
+        return Obs(False, ctx.full_name, detail=f"{CATALOG_FILE} names {name!r}, not {ctx.app!r}")
 
     def timed_out(self, ctx: AppCtx, obs: Obs, waited: float) -> OspError:
         return OspError(

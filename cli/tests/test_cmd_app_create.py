@@ -189,6 +189,14 @@ def test_bootstrap_run_fails(world: World) -> None:
     assert world.clock.sleeps.count(5.0) < 10
 
 
+def test_bootstrap_rerun_after_a_failure_counts(world: World) -> None:
+    world.github.bootstrap_fails = True
+    assert world.run("app", "create", "orders-api", "--team", "payments").code == 1
+    world.github.bootstrap_fails = False
+    world.github.bootstrap("orders-api")
+    assert world.create_app().code == 0
+
+
 def test_bootstrap_times_out(world: World) -> None:
     world.github.bootstrap_delay = None
     result = world.run("app", "create", "orders-api", "--team", "payments")
