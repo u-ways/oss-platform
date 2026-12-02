@@ -1,0 +1,1983 @@
+{
+ "approval": "",
+ "cluster": {
+  "accessBindings": {
+   "team-catalogue": {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "ClusterAuthzRoleBinding",
+    "metadata": {
+     "annotations": {
+      "oss-platform.dev/team": "catalogue"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "catalogue"
+     },
+     "name": "team-catalogue"
+    },
+    "spec": {
+     "effect": "allow",
+     "entitlement": {
+      "claim": "groups",
+      "value": "team-catalogue"
+     },
+     "roleMappings": [
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "developer"
+       },
+       "scope": {
+        "namespace": "team-catalogue"
+       }
+      },
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "cluster-reader"
+       }
+      }
+     ]
+    }
+   },
+   "team-e2e-c": {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "ClusterAuthzRoleBinding",
+    "metadata": {
+     "annotations": {
+      "oss-platform.dev/team": "e2e-c"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "e2e-c"
+     },
+     "name": "team-e2e-c"
+    },
+    "spec": {
+     "effect": "allow",
+     "entitlement": {
+      "claim": "groups",
+      "value": "team-e2e-c"
+     },
+     "roleMappings": [
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "developer"
+       },
+       "scope": {
+        "namespace": "team-e2e-c"
+       }
+      },
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "cluster-reader"
+       }
+      }
+     ]
+    }
+   },
+   "team-e2e-d": {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "ClusterAuthzRoleBinding",
+    "metadata": {
+     "annotations": {
+      "oss-platform.dev/team": "e2e-d"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "e2e-d"
+     },
+     "name": "team-e2e-d"
+    },
+    "spec": {
+     "effect": "allow",
+     "entitlement": {
+      "claim": "groups",
+      "value": "team-e2e-d"
+     },
+     "roleMappings": [
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "developer"
+       },
+       "scope": {
+        "namespace": "team-e2e-d"
+       }
+      },
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "cluster-reader"
+       }
+      }
+     ]
+    }
+   },
+   "team-payments": {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "ClusterAuthzRoleBinding",
+    "metadata": {
+     "annotations": {
+      "oss-platform.dev/team": "payments"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "payments"
+     },
+     "name": "team-payments"
+    },
+    "spec": {
+     "effect": "allow",
+     "entitlement": {
+      "claim": "groups",
+      "value": "team-payments"
+     },
+     "roleMappings": [
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "developer"
+       },
+       "scope": {
+        "namespace": "team-payments"
+       }
+      },
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "cluster-reader"
+       }
+      }
+     ]
+    }
+   },
+   "team-platform": {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "ClusterAuthzRoleBinding",
+    "metadata": {
+     "annotations": {
+      "oss-platform.dev/team": "platform"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "platform"
+     },
+     "name": "team-platform"
+    },
+    "spec": {
+     "effect": "allow",
+     "entitlement": {
+      "claim": "groups",
+      "value": "team-platform"
+     },
+     "roleMappings": [
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "developer"
+       },
+       "scope": {
+        "namespace": "team-platform"
+       }
+      },
+      {
+       "roleRef": {
+        "kind": "ClusterAuthzRole",
+        "name": "cluster-reader"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "contents": {
+   "team-catalogue": {
+    "components": 0,
+    "objects": {
+     "DeploymentPipeline": {
+      "default": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "DeploymentPipeline",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/description": "dev, staging, prod",
+         "openchoreo.dev/display-name": "Default Pipeline"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "catalogue"
+        },
+        "name": "default",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "promotionPaths": [
+         {
+          "sourceEnvironmentRef": {
+           "name": "development"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "staging"
+           }
+          ]
+         },
+         {
+          "sourceEnvironmentRef": {
+           "name": "staging"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "production"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "Environment": {
+      "development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Development"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "catalogue"
+        },
+        "name": "development",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      },
+      "production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Production"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "catalogue"
+        },
+        "name": "production",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": true
+       }
+      },
+      "staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Staging"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "catalogue"
+        },
+        "name": "staging",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      }
+     },
+     "Project": {
+      "catalogue": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Project",
+       "metadata": {
+        "annotations": {
+         "backstage.io/owner": "group:default/team-catalogue",
+         "openchoreo.dev/display-name": "Catalogue"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "catalogue"
+        },
+        "name": "catalogue",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "deploymentPipelineRef": {
+         "name": "default"
+        },
+        "type": {
+         "kind": "ClusterProjectType",
+         "name": "team-project"
+        }
+       },
+       "status": {
+        "latestRelease": {
+         "name": "rel-1"
+        }
+       }
+      }
+     },
+     "ProjectReleaseBinding": {
+      "catalogue-development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "development",
+         "openchoreo.dev/project": "catalogue"
+        },
+        "name": "catalogue-development",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "environment": "development",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "catalogue"
+        },
+        "owner": {
+         "projectName": "catalogue"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-catalogue-catalogue-development-0000abcd"
+       }
+      },
+      "catalogue-production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "production",
+         "openchoreo.dev/project": "catalogue"
+        },
+        "name": "catalogue-production",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "environment": "production",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "catalogue"
+        },
+        "owner": {
+         "projectName": "catalogue"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-catalogue-catalogue-production-0000abcd"
+       }
+      },
+      "catalogue-staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "staging",
+         "openchoreo.dev/project": "catalogue"
+        },
+        "name": "catalogue-staging",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "environment": "staging",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "catalogue"
+        },
+        "owner": {
+         "projectName": "catalogue"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-catalogue-catalogue-staging-0000abcd"
+       }
+      }
+     },
+     "ResourceQuota": {
+      "team-objects": {
+       "apiVersion": "v1",
+       "kind": "ResourceQuota",
+       "metadata": {
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "catalogue"
+        },
+        "name": "team-objects",
+        "namespace": "team-catalogue"
+       },
+       "spec": {
+        "hard": {
+         "count/components.openchoreo.dev": "20",
+         "count/projects.openchoreo.dev": "10"
+        }
+       }
+      }
+     }
+    }
+   },
+   "team-e2e-c": {
+    "components": 0,
+    "objects": {
+     "DeploymentPipeline": {
+      "default": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "DeploymentPipeline",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/description": "dev, staging, prod",
+         "openchoreo.dev/display-name": "Default Pipeline"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-c"
+        },
+        "name": "default",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "promotionPaths": [
+         {
+          "sourceEnvironmentRef": {
+           "name": "development"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "staging"
+           }
+          ]
+         },
+         {
+          "sourceEnvironmentRef": {
+           "name": "staging"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "production"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "Environment": {
+      "development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Development"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-c"
+        },
+        "name": "development",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      },
+      "production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Production"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-c"
+        },
+        "name": "production",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": true
+       }
+      },
+      "staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Staging"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-c"
+        },
+        "name": "staging",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      }
+     },
+     "Project": {
+      "e2e-c": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Project",
+       "metadata": {
+        "annotations": {
+         "backstage.io/owner": "group:default/team-e2e-c",
+         "openchoreo.dev/display-name": "E2E-C"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-c"
+        },
+        "name": "e2e-c",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "deploymentPipelineRef": {
+         "name": "default"
+        },
+        "type": {
+         "kind": "ClusterProjectType",
+         "name": "team-project"
+        }
+       },
+       "status": {
+        "latestRelease": {
+         "name": "rel-1"
+        }
+       }
+      }
+     },
+     "ProjectReleaseBinding": {
+      "e2e-c-development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "development",
+         "openchoreo.dev/project": "e2e-c"
+        },
+        "name": "e2e-c-development",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "environment": "development",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "e2e-c"
+        },
+        "owner": {
+         "projectName": "e2e-c"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-e2e-c-e2e-c-development-0000abcd"
+       }
+      },
+      "e2e-c-production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "production",
+         "openchoreo.dev/project": "e2e-c"
+        },
+        "name": "e2e-c-production",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "environment": "production",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "e2e-c"
+        },
+        "owner": {
+         "projectName": "e2e-c"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-e2e-c-e2e-c-production-0000abcd"
+       }
+      },
+      "e2e-c-staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "staging",
+         "openchoreo.dev/project": "e2e-c"
+        },
+        "name": "e2e-c-staging",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "environment": "staging",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "e2e-c"
+        },
+        "owner": {
+         "projectName": "e2e-c"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-e2e-c-e2e-c-staging-0000abcd"
+       }
+      }
+     },
+     "ResourceQuota": {
+      "team-objects": {
+       "apiVersion": "v1",
+       "kind": "ResourceQuota",
+       "metadata": {
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-c"
+        },
+        "name": "team-objects",
+        "namespace": "team-e2e-c"
+       },
+       "spec": {
+        "hard": {
+         "count/components.openchoreo.dev": "20",
+         "count/projects.openchoreo.dev": "10"
+        }
+       }
+      }
+     }
+    }
+   },
+   "team-e2e-d": {
+    "components": 0,
+    "objects": {
+     "DeploymentPipeline": {
+      "default": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "DeploymentPipeline",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/description": "dev, staging, prod",
+         "openchoreo.dev/display-name": "Default Pipeline"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-d"
+        },
+        "name": "default",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "promotionPaths": [
+         {
+          "sourceEnvironmentRef": {
+           "name": "development"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "staging"
+           }
+          ]
+         },
+         {
+          "sourceEnvironmentRef": {
+           "name": "staging"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "production"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "Environment": {
+      "development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Development"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-d"
+        },
+        "name": "development",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      },
+      "production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Production"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-d"
+        },
+        "name": "production",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": true
+       }
+      },
+      "staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Staging"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-d"
+        },
+        "name": "staging",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      }
+     },
+     "Project": {
+      "e2e-d": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Project",
+       "metadata": {
+        "annotations": {
+         "backstage.io/owner": "group:default/team-e2e-d",
+         "openchoreo.dev/display-name": "E2E-D"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-d"
+        },
+        "name": "e2e-d",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "deploymentPipelineRef": {
+         "name": "default"
+        },
+        "type": {
+         "kind": "ClusterProjectType",
+         "name": "team-project"
+        }
+       },
+       "status": {
+        "latestRelease": {
+         "name": "rel-1"
+        }
+       }
+      }
+     },
+     "ProjectReleaseBinding": {
+      "e2e-d-development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "development",
+         "openchoreo.dev/project": "e2e-d"
+        },
+        "name": "e2e-d-development",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "environment": "development",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "e2e-d"
+        },
+        "owner": {
+         "projectName": "e2e-d"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-e2e-d-e2e-d-development-0000abcd"
+       }
+      },
+      "e2e-d-production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "production",
+         "openchoreo.dev/project": "e2e-d"
+        },
+        "name": "e2e-d-production",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "environment": "production",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "e2e-d"
+        },
+        "owner": {
+         "projectName": "e2e-d"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-e2e-d-e2e-d-production-0000abcd"
+       }
+      },
+      "e2e-d-staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "staging",
+         "openchoreo.dev/project": "e2e-d"
+        },
+        "name": "e2e-d-staging",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "environment": "staging",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "e2e-d"
+        },
+        "owner": {
+         "projectName": "e2e-d"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-e2e-d-e2e-d-staging-0000abcd"
+       }
+      }
+     },
+     "ResourceQuota": {
+      "team-objects": {
+       "apiVersion": "v1",
+       "kind": "ResourceQuota",
+       "metadata": {
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "e2e-d"
+        },
+        "name": "team-objects",
+        "namespace": "team-e2e-d"
+       },
+       "spec": {
+        "hard": {
+         "count/components.openchoreo.dev": "20",
+         "count/projects.openchoreo.dev": "10"
+        }
+       }
+      }
+     }
+    }
+   },
+   "team-payments": {
+    "components": 0,
+    "objects": {
+     "DeploymentPipeline": {
+      "default": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "DeploymentPipeline",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/description": "dev, staging, prod",
+         "openchoreo.dev/display-name": "Default Pipeline"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "payments"
+        },
+        "name": "default",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "promotionPaths": [
+         {
+          "sourceEnvironmentRef": {
+           "name": "development"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "staging"
+           }
+          ]
+         },
+         {
+          "sourceEnvironmentRef": {
+           "name": "staging"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "production"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "Environment": {
+      "development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Development"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "payments"
+        },
+        "name": "development",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      },
+      "production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Production"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "payments"
+        },
+        "name": "production",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": true
+       }
+      },
+      "staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Staging"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "payments"
+        },
+        "name": "staging",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      }
+     },
+     "Project": {
+      "payments": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Project",
+       "metadata": {
+        "annotations": {
+         "backstage.io/owner": "group:default/team-payments",
+         "openchoreo.dev/display-name": "Payments"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "payments"
+        },
+        "name": "payments",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "deploymentPipelineRef": {
+         "name": "default"
+        },
+        "type": {
+         "kind": "ClusterProjectType",
+         "name": "team-project"
+        }
+       },
+       "status": {
+        "latestRelease": {
+         "name": "rel-1"
+        }
+       }
+      }
+     },
+     "ProjectReleaseBinding": {
+      "payments-development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "development",
+         "openchoreo.dev/project": "payments"
+        },
+        "name": "payments-development",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "environment": "development",
+        "environmentConfigs": {
+         "cpu": "4",
+         "memory": "8Gi",
+         "pods": 40,
+         "team": "payments"
+        },
+        "owner": {
+         "projectName": "payments"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-payments-payments-development-0000abcd"
+       }
+      },
+      "payments-production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "production",
+         "openchoreo.dev/project": "payments"
+        },
+        "name": "payments-production",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "environment": "production",
+        "environmentConfigs": {
+         "cpu": "4",
+         "memory": "8Gi",
+         "pods": 40,
+         "team": "payments"
+        },
+        "owner": {
+         "projectName": "payments"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-payments-payments-production-0000abcd"
+       }
+      },
+      "payments-staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "staging",
+         "openchoreo.dev/project": "payments"
+        },
+        "name": "payments-staging",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "environment": "staging",
+        "environmentConfigs": {
+         "cpu": "4",
+         "memory": "8Gi",
+         "pods": 40,
+         "team": "payments"
+        },
+        "owner": {
+         "projectName": "payments"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-payments-payments-staging-0000abcd"
+       }
+      }
+     },
+     "ResourceQuota": {
+      "team-objects": {
+       "apiVersion": "v1",
+       "kind": "ResourceQuota",
+       "metadata": {
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "payments"
+        },
+        "name": "team-objects",
+        "namespace": "team-payments"
+       },
+       "spec": {
+        "hard": {
+         "count/components.openchoreo.dev": "20",
+         "count/projects.openchoreo.dev": "10"
+        }
+       }
+      }
+     }
+    }
+   },
+   "team-platform": {
+    "components": 0,
+    "objects": {
+     "DeploymentPipeline": {
+      "default": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "DeploymentPipeline",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/description": "dev, staging, prod",
+         "openchoreo.dev/display-name": "Default Pipeline"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "platform"
+        },
+        "name": "default",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "promotionPaths": [
+         {
+          "sourceEnvironmentRef": {
+           "name": "development"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "staging"
+           }
+          ]
+         },
+         {
+          "sourceEnvironmentRef": {
+           "name": "staging"
+          },
+          "targetEnvironmentRefs": [
+           {
+            "name": "production"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "Environment": {
+      "development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Development"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "platform"
+        },
+        "name": "development",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      },
+      "production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Production"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "platform"
+        },
+        "name": "production",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": true
+       }
+      },
+      "staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Environment",
+       "metadata": {
+        "annotations": {
+         "openchoreo.dev/display-name": "Staging"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "platform"
+        },
+        "name": "staging",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "dataPlaneRef": {
+         "kind": "ClusterDataPlane",
+         "name": "default"
+        },
+        "isProduction": false
+       }
+      }
+     },
+     "Project": {
+      "platform": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "Project",
+       "metadata": {
+        "annotations": {
+         "backstage.io/owner": "group:default/team-platform",
+         "openchoreo.dev/display-name": "Platform"
+        },
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "platform"
+        },
+        "name": "platform",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "deploymentPipelineRef": {
+         "name": "default"
+        },
+        "type": {
+         "kind": "ClusterProjectType",
+         "name": "team-project"
+        }
+       },
+       "status": {
+        "latestRelease": {
+         "name": "rel-1"
+        }
+       }
+      }
+     },
+     "ProjectReleaseBinding": {
+      "platform-development": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "development",
+         "openchoreo.dev/project": "platform"
+        },
+        "name": "platform-development",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "environment": "development",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "platform"
+        },
+        "owner": {
+         "projectName": "platform"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-platform-platform-development-0000abcd"
+       }
+      },
+      "platform-production": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "production",
+         "openchoreo.dev/project": "platform"
+        },
+        "name": "platform-production",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "environment": "production",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "platform"
+        },
+        "owner": {
+         "projectName": "platform"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-platform-platform-production-0000abcd"
+       }
+      },
+      "platform-staging": {
+       "apiVersion": "openchoreo.dev/v1alpha1",
+       "kind": "ProjectReleaseBinding",
+       "metadata": {
+        "labels": {
+         "openchoreo.dev/environment": "staging",
+         "openchoreo.dev/project": "platform"
+        },
+        "name": "platform-staging",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "environment": "staging",
+        "environmentConfigs": {
+         "cpu": "8",
+         "memory": "16Gi",
+         "pods": 60,
+         "team": "platform"
+        },
+        "owner": {
+         "projectName": "platform"
+        },
+        "projectRelease": "rel-1"
+       },
+       "status": {
+        "conditions": [
+         {
+          "status": "True",
+          "type": "Synced"
+         },
+         {
+          "status": "True",
+          "type": "NamespaceReady"
+         },
+         {
+          "status": "True",
+          "type": "ResourcesReady"
+         },
+         {
+          "status": "True",
+          "type": "Ready"
+         }
+        ],
+        "namespace": "dp-team-platform-platform-staging-0000abcd"
+       }
+      }
+     },
+     "ResourceQuota": {
+      "team-objects": {
+       "apiVersion": "v1",
+       "kind": "ResourceQuota",
+       "metadata": {
+        "labels": {
+         "app.kubernetes.io/managed-by": "oss-platform-teams",
+         "oss-platform.dev/team": "platform"
+        },
+        "name": "team-objects",
+        "namespace": "team-platform"
+       },
+       "spec": {
+        "hard": {
+         "count/components.openchoreo.dev": "20",
+         "count/projects.openchoreo.dev": "10"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "errors": [],
+  "namespaces": {
+   "team-catalogue": {
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "Catalogue",
+      "oss-platform.dev/team": "catalogue"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "kubernetes.io/metadata.name": "team-catalogue",
+      "openchoreo.dev/control-plane": "true",
+      "oss-platform.dev/team": "catalogue"
+     },
+     "name": "team-catalogue"
+    },
+    "status": {
+     "phase": "Active"
+    }
+   },
+   "team-e2e-c": {
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "E2E-C",
+      "oss-platform.dev/team": "e2e-c"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "kubernetes.io/metadata.name": "team-e2e-c",
+      "openchoreo.dev/control-plane": "true",
+      "oss-platform.dev/team": "e2e-c"
+     },
+     "name": "team-e2e-c"
+    },
+    "status": {
+     "phase": "Active"
+    }
+   },
+   "team-e2e-d": {
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "E2E-D",
+      "oss-platform.dev/team": "e2e-d"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "kubernetes.io/metadata.name": "team-e2e-d",
+      "openchoreo.dev/control-plane": "true",
+      "oss-platform.dev/team": "e2e-d"
+     },
+     "name": "team-e2e-d"
+    },
+    "status": {
+     "phase": "Active"
+    }
+   },
+   "team-payments": {
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "Payments",
+      "oss-platform.dev/team": "payments"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "kubernetes.io/metadata.name": "team-payments",
+      "openchoreo.dev/control-plane": "true",
+      "oss-platform.dev/team": "payments"
+     },
+     "name": "team-payments"
+    },
+    "status": {
+     "phase": "Active"
+    }
+   },
+   "team-platform": {
+    "apiVersion": "v1",
+    "kind": "Namespace",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "Platform",
+      "oss-platform.dev/team": "platform"
+     },
+     "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "kubernetes.io/metadata.name": "team-platform",
+      "openchoreo.dev/control-plane": "true",
+      "oss-platform.dev/team": "platform"
+     },
+     "name": "team-platform"
+    },
+    "status": {
+     "phase": "Active"
+    }
+   }
+  }
+ },
+ "idp": {
+  "available": true,
+  "error": "",
+  "groups": {
+   "team-catalogue": {
+    "description": "managed-by=oss-platform-teams; team=catalogue; Catalogue",
+    "id": "g-catalogue",
+    "members": [
+     "u-catalogue-dev"
+    ],
+    "name": "team-catalogue",
+    "ouId": "ou-default"
+   },
+   "team-e2e-c": {
+    "description": "managed-by=oss-platform-teams; team=e2e-c; E2E-C",
+    "id": "g-e2e-c",
+    "members": [],
+    "name": "team-e2e-c",
+    "ouId": "ou-default"
+   },
+   "team-e2e-d": {
+    "description": "managed-by=oss-platform-teams; team=e2e-d; E2E-D",
+    "id": "g-e2e-d",
+    "members": [],
+    "name": "team-e2e-d",
+    "ouId": "ou-default"
+   },
+   "team-payments": {
+    "description": "managed-by=oss-platform-teams; team=payments; Payments",
+    "id": "g-payments",
+    "members": [
+     "u-payments-dev"
+    ],
+    "name": "team-payments",
+    "ouId": "ou-default"
+   },
+   "team-platform": {
+    "description": "managed-by=oss-platform-teams; team=platform; Platform",
+    "id": "g-platform",
+    "members": [
+     "u-platform-dev"
+    ],
+    "name": "team-platform",
+    "ouId": "ou-default"
+   }
+  },
+  "users": {
+   "catalogue-dev@example.org": "u-catalogue-dev",
+   "payments-dev@example.org": "u-payments-dev",
+   "platform-dev@example.org": "u-platform-dev"
+  }
+ },
+ "reference": {
+  "environments": [
+   {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "Environment",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "Development"
+     },
+     "name": "development",
+     "namespace": "default"
+    },
+    "spec": {
+     "dataPlaneRef": {
+      "kind": "ClusterDataPlane",
+      "name": "default"
+     },
+     "isProduction": false
+    }
+   },
+   {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "Environment",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "Staging"
+     },
+     "name": "staging",
+     "namespace": "default"
+    },
+    "spec": {
+     "dataPlaneRef": {
+      "kind": "ClusterDataPlane",
+      "name": "default"
+     },
+     "isProduction": false
+    }
+   },
+   {
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "Environment",
+    "metadata": {
+     "annotations": {
+      "openchoreo.dev/display-name": "Production"
+     },
+     "name": "production",
+     "namespace": "default"
+    },
+    "spec": {
+     "dataPlaneRef": {
+      "kind": "ClusterDataPlane",
+      "name": "default"
+     },
+     "isProduction": true
+    }
+   }
+  ],
+  "pipeline": {
+   "apiVersion": "openchoreo.dev/v1alpha1",
+   "kind": "DeploymentPipeline",
+   "metadata": {
+    "annotations": {
+     "openchoreo.dev/description": "dev, staging, prod",
+     "openchoreo.dev/display-name": "Default Pipeline"
+    },
+    "name": "default",
+    "namespace": "default"
+   },
+   "spec": {
+    "promotionPaths": [
+     {
+      "sourceEnvironmentRef": {
+       "name": "development"
+      },
+      "targetEnvironmentRefs": [
+       {
+        "name": "staging"
+       }
+      ]
+     },
+     {
+      "sourceEnvironmentRef": {
+       "name": "staging"
+      },
+      "targetEnvironmentRefs": [
+       {
+        "name": "production"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

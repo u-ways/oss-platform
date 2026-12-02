@@ -1,0 +1,4 @@
+# expected-error: codeowners: must hold 1 to 10 entries
+name: payments
+displayName: Payments
+codeowners: [a, b, c, d, e, f, g, h, i, j, k]

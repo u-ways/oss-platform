@@ -1,0 +1,5 @@
+# expected-error: quota.cpu: 4 is not cores
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+quota: {cpu: 4}

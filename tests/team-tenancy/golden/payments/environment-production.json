@@ -1,0 +1,22 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "Environment",
+  "metadata": {
+    "annotations": {
+      "openchoreo.dev/display-name": "Production"
+    },
+    "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "payments"
+    },
+    "name": "production",
+    "namespace": "team-payments"
+  },
+  "spec": {
+    "dataPlaneRef": {
+      "kind": "ClusterDataPlane",
+      "name": "default"
+    },
+    "isProduction": true
+  }
+}

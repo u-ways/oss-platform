@@ -1,0 +1,4 @@
+# expected-error: codeowners: u-ways is listed twice
+name: payments
+displayName: Payments
+codeowners: [u-ways, u-ways]

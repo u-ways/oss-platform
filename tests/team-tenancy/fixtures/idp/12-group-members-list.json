@@ -1,0 +1,22 @@
+{
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/groups/01a23509-b251-7680-94d1-76614cdd6302/members?offset=0&limit=100"
+  },
+  "response": {
+    "body": {
+      "count": 1,
+      "links": [],
+      "members": [
+        {
+          "id": "01a23509-b262-7ca3-8a98-4bf70c6cb3f4",
+          "type": "user"
+        }
+      ],
+      "startIndex": 1,
+      "totalResults": 1
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "ProjectReleaseBinding",
+  "metadata": {
+    "labels": {
+      "openchoreo.dev/environment": "development",
+      "openchoreo.dev/project": "orders-api"
+    },
+    "name": "orders-api-development",
+    "namespace": "team-payments"
+  },
+  "spec": {
+    "environment": "development",
+    "environmentConfigs": {
+      "cpu": "4",
+      "memory": "8Gi",
+      "pods": 40,
+      "team": "payments"
+    },
+    "owner": {
+      "projectName": "orders-api"
+    }
+  }
+}

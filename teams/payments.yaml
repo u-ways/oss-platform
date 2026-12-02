@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=./team.schema.json
+# The payments team. A non-default per-cell quota, so the quota path is exercised.
+name: payments
+displayName: Payments
+description: Card payments and refunds.
+codeowners: [u-ways]
+members:
+  - payments-dev@example.org
+quota:
+  cpu: "4"
+  memory: 8Gi
+  pods: 40

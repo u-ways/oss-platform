@@ -1,0 +1,3 @@
+# expected-error: displayName: must be 1 to 64 characters
+name: payments
+codeowners: [u-ways]

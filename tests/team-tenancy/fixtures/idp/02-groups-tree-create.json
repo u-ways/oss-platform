@@ -1,0 +1,20 @@
+{
+  "request": {
+    "body": {
+      "description": "managed-by=oss-platform-teams; team=spike; Spike",
+      "name": "team-spike"
+    },
+    "method": "POST",
+    "path": "/groups/tree/default"
+  },
+  "response": {
+    "body": {
+      "description": "managed-by=oss-platform-teams; team=spike; Spike",
+      "id": "01a23509-b251-7680-94d1-76614cdd6302",
+      "isReadOnly": false,
+      "name": "team-spike",
+      "ouId": "01900000-0000-7000-8000-000000000001"
+    },
+    "status": 201
+  }
+}

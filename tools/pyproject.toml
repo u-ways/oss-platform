@@ -3,7 +3,7 @@ name = "oss-platform-tools"
 version = "0"
 description = "Python tools that the repository's checks run; not shipped."
 requires-python = ">=3.12"
-dependencies = ["yamllint==1.38.0", "check-jsonschema==0.40.0", "ruff==0.17.6"]
+dependencies = ["yamllint==1.38.0", "check-jsonschema==0.40.0", "ruff==0.17.6", "mypy==2.4.1"]
 
 [tool.uv]
 package = false
@@ -17,3 +17,12 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "UP"]
+
+# The teams controller and the team scripts are type-checked strictly by `just check-teams`
+# (add-team-tenancy): mypy --config-file tools/pyproject.toml over platform/team-tenancy/controller
+# and scripts/team-tenancy.
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+cache_dir = "/dev/null"

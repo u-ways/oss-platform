@@ -1,0 +1,5 @@
+# expected-error: quota.memory: "8GB" is not whole Mi or Gi
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+quota: {memory: 8GB}

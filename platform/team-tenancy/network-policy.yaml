@@ -1,0 +1,28 @@
+# Only the platform Prometheus pods (add-observability) may reach the controller's metrics port: the
+# peer is the one in platform/observability/scrape-access-networkpolicy.yaml. The kubelet's probes
+# come from the node. Egress stays open: the controller calls the API server and ThunderID.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: teams-controller
+  namespace: oss-platform-teams
+  labels:
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: teams-controller
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openchoreo-observability-plane
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+              operator.prometheus.io/name: openchoreo-observability
+      ports:
+        - protocol: TCP
+          port: 8080

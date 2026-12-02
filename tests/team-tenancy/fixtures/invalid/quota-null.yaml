@@ -1,0 +1,5 @@
+# expected-error: quota: must be a mapping
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+quota:

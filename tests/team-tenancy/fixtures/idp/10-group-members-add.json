@@ -1,0 +1,24 @@
+{
+  "request": {
+    "body": {
+      "members": [
+        {
+          "id": "01a23509-b262-7ca3-8a98-4bf70c6cb3f4",
+          "type": "user"
+        }
+      ]
+    },
+    "method": "POST",
+    "path": "/groups/01a23509-b251-7680-94d1-76614cdd6302/members/add"
+  },
+  "response": {
+    "body": {
+      "description": "managed-by=oss-platform-teams; team=spike; Spike team",
+      "id": "01a23509-b251-7680-94d1-76614cdd6302",
+      "isReadOnly": false,
+      "name": "team-spike",
+      "ouId": "01900000-0000-7000-8000-000000000001"
+    },
+    "status": 200
+  }
+}

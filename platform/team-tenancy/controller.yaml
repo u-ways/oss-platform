@@ -1,0 +1,137 @@
+# The teams controller (design D3 and D4 of add-team-tenancy): one replica, replaced without
+# overlap (Recreate), on a pinned upstream Python image whose reference replaces the image name
+# teams-controller at install time (TEAMS_CONTROLLER_IMAGE in versions.env). Its code is the
+# ConfigMap teams-controller-code (a content-hashed name, so a code change rolls the pod), mounted
+# read-only; its configuration and the derived IdP Secret arrive in one read-only projected volume,
+# never as environment variables. Hardened so it would pass the non-root guardrail in a production
+# namespace (just check-teams proves that offline with gator).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: teams-controller
+  namespace: oss-platform-teams
+  labels:
+    app.kubernetes.io/name: teams-controller
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: teams-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: teams-controller
+        app.kubernetes.io/component: team-tenancy
+    spec:
+      serviceAccountName: teams-controller
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          image: teams-controller
+          imagePullPolicy: IfNotPresent
+          command: [python, -B, -u, -m, teams_controller, run]
+          workingDir: /opt/teams-controller
+          env:
+            - name: HOME
+              value: /tmp
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          ports:
+            - name: http-metrics
+              containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http-metrics
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http-metrics
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            privileged: false
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: code
+              mountPath: /opt/teams-controller/teams_controller
+              readOnly: true
+            - name: settings
+              mountPath: /etc/teams-controller
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: code
+          configMap:
+            name: teams-controller-code
+        # controller.json from the configuration ConfigMap and idp/client-secret from the derived
+        # Secret oss-platform-teams/teams-controller-idp (credentials.json of add-openchoreo-core).
+        # The kubelet refreshes both, so a rotated secret is used at the next token mint.
+        - name: settings
+          projected:
+            defaultMode: 0440
+            sources:
+              - configMap:
+                  name: teams-controller-config
+                  items:
+                    - key: controller.json
+                      path: controller.json
+              - secret:
+                  name: teams-controller-idp
+                  items:
+                    - key: client-secret
+                      path: idp/client-secret
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: teams-controller
+  namespace: oss-platform-teams
+  labels:
+    app.kubernetes.io/name: teams-controller
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  selector:
+    app.kubernetes.io/name: teams-controller
+  ports:
+    - name: http-metrics
+      port: 8080
+      targetPort: http-metrics

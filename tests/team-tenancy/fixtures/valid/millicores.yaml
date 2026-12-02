@@ -1,0 +1,9 @@
+# Millicores, Mi and a partial quota; several code owners; an empty member list.
+name: millicores
+displayName: A team with small cells
+codeowners: [u-ways, octocat, a-b-c]
+members: []
+quota:
+  cpu: 500m
+  memory: 512Mi
+  pods: 1

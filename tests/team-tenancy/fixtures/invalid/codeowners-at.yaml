@@ -1,0 +1,4 @@
+# expected-error: codeowners: "@u-ways" is not a GitHub handle
+name: payments
+displayName: Payments
+codeowners: ["@u-ways"]

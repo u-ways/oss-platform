@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=./team.schema.json
+# The platform team: owns oss-platform itself. Default quota.
+name: platform
+displayName: Platform
+description: The internal developer platform, its golden path and its guardrails.
+codeowners: [u-ways]
+members:
+  - platform-dev@example.org

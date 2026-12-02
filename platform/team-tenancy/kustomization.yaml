@@ -1,0 +1,40 @@
+# The team layer's cluster objects (add-team-tenancy), rendered with the pinned standalone kustomize
+# (`kustomize build platform/team-tenancy`, never kubectl's copy). `just install-team-tenancy`
+# applies the render with the controller image substituted; the ServiceMonitor in monitoring/ is
+# applied separately, and only when its CRD exists. The code generator lists every module of the
+# controller package (tests/team-tenancy/test_manifests.py fails when one is missing); its
+# content-hashed name rolls the Deployment on any code change.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - rbac.yaml
+  - admission.yaml
+  - cluster-agent-rbac.yaml
+  - cluster-project-type.yaml
+  - controller.yaml
+  - network-policy.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: oss-platform
+    includeSelectors: false
+configMapGenerator:
+  - name: teams-controller-code
+    namespace: oss-platform-teams
+    files:
+      - controller/teams_controller/__init__.py
+      - controller/teams_controller/__main__.py
+      - controller/teams_controller/config.py
+      - controller/teams_controller/desired.py
+      - controller/teams_controller/idp.py
+      - controller/teams_controller/kube.py
+      - controller/teams_controller/model.py
+      - controller/teams_controller/observe.py
+      - controller/teams_controller/plan.py
+      - controller/teams_controller/reconcile.py
+      - controller/teams_controller/report.py
+      - controller/teams_controller/source.py
+  - name: teams-controller-config
+    namespace: oss-platform-teams
+    files:
+      - config/controller.json

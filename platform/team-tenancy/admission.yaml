@@ -1,0 +1,129 @@
+# Admission fences of the team layer (design D6 and D7 of add-team-tenancy). Kubernetes
+# ValidatingAdmissionPolicies, so they need no webhook and fail closed (failurePolicy: Fail).
+#
+# oss-platform-teams-scope-guard applies only to the controller's service account. RBAC cannot
+# scope verbs by name or label, so this narrows the controller's cluster-wide verbs: it may write
+# only team-* namespaces and access bindings, delete only those that carry an ownership mark, grant
+# only the team access-binding shape, and write OpenChoreo objects and quotas only in team-*
+# namespaces. A bug in the plan code therefore cannot delete or relabel a platform namespace, edit
+# the reference objects in default, or grant admin to a group. Every message starts with the policy
+# name.
+#
+# oss-platform-teams-project-type applies to everyone: a Project in a managed team namespace must
+# use the ClusterProjectType team-project, so every cell of a team gets the team quota and
+# default-deny ingress. Project types are immutable, so CREATE is enough.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: oss-platform-teams-scope-guard
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+    app.kubernetes.io/component: team-tenancy
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [namespaces]
+      - apiGroups: [openchoreo.dev]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [clusterauthzrolebindings]
+      - apiGroups: [openchoreo.dev]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [environments, deploymentpipelines, projects, projectreleasebindings]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [resourcequotas]
+  matchConditions:
+    - name: teams-controller
+      expression: request.userInfo.username == "system:serviceaccount:oss-platform-teams:teams-controller"
+  variables:
+    - name: clusterScoped
+      expression: request.resource.resource in ["namespaces", "clusterauthzrolebindings"]
+    - name: target
+      expression: 'request.operation == "DELETE" ? oldObject : object'
+    - name: marked
+      expression: >-
+        (has(variables.target.metadata.labels) &&
+         variables.target.metadata.labels[?"app.kubernetes.io/managed-by"].orValue("") == "oss-platform-teams") ||
+        (has(variables.target.metadata.annotations) && "oss-platform.dev/team" in variables.target.metadata.annotations)
+  validations:
+    - expression: '!variables.clusterScoped || variables.target.metadata.name.startsWith("team-")'
+      messageExpression: >-
+        "oss-platform-teams-scope-guard: the teams controller may only write team-* " + request.resource.resource +
+        ", not " + variables.target.metadata.name
+    - expression: '!variables.clusterScoped || request.operation != "DELETE" || variables.marked'
+      messageExpression: >-
+        "oss-platform-teams-scope-guard: the teams controller may only delete " + request.resource.resource +
+        " that carry the label app.kubernetes.io/managed-by=oss-platform-teams or the annotation oss-platform.dev/team; " +
+        variables.target.metadata.name + " carries neither"
+    - expression: >-
+        request.resource.resource != "clusterauthzrolebindings" || request.operation == "DELETE" || (
+          object.spec.entitlement.claim == "groups" &&
+          object.spec.entitlement.value == object.metadata.name &&
+          object.spec.?effect.orValue("allow") == "allow" &&
+          object.spec.roleMappings.all(m,
+            m.roleRef.kind == "ClusterAuthzRole" && !has(m.conditions) && (
+              (m.roleRef.name == "developer" && has(m.scope) && m.scope.?namespace.orValue("") == object.metadata.name &&
+               !has(m.scope.project) && !has(m.scope.component) && !has(m.scope.resource)) ||
+              (m.roleRef.name == "cluster-reader" && !has(m.scope)))))
+      messageExpression: >-
+        "oss-platform-teams-scope-guard: access binding " + object.metadata.name +
+        " may only grant the group of the same name developer in its own namespace and cluster-reader without scope"
+    - expression: 'variables.clusterScoped || request.namespace.startsWith("team-")'
+      messageExpression: >-
+        "oss-platform-teams-scope-guard: the teams controller may only write " + request.resource.resource +
+        " in team-* namespaces, not in " + request.namespace
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: oss-platform-teams-scope-guard
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+    app.kubernetes.io/component: team-tenancy
+spec:
+  policyName: oss-platform-teams-scope-guard
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: oss-platform-teams-project-type
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+    app.kubernetes.io/component: team-tenancy
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [openchoreo.dev]
+        apiVersions: ["*"]
+        operations: [CREATE]
+        resources: [projects]
+  validations:
+    - expression: >-
+        has(object.spec.type) && object.spec.type.kind == "ClusterProjectType" && object.spec.type.name == "team-project"
+      message: >-
+        oss-platform-teams-project-type: projects in team namespaces must use ClusterProjectType team-project;
+        create them with osp or occ
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: oss-platform-teams-project-type
+  labels:
+    app.kubernetes.io/managed-by: oss-platform
+    app.kubernetes.io/component: team-tenancy
+spec:
+  policyName: oss-platform-teams-project-type
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        app.kubernetes.io/managed-by: oss-platform-teams

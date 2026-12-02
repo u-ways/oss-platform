@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=./team.schema.json
+# The catalogue team. Default quota.
+name: catalogue
+displayName: Catalogue
+description: Products, prices and search.
+codeowners: [u-ways]
+members:
+  - catalogue-dev@example.org

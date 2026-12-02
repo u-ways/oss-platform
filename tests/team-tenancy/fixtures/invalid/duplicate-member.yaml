@@ -1,0 +1,5 @@
+# expected-error: members: payments-dev@example.org is listed twice
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+members: [payments-dev@example.org, payments-dev@example.org]

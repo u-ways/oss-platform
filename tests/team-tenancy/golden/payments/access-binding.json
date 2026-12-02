@@ -1,0 +1,38 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "ClusterAuthzRoleBinding",
+  "metadata": {
+    "annotations": {
+      "oss-platform.dev/team": "payments"
+    },
+    "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "payments"
+    },
+    "name": "team-payments"
+  },
+  "spec": {
+    "effect": "allow",
+    "entitlement": {
+      "claim": "groups",
+      "value": "team-payments"
+    },
+    "roleMappings": [
+      {
+        "roleRef": {
+          "kind": "ClusterAuthzRole",
+          "name": "developer"
+        },
+        "scope": {
+          "namespace": "team-payments"
+        }
+      },
+      {
+        "roleRef": {
+          "kind": "ClusterAuthzRole",
+          "name": "cluster-reader"
+        }
+      }
+    ]
+  }
+}

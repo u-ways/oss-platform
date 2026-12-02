@@ -1,0 +1,53 @@
+{
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/groups/tree/default?offset=0&limit=100"
+  },
+  "response": {
+    "body": {
+      "count": 5,
+      "groups": [
+        {
+          "description": "System administrators group",
+          "id": "01900000-0000-7000-8000-000000000040",
+          "isReadOnly": false,
+          "name": "Administrators",
+          "ouId": "01900000-0000-7000-8000-000000000001"
+        },
+        {
+          "description": "Openchoreo Admins group",
+          "id": "01900000-0000-7000-8001-000000000040",
+          "isReadOnly": false,
+          "name": "admins",
+          "ouId": "01900000-0000-7000-8000-000000000001"
+        },
+        {
+          "description": "Openchoreo Developers group",
+          "id": "01900000-0000-7000-8001-000000000041",
+          "isReadOnly": false,
+          "name": "developers",
+          "ouId": "01900000-0000-7000-8000-000000000001"
+        },
+        {
+          "description": "Openchoreo Platform Engineers group",
+          "id": "01900000-0000-7000-8001-000000000042",
+          "isReadOnly": false,
+          "name": "platform-engineers",
+          "ouId": "01900000-0000-7000-8000-000000000001"
+        },
+        {
+          "description": "Openchoreo SREs group",
+          "id": "01900000-0000-7000-8001-000000000043",
+          "isReadOnly": false,
+          "name": "sres",
+          "ouId": "01900000-0000-7000-8000-000000000001"
+        }
+      ],
+      "links": [],
+      "startIndex": 1,
+      "totalResults": 5
+    },
+    "status": 200
+  }
+}

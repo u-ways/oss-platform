@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../../../teams/team.schema.json
+# The reference team file that consumers' tests parse (add-team-tenancy D14): every documented
+# flat field, a non-default quota.
+name: payments
+displayName: Payments
+description: Card payments and refunds.
+codeowners: [u-ways]
+members:
+  - payments-dev@example.org
+  - payments-lead@example.org
+quota:
+  cpu: "4"
+  memory: 8Gi
+  pods: 40
+  projects: 10
+  components: 20

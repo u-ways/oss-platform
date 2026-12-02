@@ -1,0 +1,17 @@
+# The demo users of the seeded teams (add-team-tenancy). `just create-demo-users` creates each one
+# in ThunderID (user type openchoreo-user) when it does not exist yet, with a password generated per
+# cluster into the Secret oss-platform-teams/team-demo-users under the key below; `just
+# show-demo-password <username>` prints one on request. These are lab identities only.
+users:
+  - username: platform-dev@example.org
+    givenName: Platform
+    familyName: Developer
+    secretKey: platform-dev
+  - username: payments-dev@example.org
+    givenName: Payments
+    familyName: Developer
+    secretKey: payments-dev
+  - username: catalogue-dev@example.org
+    givenName: Catalogue
+    familyName: Developer
+    secretKey: catalogue-dev

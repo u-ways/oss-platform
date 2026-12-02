@@ -1,0 +1,127 @@
+# The team project type (design D7 of add-team-tenancy). Every Project in a team namespace uses it
+# (the admission policy oss-platform-teams-project-type enforces that), and the teams controller
+# sets each binding's environmentConfigs to the team's per-cell quota. Every cell then gets:
+#   - the team label oss-platform.dev/team, with OpenChoreo's own labels merged last so they always
+#     win; the team value is the only team input to the labels, and a validation pins it to the
+#     project's team namespace;
+#   - a ResourceQuota (limits.cpu, limits.memory, pods) and a LimitRange with default requests and
+#     limits, so a container without resources still starts and counts against the quota;
+#   - deny-ingress-by-default, which closes pods that no component policy selects, and the
+#     observability layer's allow-prometheus-scrape, verbatim (a test keeps the specs equal).
+# It adds no other ingress allowance: traffic between components and from the gateway is governed by
+# OpenChoreo's endpoint-visibility policies alone. The data-plane agent needs
+# cluster-agent-rbac.yaml to apply the quota and the LimitRange.
+apiVersion: openchoreo.dev/v1alpha1
+kind: ClusterProjectType
+metadata:
+  name: team-project
+  labels:
+    openchoreo.dev/name: team-project
+    app.kubernetes.io/managed-by: oss-platform
+    app.kubernetes.io/component: team-tenancy
+  annotations:
+    openchoreo.dev/display-name: Team project
+    openchoreo.dev/description: Cell with the team's per-cell quota, default limits and default-deny ingress.
+spec:
+  environmentConfigs:
+    openAPIV3Schema:
+      type: object
+      additionalProperties: false
+      required: [team]
+      properties:
+        team:
+          type: string
+        cpu:
+          type: string
+          default: "8"
+        memory:
+          type: string
+          default: 16Gi
+        pods:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 60
+  validations:
+    - rule: ${metadata.projectNamespace == "team-" + environmentConfigs.team}
+      message: team must match the project's team namespace
+    - rule: ${environmentConfigs.cpu.matches('^([0-9]+(\\.[0-9]+)?|[0-9]+m)$')}
+      message: cpu must be cores ("2", "0.5") or millicores ("500m")
+    - rule: ${environmentConfigs.memory.matches('^[0-9]+(Mi|Gi)$')}
+      message: memory must be whole Mi or Gi
+  resources:
+    # Mandated by OpenChoreo. oc_merge copies the later map over the earlier one, so OpenChoreo's
+    # labels (metadata.labels) always win over the team label.
+    - id: cell-namespace
+      template:
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          name: ${metadata.namespace}
+          labels: '${oc_merge({"oss-platform.dev/team": environmentConfigs.team}, metadata.labels)}'
+    - id: team-quota
+      template:
+        apiVersion: v1
+        kind: ResourceQuota
+        metadata:
+          name: team-quota
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+        spec:
+          hard:
+            limits.cpu: ${environmentConfigs.cpu}
+            limits.memory: ${environmentConfigs.memory}
+            pods: ${string(environmentConfigs.pods)}
+    - id: team-limits
+      template:
+        apiVersion: v1
+        kind: LimitRange
+        metadata:
+          name: team-limits
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+        spec:
+          limits:
+            - type: Container
+              default:
+                cpu: 500m
+                memory: 512Mi
+              defaultRequest:
+                cpu: 50m
+                memory: 128Mi
+    - id: deny-ingress-by-default
+      template:
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata:
+          name: deny-ingress-by-default
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+        spec:
+          podSelector: {}
+          policyTypes: [Ingress]
+    # platform/observability/scrape-access-networkpolicy.yaml, verbatim apart from the namespace and
+    # labels (tests/team-tenancy/test_manifests.py compares the specs).
+    - id: allow-prometheus-scrape
+      template:
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata:
+          name: allow-prometheus-scrape
+          namespace: ${metadata.namespace}
+          labels: ${metadata.labels}
+        spec:
+          podSelector:
+            matchExpressions:
+              - key: openchoreo.dev/component
+                operator: Exists
+          policyTypes: [Ingress]
+          ingress:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: openchoreo-observability-plane
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: prometheus
+                      operator.prometheus.io/name: openchoreo-observability

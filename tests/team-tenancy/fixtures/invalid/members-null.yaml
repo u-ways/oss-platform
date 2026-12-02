@@ -1,0 +1,5 @@
+# expected-error: members: must be a list
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+members:

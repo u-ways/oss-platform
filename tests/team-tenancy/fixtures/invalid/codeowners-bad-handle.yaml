@@ -1,0 +1,4 @@
+# expected-error: codeowners: "-bad-handle-" is not a GitHub handle
+name: payments
+displayName: Payments
+codeowners: [-bad-handle-]

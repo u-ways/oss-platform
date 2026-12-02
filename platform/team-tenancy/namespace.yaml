@@ -1,0 +1,15 @@
+# The team layer's own namespace (design of add-team-tenancy): the controller, the published
+# snapshot teams-source, the status teams-status and the derived IdP Secret. It never carries
+# openchoreo.dev/environment, so the guardrails do not police it, and it is on no exemption list:
+# `just check-teams` proves offline that the controller would pass the non-root guardrail anyway.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: oss-platform-teams
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/component: team-tenancy
+    app.kubernetes.io/managed-by: oss-platform
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

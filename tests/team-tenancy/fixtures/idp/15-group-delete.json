@@ -1,0 +1,11 @@
+{
+  "request": {
+    "body": null,
+    "method": "DELETE",
+    "path": "/groups/01a23509-b251-7680-94d1-76614cdd6302"
+  },
+  "response": {
+    "body": null,
+    "status": 204
+  }
+}
