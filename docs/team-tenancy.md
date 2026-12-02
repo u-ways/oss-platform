@@ -93,7 +93,9 @@ file from a local edit. `teams-in-sync` fails, naming the team, when the working
 different snapshot than the published one.
 
 `just apply-teams` validates with the controller's model only (the server has no check toolchain)
-and refuses an empty folder. It clears an approval that was given for an older snapshot.
+and refuses an empty folder. Publishing a snapshot other than the one already published clears any
+removal approval, so an approval never outlives the snapshot it was given for, even when a later
+snapshot has the same content.
 
 ### The guards
 
@@ -305,7 +307,31 @@ Suggested capstone mapping for `add-capstone-demo` (it owns the matrix): `GAP-re
 
 ### Recorded timings
 
-RECORDED-TIMINGS
+Measured by `just test-team-tenancy` on a cluster rebuilt from scratch with every layer
+(`just create-platform`, which seeded the teams last), 2026-12-02, run `100f51`, every check PASS;
+earlier runs on the same day gave the same picture. A pass runs every 10 s, so a change waits up to
+10 s for the next pass.
+
+| Check | Measured |
+| --- | --- |
+| `team-appears-30s` | 11.2 s (2.8 s to 11.2 s across four runs, by where the next pass falls) |
+| `cells-ready-120s` | 11.7 s from publishing |
+| `project-bindings-30s` | 9.7 s |
+| `drift-repaired` | namespace back 10 s after NotFound; label 11 s; deleted group 10 s; removed member 11 s |
+| `binding-tamper-reverted` | 9 s; the protected label override was denied by the cell-labels guardrail |
+| `quota-follows` | 13 s for 6 cells |
+| `scrape-allowed` | `up == 1` after 53 s (Prometheus's discovery and a 10 s scrape interval) |
+| `held-with-components` | removal started 9 s after the Component was deleted |
+| `team-disappears-30s` | access binding and group gone and namespace deletion started 10.4 s after publishing; NotFound 31 s after publishing, 21 s after the controller's removal Event |
+| `idp-outage-isolated` | the deferred removal completed 4 s after ThunderID answered again |
+| `single-writer` | never two controller pods; the next pass finished 4 s after the restart |
+| spike 1.5 | an empty team namespace with three cells reached NotFound 18 to 20 s after deletion |
+
+**Deviation.** A removed team's namespace reaches NotFound about 20 s after the controller starts
+the removal (OpenChoreo's finalizers delete the bindings' cells first), so up to about 31 s after
+publishing. The requirement's bound, the access binding and group removed and the namespace
+deletion started within 30 s, holds at about 10 s; the capstone row `AREA-4` records the measured
+time.
 
 ## Spike results
 

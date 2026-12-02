@@ -806,7 +806,7 @@ Each server recipe follows the bootstrap shape: its entry script is
 | `test-team-model` | check | `tools/.venv/bin/python -m unittest discover -s tests/team-tenancy -t .` and the BATS tests for the scripts |
 | `install-team-tenancy` | server | `require_cluster`; apply `namespace.yaml`; `credentials.py ensure` (D10); `kustomize build platform/team-tenancy`, substitute `TEAMS_CONTROLLER_IMAGE` with yq, `kubectl apply --server-side --field-manager=oss-platform -f -` (agent RBAC before the project type); apply `monitoring/` if the CRD exists; `rollout status`; delete `teams-controller-code-*` ConfigMaps not referenced by the Deployment |
 | `uninstall-team-tenancy [teams]` | server | Deletes the controller Deployment first (reconciliation stops), then its Service, monitor, ConfigMaps, RBAC and admission policies. Keeps the ClusterProjectType, the agent quota role and every team, because team projects still render through them. With the argument `remove-teams` it then removes the managed teams (refusing while any has Components): access bindings, groups, namespaces, then the type and the agent role |
-| `apply-teams` | server | Render and validate (standard library only); refuse an empty set; publish `teams-source` with its hash, clearing an approval for an older hash; wait up to 60 s until `teams-status` reports the hash; print per-team states and, when blocked, the `approve-team-removal` command to run |
+| `apply-teams` | server | Render and validate (standard library only); refuse an empty set; publish `teams-source` with its hash, clearing any approval when the published hash changes; wait up to 60 s until `teams-status` reports the hash; print per-team states and, when blocked, the `approve-team-removal` command to run |
 | `approve-team-removal HASH` | server | Refuse unless `HASH` equals the published snapshot hash; print the teams the approval will remove; set `oss-platform.dev/approve-mass-removal=HASH` on `teams-source` |
 | `plan-teams` | server | Render, then `kubectl exec -i deploy/teams-controller -- python -B -m teams_controller plan --source -` (no shell, no TTY); prints the snapshot hash |
 | `show-team-status` | server | `kubectl exec deploy/teams-controller -- python -B -m teams_controller status` (status, age of the last pass, IdP state, hash) |
@@ -945,6 +945,10 @@ Recorded in full in `docs/team-tenancy.md` ("Spike results"); what they changed 
   is labelled for the `restricted` Pod Security level. Events are recorded in
   `oss-platform-teams` on the `teams-source` ConfigMap; hold, deferral, block and stop Events are
   emitted when such a state starts or changes, while the action log repeats them every pass.
+- **Approvals**: `apply-teams` clears any removal approval whenever it publishes a snapshot other
+  than the published one, not only an approval whose hash differs from the new snapshot's. The
+  live proof found the gap: an old approval of the canonical snapshot re-approved a later mass
+  removal back to that same content.
 - **Live proof**: the design's steps 13 and 14 run as one step, with the log and seeded checks
   before the restart (a restart starts a new log). `test-team-model` discovers the unit tests
   without `-t .`, because `tests/team-tenancy` is not an importable package name.
