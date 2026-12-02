@@ -1,0 +1,31 @@
+{
+  "request": {
+    "body": {
+      "attributes": {
+        "email": "spike-dev@example.org",
+        "family_name": "Developer",
+        "given_name": "Spike",
+        "password": "<generated>",
+        "username": "spike-dev@example.org"
+      },
+      "type": "openchoreo-user"
+    },
+    "method": "POST",
+    "path": "/users/tree/default"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "email": "spike-dev@example.org",
+        "family_name": "Developer",
+        "given_name": "Spike",
+        "username": "spike-dev@example.org"
+      },
+      "id": "01a23509-b262-7ca3-8a98-4bf70c6cb3f4",
+      "isReadOnly": false,
+      "ouId": "01900000-0000-7000-8000-000000000001",
+      "type": "openchoreo-user"
+    },
+    "status": 201
+  }
+}

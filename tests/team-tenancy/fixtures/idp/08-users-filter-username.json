@@ -1,0 +1,30 @@
+{
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/users?filter=username%20eq%20%22spike-dev%40example.org%22"
+  },
+  "response": {
+    "body": {
+      "count": 1,
+      "links": [],
+      "startIndex": 1,
+      "totalResults": 1,
+      "users": [
+        {
+          "attributes": {
+            "email": "spike-dev@example.org",
+            "family_name": "Developer",
+            "given_name": "Spike",
+            "username": "spike-dev@example.org"
+          },
+          "id": "01a23509-b262-7ca3-8a98-4bf70c6cb3f4",
+          "isReadOnly": false,
+          "ouId": "01900000-0000-7000-8000-000000000001",
+          "type": "openchoreo-user"
+        }
+      ]
+    },
+    "status": 200
+  }
+}

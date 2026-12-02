@@ -1,0 +1,5 @@
+# expected-error: quota.projects: 51 is not a whole number from 1 to 50
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+quota: {projects: 51}

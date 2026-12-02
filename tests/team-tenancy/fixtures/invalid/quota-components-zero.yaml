@@ -1,0 +1,5 @@
+# expected-error: quota.components: 0 is not a whole number from 1 to 100
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+quota: {components: 0}

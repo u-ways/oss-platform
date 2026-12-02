@@ -1,0 +1,5 @@
+# expected-error: quota.pods: 0 is not a whole number from 1 to 200
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+quota: {pods: 0}

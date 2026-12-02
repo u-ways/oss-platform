@@ -1,0 +1,25 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "ProjectReleaseBinding",
+  "metadata": {
+    "labels": {
+      "openchoreo.dev/environment": "production",
+      "openchoreo.dev/project": "payments"
+    },
+    "name": "payments-production",
+    "namespace": "team-payments"
+  },
+  "spec": {
+    "environment": "production",
+    "environmentConfigs": {
+      "cpu": "4",
+      "memory": "8Gi",
+      "pods": 40,
+      "team": "payments"
+    },
+    "owner": {
+      "projectName": "payments"
+    },
+    "projectRelease": "payments-6d675ddbf6"
+  }
+}

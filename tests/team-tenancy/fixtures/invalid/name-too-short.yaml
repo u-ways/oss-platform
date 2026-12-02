@@ -1,0 +1,4 @@
+# expected-error: name: "a" is not 2-24 lower-case letters
+name: a
+displayName: A
+codeowners: [u-ways]

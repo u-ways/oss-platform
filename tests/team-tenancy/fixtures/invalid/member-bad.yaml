@@ -1,0 +1,5 @@
+# expected-error: members: "has space" is not 1-128 characters
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+members: ["has space"]

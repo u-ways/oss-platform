@@ -1,0 +1,40 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "DeploymentPipeline",
+  "metadata": {
+    "annotations": {
+      "openchoreo.dev/description": "dev, staging, prod",
+      "openchoreo.dev/display-name": "Default Pipeline"
+    },
+    "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "payments"
+    },
+    "name": "default",
+    "namespace": "team-payments"
+  },
+  "spec": {
+    "promotionPaths": [
+      {
+        "sourceEnvironmentRef": {
+          "name": "development"
+        },
+        "targetEnvironmentRefs": [
+          {
+            "name": "staging"
+          }
+        ]
+      },
+      {
+        "sourceEnvironmentRef": {
+          "name": "staging"
+        },
+        "targetEnvironmentRefs": [
+          {
+            "name": "production"
+          }
+        ]
+      }
+    ]
+  }
+}

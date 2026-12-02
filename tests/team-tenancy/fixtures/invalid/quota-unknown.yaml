@@ -1,0 +1,5 @@
+# expected-error: quota.storage: unknown field
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+quota: {storage: 10Gi}

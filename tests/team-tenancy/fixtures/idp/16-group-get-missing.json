@@ -1,0 +1,21 @@
+{
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/groups/01a23509-b251-7680-94d1-76614cdd6302"
+  },
+  "response": {
+    "body": {
+      "code": "GRP-1003",
+      "description": {
+        "defaultValue": "The group with the specified id does not exist",
+        "key": "error.groupservice.group_not_found_description"
+      },
+      "message": {
+        "defaultValue": "Group not found",
+        "key": "error.groupservice.group_not_found"
+      }
+    },
+    "status": 404
+  }
+}

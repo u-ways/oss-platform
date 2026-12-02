@@ -1,0 +1,12 @@
+# The upper bounds of every range, a fractional core and a 24-character name.
+name: edge-limits
+displayName: Edge limits
+description: ""
+codeowners: [a, b1, c-2, D3, e4, f5, g6, h7, i8, j9]
+members: [first.last+tag@example.org, plain_user]
+quota:
+  cpu: "0.5"
+  memory: 64Gi
+  pods: 200
+  projects: 50
+  components: 100

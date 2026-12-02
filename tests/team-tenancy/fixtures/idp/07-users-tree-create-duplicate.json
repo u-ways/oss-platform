@@ -1,0 +1,30 @@
+{
+  "request": {
+    "body": {
+      "attributes": {
+        "email": "spike-dev@example.org",
+        "family_name": "Developer",
+        "given_name": "Spike",
+        "password": "<generated>",
+        "username": "spike-dev@example.org"
+      },
+      "type": "openchoreo-user"
+    },
+    "method": "POST",
+    "path": "/users/tree/default"
+  },
+  "response": {
+    "body": {
+      "code": "USR-1014",
+      "description": {
+        "defaultValue": "A user with the same unique attribute value already exists",
+        "key": "error.userservice.attribute_conflict_description"
+      },
+      "message": {
+        "defaultValue": "Attribute conflict",
+        "key": "error.userservice.attribute_conflict"
+      }
+    },
+    "status": 409
+  }
+}

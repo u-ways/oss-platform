@@ -1,0 +1,3 @@
+# expected-error: codeowners: is required
+name: payments
+displayName: Payments

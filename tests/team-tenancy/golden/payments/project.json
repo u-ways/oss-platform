@@ -1,0 +1,25 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "Project",
+  "metadata": {
+    "annotations": {
+      "backstage.io/owner": "group:default/team-payments",
+      "openchoreo.dev/display-name": "Payments"
+    },
+    "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "payments"
+    },
+    "name": "payments",
+    "namespace": "team-payments"
+  },
+  "spec": {
+    "deploymentPipelineRef": {
+      "name": "default"
+    },
+    "type": {
+      "kind": "ClusterProjectType",
+      "name": "team-project"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# expected-error: owner: unknown field
+name: payments
+displayName: Payments
+codeowners: [u-ways]
+owner: someone

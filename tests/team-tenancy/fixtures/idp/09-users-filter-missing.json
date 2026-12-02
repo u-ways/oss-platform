@@ -1,0 +1,17 @@
+{
+  "request": {
+    "body": null,
+    "method": "GET",
+    "path": "/users?filter=username%20eq%20%22nobody%40example.org%22"
+  },
+  "response": {
+    "body": {
+      "count": 0,
+      "links": [],
+      "startIndex": 1,
+      "totalResults": 0,
+      "users": []
+    },
+    "status": 200
+  }
+}

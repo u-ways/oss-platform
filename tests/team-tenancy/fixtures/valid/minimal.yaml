@@ -1,0 +1,4 @@
+# Only the required fields: the effective quota is the default.
+name: minimal
+displayName: Minimal
+codeowners: [u-ways]

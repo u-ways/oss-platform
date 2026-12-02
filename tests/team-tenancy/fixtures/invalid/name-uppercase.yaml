@@ -1,0 +1,4 @@
+# expected-error: name: "Payments_Team" is not 2-24 lower-case letters
+name: Payments_Team
+displayName: Payments
+codeowners: [u-ways]

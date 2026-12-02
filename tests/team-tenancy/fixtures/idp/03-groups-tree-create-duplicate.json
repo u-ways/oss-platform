@@ -1,0 +1,24 @@
+{
+  "request": {
+    "body": {
+      "description": "x",
+      "name": "team-spike"
+    },
+    "method": "POST",
+    "path": "/groups/tree/default"
+  },
+  "response": {
+    "body": {
+      "code": "GRP-1004",
+      "description": {
+        "defaultValue": "A group with the same name exists under the same parent",
+        "key": "error.groupservice.group_name_conflict_description"
+      },
+      "message": {
+        "defaultValue": "Group name conflict",
+        "key": "error.groupservice.group_name_conflict"
+      }
+    },
+    "status": 409
+  }
+}

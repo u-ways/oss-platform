@@ -1,0 +1,4 @@
+# expected-error: name: "payments-" is not 2-24
+name: payments-
+displayName: Payments
+codeowners: [u-ways]

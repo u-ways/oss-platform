@@ -1,0 +1,4 @@
+# expected-error: is not 2-24 lower-case letters
+name: abcdefghijklmnopqrstuvwxy
+displayName: Long
+codeowners: [u-ways]

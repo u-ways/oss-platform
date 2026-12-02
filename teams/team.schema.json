@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/u-ways/oss-platform/blob/main/teams/team.schema.json",
+  "title": "oss-platform team",
+  "description": "One team of oss-platform: teams/<name>.yaml. The public contract that tools validate team files against (add-team-tenancy D14); the controller's model applies the same rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "displayName", "codeowners"],
+  "properties": {
+    "name": {
+      "description": "The team name; equals the file name without .yaml. Derived: namespace team-<name>, project <name>, group and access binding team-<name>.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 24,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "displayName": {
+      "description": "The human name shown in the portal.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "description": {
+      "description": "What the team owns.",
+      "type": "string",
+      "maxLength": 256
+    },
+    "codeowners": {
+      "description": "GitHub user handles without '@', in the order tools write them to CODEOWNERS (tools add the '@').",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+      }
+    },
+    "members": {
+      "description": "ThunderID usernames; the group team-<name> holds exactly the ones that exist.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._%+@-]{1,128}$"
+      }
+    },
+    "quota": {
+      "description": "cpu, memory and pods apply per cell (one project in one environment); projects and components per team.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {
+          "description": "limits.cpu per cell: cores (\"2\", \"0.5\") or millicores (\"500m\"); quote it in YAML.",
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?|[0-9]+m)$",
+          "default": "8"
+        },
+        "memory": {
+          "description": "limits.memory per cell: whole Mi or Gi.",
+          "type": "string",
+          "pattern": "^[0-9]+(Mi|Gi)$",
+          "default": "16Gi"
+        },
+        "pods": {
+          "description": "Pods per cell.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 60
+        },
+        "projects": {
+          "description": "Projects in team-<name>, the team project included.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 10
+        },
+        "components": {
+          "description": "Components in team-<name>.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      }
+    }
+  }
+}

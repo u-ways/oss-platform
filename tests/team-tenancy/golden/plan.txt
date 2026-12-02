@@ -1,0 +1,23 @@
+snapshot aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
++ team e2e-a
+    + Namespace team-e2e-a
+    + ResourceQuota team-e2e-a/team-objects
+    + Environment team-e2e-a/development
+    + Environment team-e2e-a/staging
+    + Environment team-e2e-a/production
+    + DeploymentPipeline team-e2e-a/default
+    + Project team-e2e-a/e2e-a
+    + ProjectReleaseBinding team-e2e-a/e2e-a-development
+    + ProjectReleaseBinding team-e2e-a/e2e-a-staging
+    + ProjectReleaseBinding team-e2e-a/e2e-a-production
+    + ClusterAuthzRoleBinding team-e2e-a
+    + Group team-e2e-a
+- team e2e-c
+    - ClusterAuthzRoleBinding team-e2e-c
+    - Group team-e2e-c
+    - Namespace team-e2e-c
+= team e2e-d: deferred (rate-limit)
+! team payments
+    ! ProjectReleaseBinding team-payments/payments-development (spec.environmentConfigs.cpu)
+    ! ProjectReleaseBinding team-payments/payments-staging (spec.environmentConfigs.cpu)
+    ! ProjectReleaseBinding team-payments/payments-production (spec.environmentConfigs.cpu)
