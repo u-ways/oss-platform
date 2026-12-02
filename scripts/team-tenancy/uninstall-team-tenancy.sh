@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Remove the teams controller (add-team-tenancy): the Deployment first, so reconciliation stops,
-# then its Service, monitor, network policy, code and configuration ConfigMaps, RBAC and admission
-# policies. Every team stays, with the ClusterProjectType team-project and the agent quota role
-# that its projects still render through, and the published snapshot. With `remove-teams` it then
-# removes the managed teams (refused while any team namespace has Components): access bindings,
-# ThunderID groups, namespaces, then the project type and the agent role.
+# then its Service, monitor, network policy, code and configuration ConfigMaps, RBAC and its scope
+# guard (the admission policy oss-platform-teams-scope-guard). Every team stays, with what still
+# fences it: the ClusterProjectType team-project and the agent quota role that its projects render
+# through, the admission policy oss-platform-teams-project-type that keeps new projects in team
+# namespaces on team-project, and the published snapshot. With `remove-teams` it then removes the
+# managed teams (refused while any team namespace has Components): access bindings, ThunderID
+# groups, namespaces and, once every team namespace is gone, the project-type policy, the project
+# type and the agent role.
 #
 # Usage: scripts/team-tenancy/uninstall-team-tenancy.sh [remove-teams]
-# Exit codes: 0 done; 1 a step failed or a team still has Components (nothing removed then).
+# Exit codes: 0 done; 1 a step failed, a team still has Components (nothing removed then), or a
+#   team namespace was still terminating after KUBE_WAIT_TIMEOUT (the type, the role and the
+#   project-type policy are kept so a re-run can finish).
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
@@ -51,12 +56,11 @@ done < <(kubectl -n "$TT_NS" get configmaps -o name | grep -E '^configmap/teams-
 kubectl -n "$TT_NS" delete rolebinding/teams-controller role/teams-controller serviceaccount/teams-controller --ignore-not-found >/dev/null
 kubectl delete clusterrolebinding/oss-platform-teams-controller clusterrole/oss-platform-teams-controller --ignore-not-found >/dev/null
 kubectl delete validatingadmissionpolicybinding/oss-platform-teams-scope-guard validatingadmissionpolicy/oss-platform-teams-scope-guard \
-  validatingadmissionpolicybinding/oss-platform-teams-project-type validatingadmissionpolicy/oss-platform-teams-project-type \
   --ignore-not-found >/dev/null
-log "removed the controller's RBAC and admission policies"
+log "removed the controller's RBAC and its scope guard"
 
 if [[ -z "$remove_teams" ]]; then
-  printf 'the teams controller is uninstalled; every team is kept (remove them with: just uninstall-team-tenancy remove-teams)\n'
+  printf 'the teams controller is uninstalled; every team is kept, with the project type team-project and its admission policy (remove them with: just uninstall-team-tenancy remove-teams)\n'
   exit 0
 fi
 
@@ -75,6 +79,17 @@ for ns in "${teams[@]}"; do
   [[ -n "$ns" ]] || continue
   kubectl wait --for=delete "namespace/$ns" --timeout="${KUBE_WAIT_TIMEOUT}s" >/dev/null 2>&1 || true
 done
+# The agent still needs its quota role, and team projects the type, to tear a terminating
+# namespace's cells down: keep them (and the project-type policy) until every team namespace is gone.
+left=()
+for ns in "${teams[@]}"; do
+  [[ -n "$ns" ]] || continue
+  [[ -z "$(kubectl get namespace "$ns" -o name --ignore-not-found)" ]] || left+=("$ns")
+done
+((${#left[@]} == 0)) ||
+  die "these team namespaces are still terminating after ${KUBE_WAIT_TIMEOUT}s: ${left[*]}; kept the project type team-project, its admission policy and the agent quota role; see \`kubectl get namespace ${left[0]} -o yaml\` and re-run \`just uninstall-team-tenancy remove-teams\`"
+kubectl delete validatingadmissionpolicybinding/oss-platform-teams-project-type validatingadmissionpolicy/oss-platform-teams-project-type \
+  --ignore-not-found >/dev/null
 kubectl delete clusterprojecttypes.openchoreo.dev team-project --ignore-not-found >/dev/null
 kubectl delete clusterrolebinding/oss-platform:cluster-agent-quotas clusterrole/oss-platform:cluster-agent-quotas --ignore-not-found >/dev/null
-printf 'removed %d team(s), the project type team-project and the agent quota role\n' "${#teams[@]}"
+printf 'removed %d team(s), the project-type policy, the project type team-project and the agent quota role\n' "${#teams[@]}"
