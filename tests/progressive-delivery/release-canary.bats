@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # Tests for scripts/progressive-delivery/release-canary.sh with a fake just: a new record, an
-# update, an idempotent rewrite, an unknown release that leaves files untouched, an apply failure
-# that prints how to undo, and the refusal where the platform lives.
+# update, an idempotent rewrite, an unknown release that leaves files untouched, a plain variable
+# that looks like a credential, an apply failure that prints how to undo, and the refusal where
+# the platform lives.
 
 load ../helpers
 load fixture
@@ -62,6 +63,21 @@ esac'
   [[ "$output" == *"no file under releases/ was changed"* ]]
   [ "$(find "$OSS_PD_ROOT/releases" -type f -exec sha256sum {} + | sort)" = "$before" ]
   run ! grep -q 'apply-release.*nope' "$CALLS"
+}
+
+@test "a plain variable whose name looks like a credential is refused before any file is written" {
+  jq '.spec.workload.container.env = [{"key":"APP_VERSION","value":"1"},{"key":"KEYCLOAK_URL","value":"u"},
+    {"key":"DB_PASSWORD","value":"hunter2"},{"key":"API_KEY","value":"k"},{"key":"GITHUB_TOKEN","valueFrom":{"secretKeyRef":{"name":"t"}}}]' \
+    "$FAKE_RELEASE" >"$BATS_TEST_TMPDIR/release.json"
+  FAKE_RELEASE="$BATS_TEST_TMPDIR/release.json" run "$CANARY" rollout-drill rollout-drill-aaaa
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"names look like credentials: DB_PASSWORD API_KEY."* ]]
+  [[ "$output" == *"No file under releases/ was changed"* ]]
+  [ ! -e "$OSS_PD_ROOT/releases" ]
+  run ! grep -q '^just apply-release' "$CALLS"
+  FAKE_RELEASE="$BATS_TEST_TMPDIR/release.json" RELEASE_CANARY_ALLOW_ENV="DB_PASSWORD API_KEY" run "$CANARY" rollout-drill rollout-drill-aaaa
+  [ "$status" -eq 0 ]
+  [ -f "$RECORD/rollout-drill-aaaa.yaml" ]
 }
 
 @test "a failed apply prints how to undo the files" {

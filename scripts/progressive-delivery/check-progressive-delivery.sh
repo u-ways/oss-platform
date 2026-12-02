@@ -11,6 +11,9 @@
 #   probe-pins  the tag in ROLLOUT_PROBE_IMAGE equals probe-tag.sh (else a probe change was not
 #               published and pinned), and the guardrails hold scan data for that image and a
 #               coverage entry of at least 80 for that tag
+#   releases    every release record under releases/ passes validate_record, and every other
+#               snapshot beside it passes validate_snapshot (releases.sh), so a malformed or
+#               smuggled object never reaches `just apply-releases`
 #   fetch       the Argo Rollouts release manifests are cached and match their SHA-256 pins
 #   unittest    python3 -m unittest over tests/progressive-delivery (component type, analysis
 #               query with promtool, drill logic, kube launcher); fails on zero tests
@@ -27,8 +30,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 source "$ROOT/scripts/lib/report.sh"
 # shellcheck source=scripts/progressive-delivery/lib.sh
 source "$ROOT/scripts/progressive-delivery/lib.sh"
+# shellcheck source=scripts/progressive-delivery/releases.sh
+source "$ROOT/scripts/progressive-delivery/releases.sh"
 
-CHECKS=(pins probe-pins fetch unittest bats guardrails probe)
+CHECKS=(pins probe-pins releases fetch unittest bats guardrails probe)
 TESTS_DIR="$PD_ROOT/tests/progressive-delivery"
 POLICY_DIR="$PD_ROOT/policies/root-prevention"
 KEYS=(ARGO_ROLLOUTS_VERSION ARGO_ROLLOUTS_INSTALL_YAML_SHA256 ARGO_ROLLOUTS_DASHBOARD_INSTALL_YAML_SHA256
@@ -89,6 +94,28 @@ check_probe_pins() {
     printf 'policies/vulnerability-scan/constraint.yaml has no scan data for %s\n' "$pinned"
     status=1
   fi
+  return "$status"
+}
+
+check_releases() {
+  local dir rel ns component file out status=0
+  require_cmd yq
+  [[ -d "$RELEASES_DIR" ]] || return 0
+  while IFS= read -r dir; do
+    rel="${dir#"$RELEASES_DIR"/}"
+    ns="${rel%%/*}"
+    component="${rel#*/}"
+    if ! [[ "$ns" =~ $DNS_LABEL && "$component" =~ $DNS_LABEL ]]; then
+      printf 'releases/%s: the namespace and component folders must be DNS labels\n' "$rel"
+      status=1
+      continue
+    fi
+    out="$(validate_record "$component" "$ns")" || { printf '%s\n' "$out"; status=1; }
+    for file in "$dir"/*.yaml; do
+      [[ -f "$file" && "${file##*/}" != production.yaml ]] || continue
+      out="$(validate_snapshot "$file" "$component" "$ns")" || { printf '%s\n' "$out"; status=1; }
+    done
+  done < <(find "$RELEASES_DIR" -mindepth 2 -maxdepth 2 -type d | LC_ALL=C sort)
   return "$status"
 }
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # Tests for the release recipes of add-progressive-delivery (design D8) with a fake cluster:
-# export-release (cleaning, missing release), apply-release (owner checks before any apply, the
-# snapshot before the binding) and apply-releases (WARN and skip, apply errors).
+# export-release (cleaning, missing release), apply-release (record validation and owner checks
+# before any apply, the snapshot before the binding) and apply-releases (WARN and skip, malformed
+# records, apply errors).
 # covers: scripts/progressive-delivery/releases.sh
 # covers: scripts/progressive-delivery/export-release.sh
 # covers: scripts/progressive-delivery/apply-release.sh
@@ -37,7 +38,23 @@ spec:
   environment: production
   releaseName: rel-1
 YAML
-  printf 'kind: ComponentRelease\nmetadata:\n  name: rel-1\n' >"$dir/rel-1.yaml"
+  snapshot "$dir" rel-1
+}
+
+# snapshot <dir> <release> [component]: a minimal ComponentRelease snapshot beside a record
+snapshot() {
+  local dir=$1 release=$2 component=${3:-$(basename "$1")}
+  cat >"$dir/$release.yaml" <<YAML
+apiVersion: openchoreo.dev/v1alpha1
+kind: ComponentRelease
+metadata:
+  name: $release
+  namespace: $(basename "$(dirname "$dir")")
+spec:
+  owner:
+    projectName: rollout-drill
+    componentName: $component
+YAML
 }
 
 @test "export-release prints a cleaned snapshot" {
@@ -98,6 +115,57 @@ YAML
   run "$S/apply-release.sh" rollout-drill
   [ "$status" -eq 1 ]
   [[ "$output" == *"no snapshot"*"rel-1.yaml"* ]]
+}
+
+@test "apply-release refuses a record that carries a second document, and applies nothing" {
+  record
+  printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata:\n  name: x\n' >>"$RECORD/production.yaml"
+  [ "$(yq -r '.spec.releaseName' "$RECORD/production.yaml" | head -1)" = rel-1 ]
+  run "$S/apply-release.sh" rollout-drill
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refusing the release record of default/rollout-drill: releases/default/rollout-drill/production.yaml must hold exactly one YAML document; nothing was applied"* ]]
+  run ! grep -q ' apply ' "$CALLS"
+}
+
+@test "apply-release refuses a releaseName that is not a DNS label" {
+  record
+  mkdir -p "$OSS_PD_ROOT/platform/x"
+  printf 'kind: ClusterRoleBinding\n' >"$OSS_PD_ROOT/platform/x/y.yaml"
+  yq -i '.spec.releaseName = "../../../platform/x/y"' "$RECORD/production.yaml"
+  run "$S/apply-release.sh" rollout-drill
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"spec.releaseName '../../../platform/x/y' is not a DNS label"* ]]
+  run ! grep -q ' apply ' "$CALLS"
+}
+
+@test "apply-release refuses a binding or snapshot of another component, namespace or environment" {
+  record
+  yq -i '.spec.environment = "development"' "$RECORD/production.yaml"
+  run "$S/apply-release.sh" rollout-drill
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"production.yaml must be ReleaseBinding rollout-drill-production in namespace default for environment production owned by component rollout-drill"* ]]
+  record
+  snapshot "$RECORD" rel-1 other
+  run "$S/apply-release.sh" rollout-drill
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"rel-1.yaml must be ComponentRelease rel-1 in namespace default owned by component rollout-drill"* ]]
+  record
+  yq -i '.kind = "ConfigMap"' "$RECORD/rel-1.yaml"
+  run "$S/apply-release.sh" rollout-drill
+  [ "$status" -eq 1 ]
+  run ! grep -q ' apply ' "$CALLS"
+}
+
+@test "apply-releases fails a malformed record and still applies the others" {
+  record
+  record "$OSS_PD_ROOT/releases/team-a/api"
+  yq -i '.metadata.namespace = "team-b"' "$OSS_PD_ROOT/releases/team-a/api/production.yaml"
+  run "$S/apply-releases.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"applied default/rollout-drill: release rel-1"* ]]
+  [[ "$output" == *"FAIL team-a/api: refusing the record: releases/team-a/api/production.yaml must be ReleaseBinding api-production in namespace team-a"* ]]
+  [[ "$output" == *"1 applied, 0 skipped, 1 failed"* ]]
+  run ! grep -q " apply .*releases/team-a/api" "$CALLS"
 }
 
 @test "an apply error fails apply-release" {

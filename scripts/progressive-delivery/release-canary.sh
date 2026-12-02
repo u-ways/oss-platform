@@ -5,15 +5,20 @@
 #
 #   1. export the release with `just export-release` (delegated); a release that does not exist
 #      fails here, before any file is touched
-#   2. write the snapshot releases/<ns>/<component>/<release>.yaml and set spec.releaseName in
+#   2. refuse, before any file is touched, a release whose plain (not secret-referenced)
+#      environment variables have names that look like credentials: the snapshot is committed to
+#      this public repository with every plain value in it
+#   3. write the snapshot releases/<ns>/<component>/<release>.yaml and set spec.releaseName in
 #      production.yaml (created with 4 replicas when the component has no record yet)
-#   3. apply the record with `just apply-release` (delegated; the sync carries the files), which
+#   4. apply the record with `just apply-release` (delegated; the sync carries the files), which
 #      makes OpenChoreo re-render production and the Rollout start a canary that pauses at 25%
-#   4. print the git add and git commit commands, or, when the apply failed, how to undo the files
+#   5. print the git add and git commit commands, or, when the apply failed, how to undo the files
 #
 # Usage: scripts/progressive-delivery/release-canary.sh <component> <release> [namespace]
-# Exit codes: 0 recorded and applied; 1 refused on the server, the export or the apply failed;
-#   2 usage.
+# Environment: RELEASE_CANARY_ALLOW_ENV  space-separated plain variable names checked by a person
+#   and known to hold no credential (a name such as TOKEN_URL that only looks like one)
+# Exit codes: 0 recorded and applied; 1 refused on the server or for a credential-like variable,
+#   the export or the apply failed; 2 usage.
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
@@ -47,6 +52,24 @@ just export-release "$component" "$release" "$ns" >"$exported" ||
 [[ "$(yq -r '.kind' "$exported")" == ComponentRelease && "$(yq -r '.metadata.name' "$exported")" == "$release" ]] ||
   die "the export of $ns/$release is not that ComponentRelease; no file under releases/ was changed"
 project="$(yq -r '.spec.owner.projectName' "$exported")"
+
+# Names that look like credentials: a distinctive word anywhere, or a short one as a whole
+# _-separated part (so KEYCLOAK_URL and BYPASS_CACHE pass, API_KEY and DB_PWD do not).
+suspect=()
+while IFS= read -r key; do
+  [[ -n "$key" && " ${RELEASE_CANARY_ALLOW_ENV:-} " != *" $key "* ]] || continue
+  upper="${key^^}"
+  if [[ "$upper" =~ PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|PRIVATE|APIKEY|ACCESSKEY ||
+    "$upper" =~ (^|[_.-])(KEY|PASS|PWD)([_.-]|$) ]]; then
+    suspect+=("$key")
+  fi
+done < <(yq -r '.spec.workload.container.env[]? | select(has("value")) | .key' "$exported")
+if ((${#suspect[@]} > 0)); then
+  die "ComponentRelease $ns/$release has plain environment variables whose names look like credentials: ${suspect[*]}. \
+The snapshot would be committed to this public repository with their values: move them to secret references \
+(valueFrom) in the Workload and cut a new release, or, if a person checked that none holds a credential, \
+set RELEASE_CANARY_ALLOW_ENV=\"${suspect[*]}\". No file under releases/ was changed"
+fi
 
 new=()
 changed=()

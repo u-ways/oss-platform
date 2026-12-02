@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Tests for scripts/progressive-delivery/check-progressive-delivery.sh: the check names, the pins
-# check and the zero-test guards. The heavy checks (guardrails, probe) run in `just check` itself.
+# and releases checks and the zero-test guards. The heavy checks (guardrails, probe) run in
+# `just check` itself.
 
 load ../helpers
 load fixture
@@ -40,7 +41,7 @@ setup() {
 @test "an unknown check is named" {
   run "$CHECK" --no-bats nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *"FAIL nope: unknown check (known: pins probe-pins fetch unittest bats guardrails probe)"* ]]
+  [[ "$output" == *"FAIL nope: unknown check (known: pins probe-pins releases fetch unittest bats guardrails probe)"* ]]
 }
 
 @test "a folder without tests fails the unittest and bats checks" {
@@ -49,4 +50,24 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"unittest found no tests"* ]]
   [[ "$output" == *"bats found no tests"* ]]
+}
+
+@test "the releases check passes on the repository's records" {
+  cp -R "$REPO_ROOT/releases" "$OSS_PD_ROOT/"
+  run "$CHECK" --no-bats releases
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "PASS releases" ]
+}
+
+@test "the releases check refuses an extra document, a wrong kind and a stray snapshot" {
+  cp -R "$REPO_ROOT/releases" "$OSS_PD_ROOT/"
+  dir="$OSS_PD_ROOT/releases/default/rollout-drill"
+  printf -- '---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata:\n  name: x\n' >>"$dir/production.yaml"
+  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: rollout-drill-0000000000\n  namespace: default\n' >"$dir/rollout-drill-0000000000.yaml"
+  mkdir -p "$OSS_PD_ROOT/releases/Bad_NS/x"
+  run "$CHECK" --no-bats releases
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"releases/Bad_NS/x: the namespace and component folders must be DNS labels"* ]]
+  [[ "$output" == *"releases/default/rollout-drill/production.yaml must hold exactly one YAML document"* ]]
+  [[ "$output" == *"releases/default/rollout-drill/rollout-drill-0000000000.yaml must be ComponentRelease rollout-drill-0000000000 in namespace default owned by component rollout-drill"* ]]
 }

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Apply every production release record under releases/ (design D8 of add-progressive-delivery).
+# A malformed record (validate_record in releases.sh) fails with a FAIL line and is not applied.
 # A record whose owners are missing (a rebuilt cluster where the component is not registered yet)
 # is skipped with a WARN line naming the missing object; the others are applied as
 # `apply-release` applies them. A cluster that already matches the records does not change.
 #
 # Usage: scripts/progressive-delivery/apply-releases.sh
 # Output: one "applied", "WARN … skipped" or "FAIL" line per record, then a summary.
-# Exit codes: 0 every record was applied or skipped; 1 an apply failed.
+# Exit codes: 0 every record was applied or skipped; 1 a record was malformed or an apply failed.
 set -euo pipefail
 # shellcheck source=scripts/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
@@ -26,6 +27,11 @@ while IFS= read -r file; do
   ns="${rel%%/*}"
   component="${rel#*/}"
   component="${component%/production.yaml}"
+  if ! invalid="$(validate_record "$component" "$ns")"; then
+    printf 'FAIL %s/%s: refusing the record: %s\n' "$ns" "$component" "$invalid"
+    failed=$((failed + 1))
+    continue
+  fi
   project="$(yq -r '.spec.owner.projectName // ""' "$file")"
   if [[ -z "$project" ]]; then
     printf 'FAIL %s/%s: production.yaml has no spec.owner.projectName\n' "$ns" "$component"
