@@ -285,12 +285,17 @@ of ours builds, so they do not apply. The namespace is on no exemption list.
 | `least-privilege` | the controller may not create deployments or pods, exec into pods, or read Secrets |
 | `unchanged` | the snapshot hash, every team-owned object's labels, annotations and spec, and every group's members are the same after the run |
 
+Every wanted check prints a line and writes a row even when the run cannot start: a setup failure
+(the render of `teams/`, for example) fails each wanted check with that reason. The before
+fingerprint reads ThunderID, so it is taken only when `unchanged` is wanted, and failing to read it
+fails `unchanged` alone; the Kubernetes-only checks still answer during a ThunderID outage.
+
 ### `just test-team-tenancy` (throwaway teams)
 
 | Step | Check ids | What it proves |
 | --- | --- | --- |
 | 1 | `team-appears-30s`, `cells-ready-120s`, `project-bindings-30s` | two throwaway teams appear (namespace, project, access binding, group) within 30 s, their cells are ready within 120 s, and a second project gets its three bindings within 30 s |
-| 2 | `drift-repaired`, `binding-tamper-reverted` | a deleted namespace, a stripped label, a deleted group and a removed member are each repaired within 30 s; a tampered binding (`cpu: "64"` and a foreign key) is reset within 30 s while the production cell keeps `openchoreo.dev/environment=production`, and the protected label override is refused by the cell-labels guardrail |
+| 2 | `drift-repaired`, `binding-tamper-reverted` | a deleted namespace, a stripped label, a deleted group and a removed member are each repaired within 30 s; a tampered binding (`cpu: "64"` and a foreign key) is reset within 30 s while the production cell keeps `openchoreo.dev/environment=production`; with the guardrails installed, the protected label override must be denied with `protect-cell-environment-labels` named in the answer (any other refusal fails the check), and without them the detail says it was not tried |
 | 3 | `quota-follows` | a changed `quota.cpu` reaches every cell's quota within 60 s |
 | 4 | `limitrange-defaults`, `cell-isolation`, `scrape-allowed` | a pod without resources gets the LimitRange defaults; a project-only endpoint answers from its own cell and is refused from another project's cell of the same team and from another team's cell; Prometheus scrapes it (`up == 1`) and it stays Ready |
 | 5 | `admission-denials`, `delete-guard-allows-marked` | a Project of type `default`, deleting `openchoreo-control-plane` or an unmarked `team-*` namespace, patching `default`, and a plain Deployment in the `payments` production cell are denied; deleting a marked team namespace as the controller is allowed |
@@ -316,23 +321,23 @@ Suggested capstone mapping for `add-capstone-demo` (it owns the matrix): `GAP-re
 
 ### Recorded timings
 
-Measured by `just test-team-tenancy` on a cluster rebuilt from scratch with every layer
-(`just create-platform`, which seeded the teams last), 2026-12-02, run `100f51`, every check PASS;
-earlier runs on the same day gave the same picture. A pass runs every 10 s, so a change waits up to
-10 s for the next pass.
+Measured by `just test-team-tenancy` on the platform cluster, 2026-12-02: run `b7469f`, after the
+review fixes, every check PASS. The cluster had been rebuilt from scratch with every layer the same
+day (`just create-platform`, which seeded the teams last), and the first run on it (`100f51`) gave
+the same picture. A pass runs every 10 s, so a change waits up to 10 s for the next pass.
 
 | Check | Measured |
 | --- | --- |
-| `team-appears-30s` | 11.2 s (2.8 s to 11.2 s across four runs, by where the next pass falls) |
-| `cells-ready-120s` | 11.7 s from publishing |
+| `team-appears-30s` | 8.1 s (2.8 s to 11.2 s across five runs, by where the next pass falls) |
+| `cells-ready-120s` | 8.6 s from publishing |
 | `project-bindings-30s` | 9.7 s |
-| `drift-repaired` | namespace back 10 s after NotFound; label 11 s; deleted group 10 s; removed member 11 s |
-| `binding-tamper-reverted` | 9 s; the protected label override was denied by the cell-labels guardrail |
+| `drift-repaired` | namespace back 11 s after NotFound; label 11 s; deleted group 10 s; removed member 10 s |
+| `binding-tamper-reverted` | 10 s; the protected label override was denied by `protect-cell-environment-labels` |
 | `quota-follows` | 13 s for 6 cells |
-| `scrape-allowed` | `up == 1` after 53 s (Prometheus's discovery and a 10 s scrape interval) |
+| `scrape-allowed` | `up == 1` after 16 s (53 s in run `100f51`: Prometheus's discovery and a 10 s scrape interval) |
 | `held-with-components` | removal started 9 s after the Component was deleted |
-| `team-disappears-30s` | access binding and group gone and namespace deletion started 10.4 s after publishing; NotFound 31 s after publishing, 21 s after the controller's removal Event |
-| `idp-outage-isolated` | the deferred removal completed 4 s after ThunderID answered again |
+| `team-disappears-30s` | access binding and group gone and namespace deletion started 10.5 s after publishing; NotFound 31 s after publishing, 21 s after the controller's removal Event |
+| `idp-outage-isolated` | the deferred removal completed 6 s after ThunderID answered again |
 | `single-writer` | never two controller pods; the next pass finished 4 s after the restart |
 | spike 1.5 | an empty team namespace with three cells reached NotFound 18 to 20 s after deletion |
 
@@ -341,6 +346,34 @@ the removal (OpenChoreo's finalizers delete the bindings' cells first), so up to
 publishing. The requirement's bound, the access binding and group removed and the namespace
 deletion started within 30 s, holds at about 10 s; the capstone row `AREA-4` records the measured
 time.
+
+### Recorded outcomes
+
+Also observed on the platform cluster on 2026-12-02, after the review fixes:
+
+- **An unpublished team is caught** (task 7.2). In a scratch copy of the synced tree on the server
+  with a valid `teams/billing.yaml` added, `just verify-teams teams-in-sync` printed `FAIL
+  teams-in-sync: billing is missing from the published snapshot; … from the namespaces; … from the
+  OpenChoreo API; … from the access bindings; … from the ThunderID groups; the render of teams/
+  (d5b46bdde61f…) differs from the published snapshot (4f7d0875c24f…)` and exited 1. In the synced
+  tree itself every check passed (`23 passed, 0 failed, 1 skipped`, 24 rows in `VERIFY_ROWS`).
+- **An interrupted run cleans up** (task 7.7). `just test-team-tenancy --steps 10,11,12` (run
+  `65c3cc`) was interrupted with Ctrl-C (SIGINT to its process group) after steps 10 and 11 had
+  passed, while step 12 held ThunderID at 0 replicas. The cleanup still ran and passed (`PASS
+  cleanup (ThunderID back to 1; canonical snapshot republished)`, exit 130): ThunderID was back at
+  its recorded 1 replica and ready, no `team-e2e-*` namespace, access binding or group was left,
+  and `teams-source` held the canonical hash with no removal approval. A killed process (SIGKILL)
+  cannot clean up; run the proof again, whose cleanup removes every `e2e-*` leftover.
+- **Uninstall keeps the fences.** `just uninstall-team-tenancy` removed the controller, its RBAC and
+  the scope guard, and kept the three team namespaces, `team-project` and
+  `oss-platform-teams-project-type`: a server dry-run of a Project of type `default` in
+  `team-payments` was still denied by that policy. `just install-team-tenancy` brought the
+  controller back, and its first pass was `converged` with `applied=0`.
+- **Fences after the review.** The controller's Events grant is now namespaced: `kubectl auth
+  can-i create events` as the controller answers `yes` in `oss-platform-teams` and `no` in
+  `kube-system`, and removal Events were still recorded. With the metrics peer narrowed to the
+  Prometheus pods, `just query-prometheus 'up{namespace="oss-platform-teams"}'` returned 1 for
+  the controller.
 
 ## Spike results
 
