@@ -270,7 +270,7 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   the first run ends with production Healthy 4/4 and `releases/team-payments/osp-smoke-api/` changed
   in the working tree, and when 1.9 took a fallback (4.3), the protected route answers 200 with the
   token in development and the demo repository's latest `CI.yml` run is green.
-  - Live: the first run ended with production Healthy 4/4 on `osp-smoke-api-fdcb59895` and `releases/team-payments/osp-smoke-api/` written; development answered 401 without and 200 with the token.
+  - Live: the first run ended with production Healthy 4/4 on `osp-smoke-api-fdcb59895` and `releases/team-payments/osp-smoke-api/` written; development answered 401 without and 200 with the token. The policy data is committed; the release record is left in the working tree, uncommitted: its snapshot's image line (`…/osp-smoke-api:<40-hex commit>`) is read by the secrets scan's generic API-key rule as a credential, and an exported snapshot cannot be reworded, so committing it waits for the owner's decision (see the pull request).
 - [x] 4.8 Implement `release-commit` (contents API, or a pull request squash-merged per 1.10).
   Verify: unit tests for both commit paths and for the patch bump of `.project-version`.
   - The release commit now changes `.project-version` and `docs/api/openapi.json` in one signed GraphQL commit; the first live attempt changed only `.project-version` (see 4.9).
@@ -349,7 +349,7 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
 - [x] 6.7 Implement the `docs` layer (`matrix-current`, `demo-script-consistent`,
   `retrospective-evidence`, `masterplan-current`, `adr-present`) on the same functions as
   `check-capstone`. Verify: `just verify docs` passes on the workstation and on the server.
-  - Passes on the workstation; not run on the server separately.
+  - Passes on the workstation, and on the server (`just verify osp-cli docs evidence` there: `osp-cli` shows `SKIP (workstation only)` and the footer says the run is partial).
 
 ## 7. Demo script and retrospective
 

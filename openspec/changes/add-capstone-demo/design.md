@@ -965,6 +965,11 @@ and this section says so. The owning change wins where changes disagree.
   live: 47 of 200 answers on the canary (24%), promote to Healthy in 98 s, abort with 40/40 answers
   stable, and the analysis aborted a `FAULT_EVERY=2` canary 88 s after it started (load: 767
   answers 200, 108 answers 500). Re-applying the record always returned Healthy with no new canary.
+- **Release record not committed.** The golden path wrote `releases/team-payments/osp-smoke-api/`,
+  but its snapshot's image line (the app name ends in `api`, followed by `:` and a 40-hex commit)
+  matches the secrets scan's generic API-key rule. A false positive is fixed by rewording, which an
+  exported snapshot cannot be, and never by weakening the gate, so the record stays in the working
+  tree for the owner's decision; the policy data is committed.
 - **Portal (S8).** The catalogue API needs the portal's browser sign-in, so
   `golden-path.portal-shows-app` stays MANUAL.
 
