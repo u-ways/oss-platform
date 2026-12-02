@@ -1,0 +1,70 @@
+# Values for the upstream Falco chart (design D13 of add-runtime-security). Settings only: every
+# version, digest and artefact reference comes from versions.env through
+# scripts/runtime-security/lib.sh (rs_helm_args), and the platform rules from
+# platform/runtime-security/falco/rules/. `just check-runtime-security` renders the chart with
+# these values and asserts on the result (tests/runtime-security/render.bats).
+
+# The modern eBPF probe (CO-RE): it needs only kernel BTF, so there is no driver loader, no kernel
+# module and no kernel headers (design D2). The pod stays privileged: least-privileged mode is a
+# later hardening step, never verified inside the privileged k3d node.
+driver:
+  kind: modern_ebpf
+  modernEbpf:
+    leastPrivileged: false
+
+collectors:
+  # Pod name and namespace come from the pods' CRI labels through k3s's containerd socket
+  # (/run/k3s/containerd/containerd.sock is in the chart's default socket list); no
+  # k8s-metacollector (design D6).
+  kubernetes:
+    enabled: false
+
+falcoctl:
+  artifact:
+    # The init container installs the pinned ruleset and container plugin once per pod start.
+    # No follow sidecar: rules never change between installs (design D3).
+    follow:
+      enabled: false
+
+falcosidekick:
+  enabled: true
+  replicaCount: 1
+  # No UI: it needs Redis and a volume, and its default login is admin/admin (design D7).
+  webui:
+    enabled: false
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+# No CPU limit: throttling the sensor makes it drop events.
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    cpu: null
+    memory: 1Gi
+
+# Rendered into falco.yaml as it is.
+falco:
+  # Rules below WARNING are not even loaded (design D4).
+  priority: warning
+  # One event raises every rule it matches, so no rule shadows another (design D4).
+  rule_matching: all
+  json_output: true
+  json_include_output_property: true
+  json_include_tags_property: true
+  # Falco's stdout is the alert store that `just show-alerts` and the live checks read (D8).
+  stdout_output:
+    enabled: true
+  syslog_output:
+    enabled: false
+  log_syslog: false
+  file_output:
+    enabled: false
+  # The container plugin's suggested fields (container and pod) in every alert's output_fields.
+  append_output:
+    - suggested_output: true

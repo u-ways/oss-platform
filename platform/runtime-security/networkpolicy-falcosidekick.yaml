@@ -1,0 +1,42 @@
+# Isolates Falcosidekick for ingress (design D7 of add-runtime-security). Its / and /test routes
+# accept unauthenticated POSTs, so any pod could otherwise inject fake events with any namespace
+# label, feeding the live checks' counters and the chart's PrometheusRule alerts. Only two pod
+# sources reach port 2801: the Falco pods, which deliver every alert, and the platform's
+# Prometheus, which scrapes /metrics when forwarding is on. The node itself (kubelet probes and
+# the API server service proxy that `just verify-runtime-security` reads /ping and /metrics
+# through) is admitted by k3s's embedded network policy controller without a rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: falcosidekick-ingress
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/component: runtime-security
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: falcosidekick
+      app.kubernetes.io/instance: falco
+  policyTypes: [Ingress]
+  ingress:
+    - from: # Falco delivers every alert over HTTP
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: falco
+              app.kubernetes.io/instance: falco
+      ports:
+        - protocol: TCP
+          port: 2801
+    - from: # the platform Prometheus scrapes /metrics (add-observability)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openchoreo-observability-plane
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+              operator.prometheus.io/name: openchoreo-observability
+      ports:
+        - protocol: TCP
+          port: 2801
