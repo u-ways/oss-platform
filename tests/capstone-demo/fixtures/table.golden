@@ -1,0 +1,9 @@
+STATUS  CHECK                                       TIME  DETAIL
+PASS    platform-foundation.tools                     1s
+FAIL    policy-guardrails.deny-root-pod               2s  not reported
+PASS    policy-guardrails.example:x/denied.yaml       1s  (undeclared)
+SKIP    team-tenancy.portal-groups                    0s  the portal does not sync groups
+MANUAL  golden-path.portal-shows-app                  0s  open the portal
+WARN    runtime-security.noise-budget              1m15s  2 alerts
+
+RESULT: FAIL  4 layers, 6 checks: 3 pass, 1 fail, 1 skip, 1 manual (11m02s)

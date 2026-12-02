@@ -33,3 +33,6 @@ spec:
       # Measured (not a fixture value): the canary drill's probe. Its tag, and so its commit-sha,
       # is a source digest (scripts/progressive-delivery/probe-tag.sh), not a git commit.
       "dba7b781f816f68e4b04ec80d061945589679acb": 94.7
+      "2f87a29430dc769fa4a0e2ecc3e072cbe3536dcd": 96.2
+      "bd2d2ba8ab9a5ba4f6f28c9a71eccc2b0425e5b8": 96.2
+      "c515bbd90da60f870fb310b3e4a933014a309955": 96.2

@@ -254,7 +254,7 @@ does not exist, and SHALL report FAIL when it exists but a check does not hold.
 
 #### Scenario: Before the golden path
 
-- **WHEN** `just verify capstone` runs on a platform where `capstone-api` is not registered
+- **WHEN** `just verify capstone` runs on a platform where `osp-smoke-api` is not registered
 - **THEN** its demo-app rows show SKIP with `run just run-golden-path`, and the platform rows of the
   layer still run
 
@@ -326,9 +326,9 @@ checks require `OIDC_AUDIENCE` to equal the app name and reject URLs.
 #### Scenario: Audience fallback
 
 - **WHEN** `verify/capstone.toml` sets `oidc_audience` to the audience ThunderID issues
-- **THEN** the Workload keeps `OIDC_AUDIENCE=capstone-api`, the development, staging and production
+- **THEN** the Workload keeps `OIDC_AUDIENCE=osp-smoke-api`, the development, staging and production
   release bindings carry `OIDC_AUDIENCE` with that value as a `workloadOverrides` env entry, the
-  production entry is in `releases/team-payments/capstone-api/production.yaml`, and the demo
+  production entry is in `releases/team-payments/osp-smoke-api/production.yaml`, and the demo
   repository's `CI.yml` run for the head commit is green
 
 ### Requirement: The server holds no GitHub credentials
@@ -359,23 +359,43 @@ the package and both remedies, unless the operator chose the workstation relay.
 
 ### Requirement: Lab policy data follows the guardrails data contract
 
-The run SHALL record the release's critical and high CVE counts under the image repository without
-tag or digest and its coverage under the full commit SHA, by editing the guardrails' data files and
-publishing them with `just apply-policies`, and SHALL prove admission before staging.
+The run SHALL record the release's CVE counts under the exact image reference without its digest,
+so the entry judges that release only, and its coverage under the full commit SHA, by editing the
+guardrails' data files and publishing them with `just apply-policies`, and SHALL prove admission
+before staging.
 
 #### Scenario: New release data
 
-- **WHEN** the policy-data stage runs for image `ghcr.io/u-ways/capstone-api:<sha>`
-- **THEN** the CVE data file holds `ghcr.io/u-ways/capstone-api` with the counts from the scan, the
-  coverage data file holds `<sha>`, both edits are left in the working tree with the `git` lines to
-  commit them, and a server dry run of a compliant `replicas: 0` Deployment with that image in a
-  production-labelled throwaway namespace is admitted
+- **WHEN** the policy-data stage runs for image `ghcr.io/u-ways/osp-smoke-api:<sha>`
+- **THEN** the CVE data file holds `ghcr.io/u-ways/osp-smoke-api:<sha>` with the counts from the
+  scan, the coverage data file holds `<sha>`, both edits are left in the working tree with the `git`
+  lines to commit them, and a server dry run of a compliant `replicas: 0` Deployment with that image
+  in a production-labelled throwaway namespace is admitted
+
+#### Scenario: Unscanned tag
+
+- **WHEN** a workload in staging or production uses a tag of the demo app that has no recorded scan,
+  such as an older release that a rollback binds
+- **THEN** no entry judges it, and the vulnerability-scan policy denies it for missing scan data
 
 #### Scenario: Image over the thresholds
 
 - **WHEN** the scan reports a critical finding for the release image
 - **THEN** the stage records the counts, the admission dry run is denied, and the run stops before
   staging with the denial message
+
+### Requirement: Admission counts follow a stated rule
+
+The recorded critical count SHALL be every non-excluded critical finding of the release's scan, and
+the recorded high count every non-excluded high finding that has a fix, because high findings of the
+base image with no fix released cannot be removed by any release. Each entry SHALL carry a comment
+naming the CI run it came from and how many unfixed high findings were left out.
+
+#### Scenario: Unfixed base-image findings
+
+- **WHEN** the release's scan holds high findings without a fix and no critical finding
+- **THEN** the entry records `critical: 0` and only the fixable high findings, and its comment names
+  the CI run and the number of unfixed high findings left out
 
 ### Requirement: Promotion follows the deployment pipeline
 
@@ -387,7 +407,7 @@ data-plane workloads directly.
 
 - **WHEN** the run promotes the demo app to production
 - **THEN** the production binding references the same component release as staging, the release is
-  recorded under `releases/team-payments/capstone-api/`, and the production workload is an Argo
+  recorded under `releases/team-payments/osp-smoke-api/`, and the production workload is an Argo
   Rollout rendered by OpenChoreo
 
 ### Requirement: Golden-path state is consistent across interfaces
@@ -449,8 +469,9 @@ drill and record its rows and timings in the proof report.
 ### Requirement: Canary promote drill
 
 `just drill-capstone` SHALL measure the traffic split while the canary is paused at its first step,
-by the release identity in the unauthenticated health response, and SHALL then promote it until the
-Rollout is Healthy with every pod on the new release.
+by the release identity in the unauthenticated health response (its build SHA, or its status when
+the canary is a marked copy of the only release), and SHALL then promote it until the Rollout is
+Healthy with every pod on the new release.
 
 #### Scenario: Promote completes
 

@@ -80,12 +80,12 @@ def test_recorded_replies_parse() -> None:
 def test_runs_and_jobs_parse() -> None:
     runs = json.loads(recorded("ci-runs.json"))
     jobs = json.loads(recorded("ci-jobs.json"))
+    sha = runs["workflow_runs"][0]["head_sha"]
+    endpoint = "repos/u-ways/orders-api/actions/workflows/CI.yml/runs"
     runner = FakeRunner(
         {
             ("gh", "auth", "token"): Completed(0, TOKEN, ""),
-            ("gh", "api", "repos/u-ways/orders-api/actions/workflows/CI.yml/runs?head_sha=abc&per_page=20"): Completed(
-                0, json.dumps(runs), ""
-            ),
+            ("gh", "api", f"{endpoint}?head_sha={sha}&per_page=20"): Completed(0, json.dumps(runs), ""),
             ("gh", "api", "repos/u-ways/orders-api/actions/workflows/BOOTSTRAP.yml/runs?per_page=5"): Completed(
                 1, "", "gh: Not Found (HTTP 404)"
             ),
@@ -95,11 +95,26 @@ def test_runs_and_jobs_parse() -> None:
         }
     )
     gh = cli(runner)
-    (run, *_) = gh.workflow_runs("orders-api", ".github/workflows/CI.yml", "abc")
+    (run, *_) = gh.workflow_runs("orders-api", ".github/workflows/CI.yml", sha)
     assert run.conclusion == "success" and run.url.startswith("https://github.com/")
     assert gh.workflow_runs("orders-api", ".github/workflows/BOOTSTRAP.yml") == []
     publish = next(j for j in gh.run_jobs("orders-api", run.id) if j.name == "Publish")
     assert publish.conclusion == "success"
+
+
+def test_commit_run_can_appear_in_recent_runs_before_the_filtered_list() -> None:
+    run = json.loads(recorded("ci-runs.json"))["workflow_runs"][0]
+    sha = run["head_sha"]
+    endpoint = "repos/u-ways/orders-api/actions/workflows/CI.yml/runs"
+    recent = {"workflow_runs": [dict(run, head_sha="a" * 40), run]}
+    runner = FakeRunner(
+        {
+            ("gh", "auth", "token"): Completed(0, TOKEN, ""),
+            ("gh", "api", f"{endpoint}?head_sha={sha}&per_page=20"): Completed(0, '{"workflow_runs": []}', ""),
+            ("gh", "api", f"{endpoint}?per_page=20"): Completed(0, json.dumps(recent), ""),
+        }
+    )
+    assert [entry.head_sha for entry in cli(runner).workflow_runs("orders-api", "CI.yml", sha)] == [sha]
 
 
 def test_create_repo_and_errors() -> None:
@@ -226,10 +241,10 @@ def test_branches_and_pull_requests() -> None:
 
 
 def test_repo_from_api_handles_generated_repositories() -> None:
-    data = json.loads(recorded("repo-template.json"))
-    data["template_repository"] = {"full_name": "u-ways/fastapi-app-template"}
-    repo = repo_from_api(data)
-    assert repo.template == "u-ways/fastapi-app-template" and repo.name == "fastapi-app-template"
+    data = json.loads(recorded("repo-smoke-app.json"))
+    repo = repo_from_api(data["repository"])
+    assert repo.template == "u-ways/fastapi-app-template" and repo.name == "osp-smoke-api"
+    assert not repo.is_template
 
 
 def test_read_file_edge_cases() -> None:

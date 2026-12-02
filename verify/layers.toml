@@ -1,0 +1,294 @@
+# The layer registry of `just verify` and `just prove-capstone` (OpenSpec change add-capstone-demo,
+# design D1, D2 and D6). One [[layer]] per layer, in run order.
+#
+#   id        lower-case kebab case; rows are shown as <id>.<check>
+#   mode      verify (just verify) or proof (a phase of just prove-capstone)
+#   host      server, workstation or any (any runs where `just verify` was started)
+#   command   argv, run from the repository root
+#   kind      rows: v1 JSON rows in the file VERIFY_ROWS names (scripts/lib/report.sh);
+#             exit: the exit status only, shown as <id>.(layer), which the declared checks inherit
+#   checks    the ids the layer must report (as it prints them; spike S2 of task 1.2 recorded them)
+#   may_skip  declared ids that may report SKIP; any other declared SKIP is a FAIL
+#   manual    declared ids that may report MANUAL
+#   residue   throwaway objects swept before and after the layer: namespace:<name>,
+#             namespace-prefix:<prefix>, namespace-label:<key>=<value> or recipe:<recipe>
+#   platform  true for the layers of the platform itself (prove-capstone's first phase)
+#   timeout   seconds; then SIGTERM to the process group, the grace period, SIGKILL
+#   grace     seconds the layer's traps and restores get after SIGTERM (default 20)
+
+[[layer]]
+id = "platform-foundation"
+title = "Cluster and host"
+mode = "verify"
+host = "server"
+command = ["just", "verify-foundation"]
+kind = "rows"
+checks = [
+  "tools", "cluster-shape", "node-version", "node-image", "kubeconfig", "loopback-ports",
+  "traefik-absent", "addons", "machine-id", "no-registry", "ghcr-pull", "host-path",
+  "non-loopback-refused", "hairpin-dns", "hairpin", "docker-gateway-closed", "secret-helper",
+]
+residue = ["recipe:delete-probe"]
+platform = true
+timeout = 600
+
+[[layer]]
+id = "access"
+title = "Workstation tunnels"
+mode = "verify"
+host = "workstation"
+command = ["just", "verify-tunnels"]
+kind = "exit"
+residue = ["recipe:delete-probe"]
+platform = true
+timeout = 600
+
+[[layer]]
+id = "platform-core"
+title = "OpenChoreo"
+mode = "verify"
+host = "server"
+command = ["just", "verify-openchoreo"]
+kind = "rows"
+checks = [
+  "releases", "pods", "planes", "defaults", "credentials", "secrets", "identity", "portal", "api",
+  "occ", "mcp", "namespaces", "smoke", "footprint",
+]
+platform = true
+timeout = 900
+
+[[layer]]
+id = "team-tenancy"
+title = "Teams"
+mode = "verify"
+host = "server"
+command = ["just", "verify-teams"]
+kind = "rows"
+checks = [
+  "controller-ready", "controller-hardened", "action-log", "teams-in-sync", "namespace-marks",
+  "scaffolding", "cells-ready", "cell-labels", "cell-quota", "cell-limits", "cell-netpol",
+  "team-objects-quota", "agent-quota-rbac", "access-bindings", "groups-in-sync", "portal-groups",
+  "idp-credentials-current", "authz-allow", "authz-deny", "delete-guard", "scope-guard",
+  "project-type-guard", "least-privilege", "unchanged",
+]
+# The portal does not sync ThunderID groups in OpenChoreo v1.3.3 (add-team-tenancy spike 1.9).
+may_skip = ["portal-groups"]
+platform = true
+timeout = 600
+
+[[layer]]
+id = "policy-guardrails"
+title = "Admission guardrails"
+mode = "verify"
+host = "server"
+# --require-rollouts: the Rollout denials FAIL, never SKIP, when the Rollout CRD is missing.
+command = ["just", "verify-policies", "--require-rollouts"]
+kind = "rows"
+checks = [
+  "gatekeeper-ready", "policies-enforced", "webhooks-fail-open", "scope-env-labels",
+  "scope-cells-labelled", "scope-ignore-label", "demo-required-labels", "schema-rejects-bad-parameter",
+  "deny-vulnerable-image-deployment", "deny-vulnerable-image-rollout",
+  "deny-missing-commit-sha-deployment", "deny-missing-commit-sha-rollout", "deny-unknown-commit-sha",
+  "deny-root-container-deployment", "deny-root-container-rollout", "deny-root-pod",
+  "deny-plain-deployment-in-production", "deny-rollout-without-strategy",
+  "deny-replicaset-in-production", "deny-bare-pod-in-production", "deny-cell-label-override",
+  "allow-replicas-zero-in-production", "allow-deployment-outside-production",
+  "deny-scale-parked-deployment", "denial-event", "denial-logged", "scope-system-namespace",
+  "scope-config-safety-net", "audit-clean",
+]
+residue = ["namespace-label:oss-platform.dev/verify=policy-guardrails", "namespace-prefix:guardrails-test-"]
+platform = true
+timeout = 900
+
+[[layer]]
+id = "runtime-security"
+title = "Runtime security"
+mode = "verify"
+host = "server"
+command = ["just", "verify-runtime-security"]
+kind = "rows"
+checks = [
+  "falco-ready", "falco-driver", "rules-loaded", "sidekick-ping", "no-exposure",
+  "system-namespaces-covered", "guardrails-admit", "guardrails-audit-clean", "noise-budget",
+  "detect-shell-and-root", "no-shell-alert-without-tty", "sidekick-counted", "sidekick-isolated",
+  "exempt-system-namespace", "exempt-node-process", "forwarding",
+]
+may_skip = ["forwarding"]
+residue = ["namespace:falco-test"]
+platform = true
+timeout = 900
+
+[[layer]]
+id = "observability"
+title = "Metrics and Grafana"
+mode = "verify"
+host = "server"
+command = ["just", "verify-observability"]
+kind = "rows"
+checks = [
+  "module-release", "single-operator", "crds", "workloads-ready", "memory-limits", "grafana-health",
+  "grafana-login", "datasource", "dashboards", "dashboard-queries", "adapter", "objects-and-exposure",
+  "promql-platform", "guardrail-fit", "guardrail-audit",
+]
+platform = true
+timeout = 600
+
+# verify-promql prints its own table and writes no rows (spike S2), so it is an exit layer whose
+# declared checks inherit its status.
+[[layer]]
+id = "promql-production"
+title = "PromQL: production"
+mode = "verify"
+host = "server"
+command = ["just", "verify-promql", "production"]
+kind = "exit"
+checks = ["production-namespaces", "production-pods-running", "production-rollouts", "production-canary-rollouts"]
+platform = true
+timeout = 300
+
+[[layer]]
+id = "promql-rollouts"
+title = "PromQL: Argo Rollouts"
+mode = "verify"
+host = "server"
+command = ["just", "verify-promql", "rollouts"]
+kind = "exit"
+checks = ["argo-rollouts-up", "rollout-info-own-namespace"]
+platform = true
+timeout = 300
+
+[[layer]]
+id = "progressive-delivery"
+title = "Canary delivery"
+mode = "verify"
+host = "server"
+command = ["just", "verify-progressive-delivery"]
+kind = "rows"
+checks = [
+  "rollouts-crds", "controller-available", "dashboard-available", "plugin-version", "dashboard-api",
+  "dashboard-read-only", "dashboard-ingress-policy", "analysis-template", "pod-monitor",
+  "component-type", "agent-rbac", "rollouts-metrics", "production-rollouts-healthy",
+]
+platform = true
+timeout = 300
+
+[[layer]]
+id = "osp-cli"
+title = "osp doctor"
+mode = "verify"
+host = "workstation"
+command = ["osp", "doctor", "--format", "json"]
+kind = "exit"
+platform = true
+timeout = 120
+
+[[layer]]
+id = "capstone"
+title = "Capstone: demo app and wiring"
+mode = "verify"
+host = "server"
+command = ["python3", "scripts/capstone-demo/capstone.py", "checks", "capstone"]
+kind = "rows"
+checks = [
+  "platform-pods-ready", "analysis-wiring", "production-rollout", "production-endpoint",
+  "rejects-anonymous", "rejects-forged-token", "accepts-platform-token", "app-request-series",
+  "dashboard-lists-rollout", "grafana-shows-rollout", "image-tags",
+]
+may_skip = [
+  "production-rollout", "production-endpoint", "rejects-anonymous", "rejects-forged-token",
+  "accepts-platform-token", "app-request-series", "dashboard-lists-rollout", "grafana-shows-rollout",
+  "image-tags",
+]
+manual = ["image-tags"]
+residue = ["namespace-label:oss-platform.dev/verify=capstone"]
+timeout = 600
+
+[[layer]]
+id = "golden-path"
+title = "Golden path state"
+mode = "verify"
+host = "workstation"
+command = ["python3", "scripts/capstone-demo/capstone.py", "checks", "golden-path"]
+kind = "rows"
+checks = [
+  "repo-owned", "ci-green", "image-published", "registered", "development-current", "promoted",
+  "owner-consistent", "teams-consistent", "portal-shows-app",
+]
+may_skip = [
+  "repo-owned", "ci-green", "image-published", "registered", "development-current", "promoted",
+  "owner-consistent",
+]
+manual = ["portal-shows-app"]
+timeout = 600
+
+[[layer]]
+id = "docs"
+title = "Capstone documents"
+mode = "verify"
+host = "any"
+command = ["python3", "scripts/capstone-demo/capstone.py", "checks", "docs"]
+kind = "rows"
+checks = ["matrix-current", "demo-script-consistent", "retrospective-evidence", "masterplan-current", "adr-present"]
+timeout = 120
+
+[[layer]]
+id = "evidence"
+title = "Latest end-to-end proof"
+mode = "verify"
+host = "any"
+command = ["python3", "scripts/capstone-demo/capstone.py", "checks", "evidence"]
+kind = "rows"
+checks = ["latest-proof"]
+may_skip = ["latest-proof"]
+timeout = 60
+
+[[layer]]
+id = "golden-path-run"
+title = "Golden path run"
+mode = "proof"
+host = "workstation"
+command = ["python3", "scripts/capstone-demo/capstone.py", "golden-path", "--confirm=yes", "--relay=no"]
+kind = "rows"
+checks = [
+  "preflight", "create", "image", "ci-green", "registered", "development", "policy-data", "staging",
+  "production", "release-commit", "create-2", "image-2", "development-2", "policy-data-2", "staging-2",
+  "production-canary",
+]
+timeout = 7200
+
+[[layer]]
+id = "team-lifecycle"
+title = "Team lifecycle"
+mode = "proof"
+host = "server"
+command = ["just", "test-team-tenancy"]
+kind = "rows"
+checks = [
+  "team-appears-30s", "cells-ready-120s", "project-bindings-30s", "drift-repaired",
+  "binding-tamper-reverted", "quota-follows", "limitrange-defaults", "cell-isolation",
+  "scrape-allowed", "admission-denials", "delete-guard-allows-marked", "project-limit",
+  "component-limit", "held-with-components", "team-disappears-30s", "removal-rate-limited",
+  "mass-removal-blocked", "mass-removal-approved", "source-outage-stop", "idp-outage-isolated",
+  "lifecycle-logged", "seeded-untouched", "single-writer", "cleanup",
+]
+residue = ["namespace-prefix:team-e2e-"]
+timeout = 2400
+# The clean-up scales ThunderID back, republishes the canonical team snapshot and waits until no
+# throwaway team is left: minutes, not seconds.
+grace = 600
+
+[[layer]]
+id = "drill"
+title = "Capstone drill"
+mode = "proof"
+host = "server"
+command = ["python3", "scripts/capstone-demo/capstone.py", "drill"]
+kind = "rows"
+checks = [
+  "pause-at-first-step", "split-measured", "promote-completes", "abort-returns-to-stable",
+  "auto-abort-on-errors", "reset-healthy",
+]
+timeout = 2400
+# The restore re-applies the record (up to 600 s) and waits for Healthy (up to 600 s), so a timeout
+# never leaves production on a faulty or older canary.
+grace = 1200

@@ -79,9 +79,9 @@ supply path (data files changed in git, published with `just apply-policies`).
 
 ## Impact
 
-- New files: `verify/` (layer registry, proof catalogue, demo settings), `tools/capstone/`
-  (standard-library Python), `tests/unit/capstone/`, `just/capstone-demo.just`, thin server wrappers
-  `scripts/{verify-layers,drill-capstone,verify-image-admission,import-image,run-demo-step}.sh` with
+- New files: `verify/` (layer registry, proof catalogue, demo settings), `scripts/capstone-demo/`
+  (standard-library Python), `tests/capstone-demo/`, `just/capstone-demo.just`, thin server wrappers
+  `scripts/capstone-demo/{verify-layers,drill-capstone,verify-image-admission,import-image,run-demo-step}.sh` with
   bats tests, `docs/capstone.md`, `docs/capstone-demo.md`, `docs/demo-script.md`,
   `docs/retrospective.md`, `docs/evidence/capstone-proof.{md,json}`, one ADR.
 - New recipes: `verify` (replacing any earlier sequential body), `verify-layers`, `run-golden-path`,
@@ -98,10 +98,12 @@ supply path (data files changed in git, published with `just apply-policies`).
   (`add-team-tenancy`) and `apply-releases` skipping unregistered components
   (`add-progressive-delivery`) already exist and are used as they are.
 - External side effects, only after the owner's explicit go-ahead in a message of their own: the
-  golden path creates one public repository (default `u-ways/capstone-api`; the design also allows
-  reusing `osp-smoke-api`) with the workstation's own gh login, its CI runs and its GHCR package.
-  Making that package public is a one-time manual action by the owner, never automated. Nothing is
-  deleted on GitHub. The server never receives GitHub credentials.
+  golden path uses one public repository: the owner chose to reuse `u-ways/osp-smoke-api` (the
+  repository `osp`'s live checks use, team `payments`) rather than create another, so the golden
+  path makes its ownership and release commits there with the workstation's own gh login, and its
+  CI runs and GHCR package belong to it.
+  The package was publicly pullable from its first publish. For private packages, the owner sets
+  visibility in GitHub. The workstation uses its own GitHub credentials throughout.
 - Runtime dependencies: Python 3.12 or newer standard library only (the server has 3.14), `gh` and
   docker on the workstation, `occ` and `kubectl-argo-rollouts` as pinned by earlier changes, openssl
   on the server (3.5.5 today), draw.io Desktop on the workstation for diagram export.

@@ -1,0 +1,2058 @@
+{
+  "v": 1,
+  "kind": "prove",
+  "started": "2026-12-02T18:06:05Z",
+  "commit": "5955b22",
+  "seconds": 3635.7,
+  "result": "PASS",
+  "versions": {
+    "OPENCHOREO_VERSION": "1.3.3",
+    "ARGO_ROLLOUTS_VERSION": "1.10.2",
+    "GATEKEEPER_VERSION": "3.23.1",
+    "FALCO_VERSION": "0.45.2",
+    "GRAFANA_VERSION": "13.3.2",
+    "THUNDERID_CHART_VERSION": "1.0.1",
+    "KUBECTL_VERSION": "1.36.6",
+    "JUST_VERSION": "1.59.0"
+  },
+  "phases": [
+    {
+      "name": "rebuild:delete-cluster",
+      "status": "pass",
+      "seconds": 7.618996114004403,
+      "detail": ""
+    },
+    {
+      "name": "rebuild:create-platform",
+      "status": "pass",
+      "seconds": 1534.3203068959992,
+      "detail": ""
+    },
+    {
+      "name": "rebuild:apply-drill",
+      "status": "pass",
+      "seconds": 30.84409461202449,
+      "detail": ""
+    },
+    {
+      "name": "rebuild:apply-releases",
+      "status": "pass",
+      "seconds": 12.337209166988032,
+      "detail": ""
+    },
+    {
+      "name": "rebuild:login",
+      "status": "pass",
+      "seconds": 1.5476673819939606,
+      "detail": "OSP_OPENCHOREO_TOKEN from the new automation client secret"
+    },
+    {
+      "name": "platform-verify",
+      "status": "pass",
+      "seconds": 361.2563045020215,
+      "detail": ""
+    },
+    {
+      "name": "golden-path-run",
+      "status": "pass",
+      "seconds": 680.2153145470074,
+      "detail": ""
+    },
+    {
+      "name": "team-lifecycle",
+      "status": "pass",
+      "seconds": 577.7710677499999,
+      "detail": ""
+    },
+    {
+      "name": "drill",
+      "status": "pass",
+      "seconds": 265.3131875419931,
+      "detail": ""
+    },
+    {
+      "name": "verify",
+      "status": "pass",
+      "seconds": 157.26019193499815,
+      "detail": ""
+    }
+  ],
+  "rows": [
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.preflight",
+      "status": "pass",
+      "seconds": 5.0,
+      "detail": "automation login in a run-private home; u-ways/osp-smoke-api exists"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.create",
+      "status": "pass",
+      "seconds": 55.0,
+      "detail": "osp app create: component created, workload created, development waited 49s; head bd2d2ba8ab9a"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.image",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "ghcr.io/u-ways/osp-smoke-api:bd2d2ba8ab9a pullable anonymously"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.ci-green",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": "https://github.com/u-ways/osp-smoke-api/actions/runs/46935311241: success, Security / Result and Publish succeeded"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.registered",
+      "status": "pass",
+      "seconds": 2.0,
+      "detail": "team-payments/osp-smoke-api: deployment/rollout-service, port 8080, owner team-payments, identity settings present"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.development",
+      "status": "pass",
+      "seconds": 30.0,
+      "detail": "OIDC_AUDIENCE=oss-platform-automation set on osp-smoke-api-development; osp-smoke-api-development Ready on osp-smoke-api-6fdfb8fcd (bd2d2ba8ab9a); /health buildSha matches; /greetings/capstone 401 without and 200 with a token"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.policy-data",
+      "status": "pass",
+      "seconds": 9.0,
+      "detail": "0 critical, 0 fixable high (18 unfixed not counted), coverage 96.2% under ghcr.io/u-ways/osp-smoke-api (commit bd2d2ba8ab9a5ba4f6f28c9a71eccc2b0425e5b8); admitted by a production dry run"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.staging",
+      "status": "pass",
+      "seconds": 31.0,
+      "detail": "OIDC_AUDIENCE=oss-platform-automation set on osp-smoke-api-staging; osp-smoke-api-staging Ready on osp-smoke-api-6fdfb8fcd, the development release"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.production",
+      "status": "pass",
+      "seconds": 17.0,
+      "detail": "record already carries OIDC_AUDIENCE; release-canary osp-smoke-api-6fdfb8fcd; Rollout osp-smoke-api-production-954f6636 Healthy 4/4"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.release-commit",
+      "status": "pass",
+      "seconds": 2.0,
+      "detail": "0.1.1 → 0.1.2 (.project-version, docs/api/openapi.json) in commit c515bbd90da6, signed by GitHub"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.create-2",
+      "status": "pass",
+      "seconds": 456.0,
+      "detail": "osp app create: CI image waited 6m52s, workload updated, development waited 38s; head c515bbd90da6"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.image-2",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "ghcr.io/u-ways/osp-smoke-api:c515bbd90da6 pullable anonymously"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.development-2",
+      "status": "pass",
+      "seconds": 4.0,
+      "detail": "development already carries OIDC_AUDIENCE; osp-smoke-api-development Ready on osp-smoke-api-796979fd89 (c515bbd90da6); /health buildSha matches; /greetings/capstone 401 without and 200 with a token"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.policy-data-2",
+      "status": "pass",
+      "seconds": 9.0,
+      "detail": "0 critical, 0 fixable high (18 unfixed not counted), coverage 96.2% under ghcr.io/u-ways/osp-smoke-api (commit c515bbd90da60f870fb310b3e4a933014a309955); admitted by a production dry run"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.staging-2",
+      "status": "pass",
+      "seconds": 29.0,
+      "detail": "staging already carries OIDC_AUDIENCE; osp-smoke-api-staging Ready on osp-smoke-api-796979fd89, the development release"
+    },
+    {
+      "layer": "golden-path-run",
+      "check": "golden-path-run.production-canary",
+      "status": "pass",
+      "seconds": 22.0,
+      "detail": "dp-team-payments-payments-production-307c1492/osp-smoke-api-production-954f6636 paused at step 1: 1 canary (75cd5dc64d) and 3 stable pods Ready, AnalysisRun Running; no denial event, audit 0 violations"
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.team-appears-30s",
+      "status": "pass",
+      "seconds": 4.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.cells-ready-120s",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.project-bindings-30s",
+      "status": "pass",
+      "seconds": 9.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.drift-repaired",
+      "status": "pass",
+      "seconds": 63.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.binding-tamper-reverted",
+      "status": "pass",
+      "seconds": 10.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.quota-follows",
+      "status": "pass",
+      "seconds": 10.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.limitrange-defaults",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.cell-isolation",
+      "status": "pass",
+      "seconds": 9.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.scrape-allowed",
+      "status": "pass",
+      "seconds": 68.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.admission-denials",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.delete-guard-allows-marked",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.project-limit",
+      "status": "pass",
+      "seconds": 3.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.component-limit",
+      "status": "pass",
+      "seconds": 10.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.held-with-components",
+      "status": "pass",
+      "seconds": 41.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.team-disappears-30s",
+      "status": "pass",
+      "seconds": 30.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.removal-rate-limited",
+      "status": "pass",
+      "seconds": 33.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.mass-removal-blocked",
+      "status": "pass",
+      "seconds": 42.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.mass-removal-approved",
+      "status": "pass",
+      "seconds": 31.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.source-outage-stop",
+      "status": "pass",
+      "seconds": 81.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.idp-outage-isolated",
+      "status": "pass",
+      "seconds": 102.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.lifecycle-logged",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.seeded-untouched",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.single-writer",
+      "status": "pass",
+      "seconds": 13.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-lifecycle",
+      "check": "team-lifecycle.cleanup",
+      "status": "pass",
+      "seconds": 6.0,
+      "detail": ""
+    },
+    {
+      "layer": "drill",
+      "check": "drill.pause-at-first-step",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "already paused at step 1 (canary 75cd5dc64d, stable 6586f4f88b)"
+    },
+    {
+      "layer": "drill",
+      "check": "drill.split-measured",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "51 of 200 /health answers from the canary c515bbd90da6 (26%)"
+    },
+    {
+      "layer": "drill",
+      "check": "drill.promote-completes",
+      "status": "pass",
+      "seconds": 98.0,
+      "detail": "Healthy with 4 pods on 75cd5dc64d 98s after promote"
+    },
+    {
+      "layer": "drill",
+      "check": "drill.abort-returns-to-stable",
+      "status": "pass",
+      "seconds": 44.0,
+      "detail": "bound osp-smoke-api-6fdfb8fcd, aborted while paused: 40/40 answers from the stable release; re-bound osp-smoke-api-796979fd89, Healthy with no new canary"
+    },
+    {
+      "layer": "drill",
+      "check": "drill.auto-abort-on-errors",
+      "status": "pass",
+      "seconds": 115.0,
+      "detail": "AnalysisRun osp-smoke-api-production-954f6636-68d44d8bbb-5 Failed and the Rollout aborted 88s after the canary started, with no abort command; load {200: 763, 500: 109, 503: 4}; Healthy on 75cd5dc64d"
+    },
+    {
+      "layer": "drill",
+      "check": "drill.reset-healthy",
+      "status": "pass",
+      "seconds": 6.0,
+      "detail": "Healthy on osp-smoke-api-796979fd89 (releases/), overrides as at the start, releases/ unchanged"
+    },
+    {
+      "layer": "access",
+      "check": "access.(layer)",
+      "status": "pass",
+      "seconds": 16.8,
+      "detail": ""
+    },
+    {
+      "layer": "osp-cli",
+      "check": "osp-cli.(layer)",
+      "status": "pass",
+      "seconds": 1.5,
+      "detail": ""
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.repo-owned",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": "u-ways/osp-smoke-api: from the template, topics oss-platform-app and team-payments, owner group:default/payments"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.ci-green",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": "CI.yml c515bbd90da6 success, Security / Result success"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.image-published",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "ghcr.io/u-ways/osp-smoke-api:c515bbd90da6…"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.registered",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": "team-payments/osp-smoke-api: deployment/rollout-service, port 8080, OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL set"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.development-current",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "osp-smoke-api-development Ready on c515bbd90da6, the latest green CI.yml run (https://github.com/u-ways/osp-smoke-api/actions/runs/46943038345)"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.promoted",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "staging osp-smoke-api-796979fd89, production osp-smoke-api-796979fd89 = releases/"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.owner-consistent",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": "team payments in the repository, OpenChoreo and osp app list"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.teams-consistent",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": "3 teams in osp team list and OpenChoreo: catalogue, payments, platform"
+    },
+    {
+      "layer": "golden-path",
+      "check": "golden-path.portal-shows-app",
+      "status": "manual",
+      "seconds": 0.0,
+      "detail": "the portal's catalogue needs a browser sign-in (spike S8): open http://openchoreo.localhost:8180, Catalog → osp-smoke-api, owner team-payments"
+    },
+    {
+      "layer": "docs",
+      "check": "docs.matrix-current",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "docs/capstone.md matches verify/catalogue.toml"
+    },
+    {
+      "layer": "docs",
+      "check": "docs.demo-script-consistent",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "11 steps, 600 s"
+    },
+    {
+      "layer": "docs",
+      "check": "docs.retrospective-evidence",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "every claim links its evidence; three next steps and six questions answered"
+    },
+    {
+      "layer": "docs",
+      "check": "docs.masterplan-current",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "4 pages, stamp matches"
+    },
+    {
+      "layer": "docs",
+      "check": "docs.adr-present",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "docs/adr/016-prove-the-platform-with-verify-and-prove.md"
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.tools",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.cluster-shape",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.node-version",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.node-image",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.kubeconfig",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.loopback-ports",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.traefik-absent",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.addons",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.machine-id",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.no-registry",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.ghcr-pull",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.host-path",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.non-loopback-refused",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.hairpin-dns",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.hairpin",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.docker-gateway-closed",
+      "status": "pass",
+      "seconds": 6.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-foundation",
+      "check": "platform-foundation.secret-helper",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.releases",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.pods",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.planes",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.defaults",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.credentials",
+      "status": "pass",
+      "seconds": 4.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.secrets",
+      "status": "pass",
+      "seconds": 12.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.identity",
+      "status": "pass",
+      "seconds": 2.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.portal",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.api",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.occ",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.mcp",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.namespaces",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.smoke",
+      "status": "pass",
+      "seconds": 16.0,
+      "detail": ""
+    },
+    {
+      "layer": "platform-core",
+      "check": "platform-core.footprint",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.controller-ready",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.controller-hardened",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.action-log",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.teams-in-sync",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.namespace-marks",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.scaffolding",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.cells-ready",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.cell-labels",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.cell-quota",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.cell-limits",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.cell-netpol",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.team-objects-quota",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.agent-quota-rbac",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.access-bindings",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.groups-in-sync",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.portal-groups",
+      "status": "skip",
+      "seconds": 0.0,
+      "detail": "the portal does not sync ThunderID groups: the v1.3.3 chart sets no THUNDER_BASE_URL, ThunderID 1.0.1 needs a system token the module can only take as a static value, and its group list carries no members (spike 1.9)"
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.idp-credentials-current",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.authz-allow",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.authz-deny",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.delete-guard",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.scope-guard",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.project-type-guard",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.least-privilege",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "team-tenancy",
+      "check": "team-tenancy.unchanged",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.gatekeeper-ready",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.policies-enforced",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.webhooks-fail-open",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.scope-env-labels",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.scope-cells-labelled",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.scope-ignore-label",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.demo-required-labels",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.schema-rejects-bad-parameter",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-vulnerable-image-deployment",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-vulnerable-image-rollout",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-missing-commit-sha-deployment",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-missing-commit-sha-rollout",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-unknown-commit-sha",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-root-container-deployment",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-root-container-rollout",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-root-pod",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-plain-deployment-in-production",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-rollout-without-strategy",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-replicaset-in-production",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-bare-pod-in-production",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-cell-label-override",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.allow-replicas-zero-in-production",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.allow-deployment-outside-production",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.deny-scale-parked-deployment",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.denial-event",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.denial-logged",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.scope-system-namespace",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.scope-config-safety-net",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.audit-clean",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:cell-labels/allowed-free-form-label.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:cell-labels/allowed-no-namespace-labels.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:cell-labels/denied-environment-label-override.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:cell-labels/denied-ignore-label.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:cell-labels/denied-other-openchoreo-label.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:cell-labels/denied-platform-label.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/allowed-boundary.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/allowed-deployment.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/allowed-rollout.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/allowed-unpoliced-namespace.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/denied-deployment-low-coverage.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/denied-deployment-missing-sha.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/denied-deployment-unknown-sha.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/denied-rollout-low-coverage.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/denied-rollout-missing-sha.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:code-coverage/denied-rollout-unknown-sha.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-deployment-replicas-zero.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-deployment-staging.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-deployment-system.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-pod-owned-by-replicaset.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-replicaset-owned-by-rollout.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-rollout-blue-green.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-rollout-canary.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/allowed-rollout-workload-ref.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-bare-pod-in-production.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-deployment-in-production.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-pod-non-controller-owner.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-pod-owned-by-configmap.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-replicaset-in-production.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-replicaset-non-controller-owner.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-replicaset-owner-of-another-group.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:require-rollout/denied-rollout-no-strategy.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:required-labels/allowed-labelled.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:required-labels/allowed-out-of-scope.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:required-labels/denied-unlabelled.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/allowed-container-overrides-pod.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/allowed-deployment.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/allowed-pod.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/allowed-rollout.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/allowed-unpoliced-namespace.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/denied-container-overrides-to-root.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/denied-deployment-unset-uid.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/denied-init-container-root.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/denied-pod-privileged.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/denied-pod-root.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/denied-rollout-privileged.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:root-prevention/denied-rollout-root.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/allowed-deployment.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/allowed-digest-and-port.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/allowed-exact-reference-key.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/allowed-registry-exception.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/allowed-rollout-workload-ref.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/allowed-rollout.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/allowed-unpoliced-namespace.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-deployment-unscanned.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-deployment-vulnerable.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-exact-reference-overrides-repository.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-init-container.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-parked-deployment-vulnerable.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-registry-not-exempt.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-rollout-unscanned.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "policy-guardrails",
+      "check": "policy-guardrails.example:vulnerability-scan/denied-rollout-vulnerable.yaml",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.falco-ready",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.falco-driver",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.rules-loaded",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.sidekick-ping",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.no-exposure",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.system-namespaces-covered",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.guardrails-admit",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.guardrails-audit-clean",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.noise-budget",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.detect-shell-and-root",
+      "status": "pass",
+      "seconds": 3.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.no-shell-alert-without-tty",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.sidekick-counted",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.sidekick-isolated",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.exempt-system-namespace",
+      "status": "pass",
+      "seconds": 2.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.exempt-node-process",
+      "status": "pass",
+      "seconds": 2.0,
+      "detail": ""
+    },
+    {
+      "layer": "runtime-security",
+      "check": "runtime-security.forwarding",
+      "status": "pass",
+      "seconds": 5.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.module-release",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.single-operator",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.crds",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.workloads-ready",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.memory-limits",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.grafana-health",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.grafana-login",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.datasource",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.dashboards",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.dashboard-queries",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.adapter",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.objects-and-exposure",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.promql-platform",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.guardrail-fit",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "observability",
+      "check": "observability.guardrail-audit",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "promql-production",
+      "check": "promql-production.(layer)",
+      "status": "pass",
+      "seconds": 0.5,
+      "detail": ""
+    },
+    {
+      "layer": "promql-production",
+      "check": "promql-production.production-namespaces",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "promql-production",
+      "check": "promql-production.production-pods-running",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "promql-production",
+      "check": "promql-production.production-rollouts",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "promql-production",
+      "check": "promql-production.production-canary-rollouts",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "promql-rollouts",
+      "check": "promql-rollouts.(layer)",
+      "status": "pass",
+      "seconds": 0.4,
+      "detail": ""
+    },
+    {
+      "layer": "promql-rollouts",
+      "check": "promql-rollouts.argo-rollouts-up",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "promql-rollouts",
+      "check": "promql-rollouts.rollout-info-own-namespace",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.rollouts-crds",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.controller-available",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.dashboard-available",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.plugin-version",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.dashboard-api",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.dashboard-read-only",
+      "status": "pass",
+      "seconds": 1.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.dashboard-ingress-policy",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.analysis-template",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.pod-monitor",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.component-type",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.agent-rbac",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.rollouts-metrics",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "progressive-delivery",
+      "check": "progressive-delivery.production-rollouts-healthy",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.platform-pods-ready",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "49 pods Ready in 14 namespaces"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.analysis-wiring",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "http://openchoreo-observability-prometheus.openchoreo-observability-plane.svc.cluster.local:9091; success-rate of osp-smoke-api = 1"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.production-rollout",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "dp-team-payments-payments-production-307c1492/osp-smoke-api-production-954f6636 Healthy, commit-sha c515bbd90da6, workloadRef osp-smoke-api-production-954f6636 (replicas 0)"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.production-endpoint",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "http://production-team-payments.openchoreoapis.localhost:19080/osp-smoke-api-http/health: UP, version 0.1.2, buildSha c515bbd90da6 = osp-smoke-api-796979fd89"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.rejects-anonymous",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "401 without a token on 1 secured route(s): /greetings/capstone"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.rejects-forged-token",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "forged RS256 token (iss http://thunder.openchoreo.localhost:8180, throwaway key) refused with 401"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.accepts-platform-token",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "GET /greetings/capstone with a oss-platform-automation token: 200"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.app-request-series",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "3 series in dp-team-payments-payments-production-307c1492, each with rollouts_pod_template_hash"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.dashboard-lists-rollout",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "dp-team-payments-payments-production-307c1492/osp-smoke-api-production-954f6636: Healthy, strategy Canary"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.grafana-shows-rollout",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "4 running pods = 4 ready replicas; rollout_info strategy canary"
+    },
+    {
+      "layer": "capstone",
+      "check": "capstone.image-tags",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": "ghcr.io/u-ways/osp-smoke-api: 4 commit tags, versions 0.1.0, 0.1.1, 0.1.2"
+    },
+    {
+      "layer": "runner",
+      "check": "runner.no-residue",
+      "status": "pass",
+      "seconds": 0.0,
+      "detail": ""
+    }
+  ],
+  "rubric": [
+    {
+      "id": "RUB-T1",
+      "title": "Components running",
+      "points": 15,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-T2",
+      "title": "Security policies",
+      "points": 10,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-T3",
+      "title": "API and CLI",
+      "points": 10,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-T4",
+      "title": "Operator (reconciliation)",
+      "points": 10,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-T5",
+      "title": "User interface",
+      "points": 5,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-I1",
+      "title": "End-to-end workflow",
+      "points": 15,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-I2",
+      "title": "Components connected",
+      "points": 10,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-I3",
+      "title": "State consistent across interfaces",
+      "points": 5,
+      "status": "PASS",
+      "note": ""
+    },
+    {
+      "id": "RUB-U1",
+      "title": "Explains the architecture",
+      "points": 10,
+      "status": "MANUAL",
+      "note": "(docs.matrix-current PASS, docs.masterplan-current PASS, docs.adr-present PASS)"
+    },
+    {
+      "id": "RUB-U2",
+      "title": "Answers questions on design decisions",
+      "points": 10,
+      "status": "MANUAL",
+      "note": "(docs.retrospective-evidence PASS, docs.demo-script-consistent PASS)"
+    }
+  ]
+}

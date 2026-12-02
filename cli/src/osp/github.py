@@ -234,14 +234,20 @@ class GhCli:
 
     def workflow_runs(self, name: str, workflow: str, head_sha: str | None = None) -> list[Run]:
         base = workflow.rsplit("/", 1)[-1]
+        endpoint = f"repos/{self._repo(name)}/actions/workflows/{base}/runs"
         query = f"head_sha={head_sha}&per_page=20" if head_sha else "per_page=5"
         try:
-            data = self._json(["api", f"repos/{self._repo(name)}/actions/workflows/{base}/runs?{query}"])
+            data = self._json(["api", f"{endpoint}?{query}"])
+            runs = data.get("workflow_runs", [])
+            # GitHub's filtered list can lag the workflow's recent runs.
+            if head_sha and not any(run.get("head_sha") == head_sha for run in runs):
+                runs = self._json(["api", f"{endpoint}?per_page=20"]).get("workflow_runs", [])
         except NotFound:
             return []
         return [
             Run(int(r["id"]), str(r["status"]), r.get("conclusion"), str(r["html_url"]), str(r["head_sha"]))
-            for r in data.get("workflow_runs", [])
+            for r in runs
+            if head_sha is None or r.get("head_sha") == head_sha
         ]
 
     def run_jobs(self, name: str, run_id: int) -> list[Job]:

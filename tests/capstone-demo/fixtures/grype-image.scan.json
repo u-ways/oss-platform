@@ -1,0 +1,234 @@
+{
+  "schema": "oss-security-workflows/findings/v1",
+  "tool": {
+    "name": "grype-image",
+    "version": "0.122.1"
+  },
+  "scan": "container-scan",
+  "slug": "",
+  "target": {
+    "kind": "image",
+    "ref": "ghcr.io/u-ways/osp-smoke-api:<commit sha>"
+  },
+  "evaluated_on": "2026-12-02",
+  "findings": [
+    {
+      "id": "CVE-2026-102010",
+      "aliases": [],
+      "rule": null,
+      "severity": "HIGH",
+      "title": "A flaw was found in GCC. When an application calls the erase_if function on a bi",
+      "location": {
+        "path": "var/lib/dpkg/status.d/gcc-14-base",
+        "line": null
+      },
+      "package": {
+        "name": "gcc-14-base",
+        "version": "14.2.0-19",
+        "type": "deb",
+        "purl": "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=debian-13.8&upstream=gcc-14",
+        "fixed_in": []
+      },
+      "fixable": false,
+      "url": "https://security-tracker.debian.org/tracker/CVE-2026-102010",
+      "excluded": null
+    },
+    {
+      "id": "CVE-2026-107784",
+      "aliases": [],
+      "rule": null,
+      "severity": "MEDIUM",
+      "title": "On Windows, the tarfile \"tar\" and \"data\" extraction filters did not reject membe",
+      "location": {
+        "path": "opt/python/cpython-3.15.2-linux-x86_64-gnu/bin/python3.15",
+        "line": null
+      },
+      "package": {
+        "name": "python",
+        "version": "3.15.2",
+        "type": "binary",
+        "purl": "pkg:generic/python@3.15.2",
+        "fixed_in": [
+          "3.16.0"
+        ]
+      },
+      "fixable": true,
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-107784",
+      "excluded": null
+    },
+    {
+      "id": "CVE-2026-114690",
+      "aliases": [],
+      "rule": null,
+      "severity": "MEDIUM",
+      "title": "A flaw was found in GCC. An out-of-bounds memory access vulnerability exists in ",
+      "location": {
+        "path": "var/lib/dpkg/status.d/gcc-14-base",
+        "line": null
+      },
+      "package": {
+        "name": "gcc-14-base",
+        "version": "14.2.0-19",
+        "type": "deb",
+        "purl": "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=debian-13.8&upstream=gcc-14",
+        "fixed_in": []
+      },
+      "fixable": false,
+      "url": "https://security-tracker.debian.org/tracker/CVE-2026-114690",
+      "excluded": null
+    },
+    {
+      "id": "CVE-2010-4756",
+      "aliases": [],
+      "rule": null,
+      "severity": "LOW",
+      "title": "The glob implementation in the GNU C Library (aka glibc or libc6) allows remote ",
+      "location": {
+        "path": "var/lib/dpkg/status.d/libc6",
+        "line": null
+      },
+      "package": {
+        "name": "libc6",
+        "version": "2.41-12+deb13u5",
+        "type": "deb",
+        "purl": "pkg:deb/debian/libc6@2.41-12%2Bdeb13u5?arch=amd64&distro=debian-13.8&upstream=glibc",
+        "fixed_in": []
+      },
+      "fixable": false,
+      "url": "https://security-tracker.debian.org/tracker/CVE-2010-4756",
+      "excluded": null
+    },
+    {
+      "id": "CVE-2026-103995",
+      "aliases": [],
+      "rule": null,
+      "severity": "LOW",
+      "title": "Response body and chunk parsing would handle non-hex or negative integers incorr",
+      "location": {
+        "path": "opt/python/cpython-3.15.2-linux-x86_64-gnu/bin/python3.15",
+        "line": null
+      },
+      "package": {
+        "name": "python",
+        "version": "3.15.2",
+        "type": "binary",
+        "purl": "pkg:generic/python@3.15.2",
+        "fixed_in": [
+          "3.16.0"
+        ]
+      },
+      "fixable": true,
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-103995",
+      "excluded": null
+    },
+    {
+      "id": "CVE-2026-120666",
+      "aliases": [],
+      "rule": null,
+      "severity": "UNKNOWN",
+      "title": "CVE-2026-120666 in libssl3t64 3.5.9-1~deb13u1",
+      "location": {
+        "path": "var/lib/dpkg/status.d/libssl3t64",
+        "line": null
+      },
+      "package": {
+        "name": "libssl3t64",
+        "version": "3.5.9-1~deb13u1",
+        "type": "deb",
+        "purl": "pkg:deb/debian/libssl3t64@3.5.9-1~deb13u1?arch=amd64&distro=debian-13.8&upstream=openssl",
+        "fixed_in": []
+      },
+      "fixable": false,
+      "url": "https://security-tracker.debian.org/tracker/CVE-2026-120666",
+      "excluded": null
+    },
+    {
+      "id": "CVE-2026-000001",
+      "aliases": [],
+      "rule": null,
+      "severity": "CRITICAL",
+      "title": "A flaw was found in GCC. When an application calls the erase_if function on a binary heap priority queue in libstdc++, the library reallocates storage but fails to update its internal entry pointer. An attacker capable of triggering this operation can exploit this use-after-free condition, leading to a Denial of Service (DoS) via an application crash or potential memory corruption.",
+      "location": {
+        "path": "var/lib/dpkg/status.d/gcc-14-base",
+        "line": null
+      },
+      "package": {
+        "name": "gcc-14-base",
+        "version": "14.2.0-19",
+        "type": "deb",
+        "purl": "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=debian-13.8&upstream=gcc-14",
+        "fixed_in": []
+      },
+      "fixable": false,
+      "url": "https://security-tracker.debian.org/tracker/CVE-2026-102010",
+      "excluded": null
+    },
+    {
+      "id": "CVE-2026-000002",
+      "aliases": [],
+      "rule": null,
+      "severity": "HIGH",
+      "title": "A flaw was found in GCC. When an application calls the erase_if function on a binary heap priority queue in libstdc++, the library reallocates storage but fails to update its internal entry pointer. An attacker capable of triggering this operation can exploit this use-after-free condition, leading to a Denial of Service (DoS) via an application crash or potential memory corruption.",
+      "location": {
+        "path": "var/lib/dpkg/status.d/gcc-14-base",
+        "line": null
+      },
+      "package": {
+        "name": "gcc-14-base",
+        "version": "14.2.0-19",
+        "type": "deb",
+        "purl": "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=debian-13.8&upstream=gcc-14",
+        "fixed_in": []
+      },
+      "fixable": true,
+      "url": "https://security-tracker.debian.org/tracker/CVE-2026-102010",
+      "excluded": {
+        "reason": "time-boxed exception",
+        "until": "2026-12-31"
+      }
+    },
+    {
+      "id": "CVE-2026-000003",
+      "aliases": [],
+      "rule": null,
+      "severity": "HIGH",
+      "title": "A flaw was found in GCC. When an application calls the erase_if function on a binary heap priority queue in libstdc++, the library reallocates storage but fails to update its internal entry pointer. An attacker capable of triggering this operation can exploit this use-after-free condition, leading to a Denial of Service (DoS) via an application crash or potential memory corruption.",
+      "location": {
+        "path": "var/lib/dpkg/status.d/gcc-14-base",
+        "line": null
+      },
+      "package": {
+        "name": "gcc-14-base",
+        "version": "14.2.0-19",
+        "type": "deb",
+        "purl": "pkg:deb/debian/gcc-14-base@14.2.0-19?arch=amd64&distro=debian-13.8&upstream=gcc-14",
+        "fixed_in": []
+      },
+      "fixable": true,
+      "url": "https://security-tracker.debian.org/tracker/CVE-2026-102010",
+      "excluded": null
+    }
+  ],
+  "counts": {
+    "critical": 1,
+    "high": 3,
+    "medium": 1,
+    "low": 1,
+    "unknown": 1,
+    "excluded": 1
+  },
+  "gate": {
+    "input": "container-scan-fail-on",
+    "fail_on": "CRITICAL|fixed",
+    "breached": false,
+    "blocking": 0,
+    "default": {
+      "fail_on": "CRITICAL|fixed",
+      "breached": false,
+      "blocking": 0
+    }
+  },
+  "notes": [
+    "trimmed fixture of spike S6 (osp-smoke-api CI run 46862967272), three findings added to exercise the counting rule"
+  ]
+}

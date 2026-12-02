@@ -11,8 +11,9 @@ the [capstone coverage](docs/capstone.md)).
 
 ![The golden path: from a template to a canary release in production](docs/masterplan-1-golden-path.png)
 
-The masterplan has two more pages: [the platform by plane](docs/masterplan-2-platform-by-plane.png)
-and [the build roadmap](docs/masterplan-3-build-roadmap.png). Its source is
+The masterplan has three more pages: [the platform by plane](docs/masterplan-2-platform-by-plane.png),
+[the build roadmap](docs/masterplan-3-build-roadmap.png) and
+[the capstone proof](docs/masterplan-4-capstone-proof.png). Its source is
 [`docs/masterplan.drawio`](docs/masterplan.drawio). To change the diagram, edit the `.drawio`
 file in draw.io and run `just export-diagrams`.
 
@@ -36,6 +37,10 @@ just verify-teams       # check the team tenancy: every team's namespace, cells,
 just open-grafana       # forward Grafana to http://localhost:3000 (password: just show-grafana-password)
 just open-portal        # forward the portal, API, observer and apps to this workstation
 just show-openchoreo-credentials  # the console logins, generated per cluster
+just verify             # every layer's live checks in one table, with the capstone rubric
+just run-golden-path --confirm=yes  # the demo app from osp app create to a production canary
+just drill-capstone     # the canary drill on the demo app: split, promote, abort, automatic abort
+just prove-capstone     # platform verify, golden path, team lifecycle, drill and a full verify
 ```
 
 Every host port binds `127.0.0.1` on the server, and UIs are reached through ssh tunnels on the
@@ -67,6 +72,16 @@ OpenChoreo in the team's project and waits until it runs in `development`. Insta
 `just install-osp` (or `uv tool install` from this repository's `cli/` folder) and start with
 `osp doctor`; the guide is [`docs/osp-cli.md`](docs/osp-cli.md).
 
+## Capstone
+
+The platform doubles as a platform-engineering capstone. [`docs/capstone.md`](docs/capstone.md)
+maps every capstone item to its code and proof. `just verify` reports the platform checks in one
+table, and `just prove-capstone` runs the end-to-end proof. The
+[recorded clean-rebuild proof](docs/evidence/capstone-proof.md) captures the live results. The ten-minute demo is
+[`docs/demo-script.md`](docs/demo-script.md), the operator guide
+[`docs/capstone-demo.md`](docs/capstone-demo.md), and what we learnt
+[`docs/retrospective.md`](docs/retrospective.md).
+
 ## Layout
 
 ```text
@@ -80,12 +95,14 @@ OpenChoreo in the team's project and waits until it runs in `development`. Insta
 │                      observability.just (metrics, Grafana, PromQL checks, verify),
 │                      progressive-delivery.just (Argo Rollouts, canaries, releases, drill),
 │                      team-tenancy.just (team files, controller, publishing, verify, live proof),
-│                      osp-cli.just (the osp CLI's checks, install and run)
+│                      osp-cli.just (the osp CLI's checks, install and run),
+│                      capstone-demo.just (verify, golden path, drill, proof, demo)
 ├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
 ├── docs/              masterplan, capstone coverage, access, the layers' operator guides,
 │                      releasing guide and ADRs (docs/adr/)
+│   └── evidence/      the committed capstone proof (just record-evidence)
 ├── openspec/          specs (openspec/specs/) and changes (openspec/changes/)
 ├── platform/          what the server runs, per layer
 │   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
@@ -99,6 +116,7 @@ OpenChoreo in the team's project and waits until it runs in `development`. Insta
 │   │                  type, the canary analysis, PodMonitor, agent role, probe and drill
 │   └── team-tenancy/  the teams controller (Python package and its kustomization), RBAC,
 │                      admission policies, the team-project type, the agent quota role
+├── verify/            the capstone proof's layer registry, proof catalogue and demo settings
 ├── teams/             one file per team, the team JSON Schema (the contract tools use) and README
 ├── policies/          one folder per admission policy: template, constraint, gator suite, examples
 ├── releases/          production release records: per component a ReleaseBinding and a snapshot
@@ -108,9 +126,10 @@ OpenChoreo in the team's project and waits until it runs in `development`. Insta
 │   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   ├── progressive-delivery/  the delivery recipes, the release helpers and the canary drill
 │   ├── team-tenancy/  the team recipes, the snapshot renderer and the live checks (Python)
+│   ├── capstone-demo/ the verify runner, capstone checks, golden path, drill and demo (Python)
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/ (unittest modules for Python recipe logic),
-│                      with fixtures in tests/fixtures/
+│                      with fixtures in tests/fixtures/; tests/capstone-demo/ for the capstone proof
 ├── cli/               the osp developer CLI (a uv project for Python 3.14): src/osp/, offline tests
 ├── tools/             Python tools the checks use, ruff's rules included (a uv project)
 ├── NOTICE             attribution of the Apache-2.0 material (OpenChoreo, Argo Rollouts)
@@ -133,7 +152,7 @@ Done once its change is archived.
 | `add-progressive-delivery` | Argo Rollouts canaries through the `rollout-service` component type, Prometheus analysis with automatic and fail-safe rollback, releases recorded in git, the canary drill | Done |
 | `add-team-tenancy` | Teams as code, reconciled by a small level-triggered controller into OpenChoreo namespaces, projects, cells with quotas and default-deny ingress, access bindings and ThunderID groups, with guarded removal | Done |
 | `add-osp-cli` | The `osp` developer CLI: create an app from the template, assign its team, register it with OpenChoreo and deploy it to development; list teams and apps, transfer ownership, validate, doctor | Done |
-| `add-capstone-demo` | End-to-end capstone proof, demo script and retrospective | Planned |
+| `add-capstone-demo` | One `just verify` across every layer with the capstone rubric, the golden path from `osp app create` to a production canary, the canary drill on the demo app, the end-to-end proof and its evidence, the capstone map, demo script, retrospective and the as-built masterplan | Done |
 
 ## Contributing
 
