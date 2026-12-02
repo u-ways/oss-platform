@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "metadata": {
+        "annotations": {
+          "openchoreo.dev/display-name": "Payments",
+          "oss-platform.dev/team": "payments"
+        },
+        "creationTimestamp": "2026-12-02T06:00:33Z",
+        "labels": {
+          "app.kubernetes.io/managed-by": "oss-platform-teams",
+          "kubernetes.io/metadata.name": "team-payments",
+          "openchoreo.dev/control-plane": "true",
+          "oss-platform.dev/team": "payments"
+        },
+        "name": "team-payments",
+        "uid": "ba396d58-2eaa-476f-a74f-f31cc0f4235e"
+      },
+      "status": {
+        "phase": "Active"
+      }
+    }
+  ],
+  "pagination": {
+    "nextCursor": "c2"
+  }
+}

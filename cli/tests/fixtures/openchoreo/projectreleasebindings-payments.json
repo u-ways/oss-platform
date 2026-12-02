@@ -1,0 +1,197 @@
+{
+  "items": [
+    {
+      "apiVersion": "openchoreo.dev/v1alpha1",
+      "kind": "ProjectReleaseBinding",
+      "metadata": {
+        "creationTimestamp": "2026-12-02T06:00:33Z",
+        "labels": {
+          "openchoreo.dev/environment": "development",
+          "openchoreo.dev/project": "payments"
+        },
+        "name": "payments-development",
+        "namespace": "team-payments",
+        "uid": "a6bc7b36-cdf8-4e63-9cfc-a38742e3fc25"
+      },
+      "spec": {
+        "environment": "development",
+        "environmentConfigs": {
+          "cpu": "4",
+          "memory": "8Gi",
+          "pods": 40,
+          "team": "payments"
+        },
+        "owner": {
+          "projectName": "payments"
+        },
+        "projectRelease": "payments-58d9d5b697"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "RenderedRelease \"p-payments-development-bd798685\" is up to date",
+            "observedGeneration": 2,
+            "reason": "ReleaseSynced",
+            "status": "True",
+            "type": "Synced"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "Namespace \"dp-team-payments-payments-development-8a8675d7\" is ready",
+            "observedGeneration": 2,
+            "reason": "NamespaceReady",
+            "status": "True",
+            "type": "NamespaceReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "All 4 resource(s) ready",
+            "observedGeneration": 2,
+            "reason": "ResourcesReady",
+            "status": "True",
+            "type": "ResourcesReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "ProjectReleaseBinding is ready",
+            "observedGeneration": 2,
+            "reason": "Ready",
+            "status": "True",
+            "type": "Ready"
+          }
+        ],
+        "namespace": "dp-team-payments-payments-development-8a8675d7"
+      }
+    },
+    {
+      "apiVersion": "openchoreo.dev/v1alpha1",
+      "kind": "ProjectReleaseBinding",
+      "metadata": {
+        "creationTimestamp": "2026-12-02T06:00:34Z",
+        "labels": {
+          "openchoreo.dev/environment": "production",
+          "openchoreo.dev/project": "payments"
+        },
+        "name": "payments-production",
+        "namespace": "team-payments",
+        "uid": "05e7e529-7faa-42b7-b901-a022ad9e4370"
+      },
+      "spec": {
+        "environment": "production",
+        "environmentConfigs": {
+          "cpu": "4",
+          "memory": "8Gi",
+          "pods": 40,
+          "team": "payments"
+        },
+        "owner": {
+          "projectName": "payments"
+        },
+        "projectRelease": "payments-58d9d5b697"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "RenderedRelease \"p-payments-production-02643fda\" is up to date",
+            "observedGeneration": 2,
+            "reason": "ReleaseSynced",
+            "status": "True",
+            "type": "Synced"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:35Z",
+            "message": "Namespace \"dp-team-payments-payments-production-307c1492\" is ready",
+            "observedGeneration": 2,
+            "reason": "NamespaceReady",
+            "status": "True",
+            "type": "NamespaceReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "All 4 resource(s) ready",
+            "observedGeneration": 2,
+            "reason": "ResourcesReady",
+            "status": "True",
+            "type": "ResourcesReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:35Z",
+            "message": "ProjectReleaseBinding is ready",
+            "observedGeneration": 2,
+            "reason": "Ready",
+            "status": "True",
+            "type": "Ready"
+          }
+        ],
+        "namespace": "dp-team-payments-payments-production-307c1492"
+      }
+    },
+    {
+      "apiVersion": "openchoreo.dev/v1alpha1",
+      "kind": "ProjectReleaseBinding",
+      "metadata": {
+        "creationTimestamp": "2026-12-02T06:00:34Z",
+        "labels": {
+          "openchoreo.dev/environment": "staging",
+          "openchoreo.dev/project": "payments"
+        },
+        "name": "payments-staging",
+        "namespace": "team-payments",
+        "uid": "d03006cd-a10c-4efb-bcff-33c513fdf6ba"
+      },
+      "spec": {
+        "environment": "staging",
+        "environmentConfigs": {
+          "cpu": "4",
+          "memory": "8Gi",
+          "pods": 40,
+          "team": "payments"
+        },
+        "owner": {
+          "projectName": "payments"
+        },
+        "projectRelease": "payments-58d9d5b697"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "RenderedRelease \"p-payments-staging-32d59b84\" is up to date",
+            "observedGeneration": 2,
+            "reason": "ReleaseSynced",
+            "status": "True",
+            "type": "Synced"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "Namespace \"dp-team-payments-payments-staging-a34f51f8\" is ready",
+            "observedGeneration": 2,
+            "reason": "NamespaceReady",
+            "status": "True",
+            "type": "NamespaceReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "All 4 resource(s) ready",
+            "observedGeneration": 2,
+            "reason": "ResourcesReady",
+            "status": "True",
+            "type": "ResourcesReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T06:00:34Z",
+            "message": "ProjectReleaseBinding is ready",
+            "observedGeneration": 2,
+            "reason": "Ready",
+            "status": "True",
+            "type": "Ready"
+          }
+        ],
+        "namespace": "dp-team-payments-payments-staging-a34f51f8"
+      }
+    }
+  ],
+  "pagination": {}
+}

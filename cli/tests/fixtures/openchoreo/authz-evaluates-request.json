@@ -1,0 +1,102 @@
+[
+  {
+    "action": "component:create",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "component"
+    }
+  },
+  {
+    "action": "component:create",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-catalogue",
+        "project": "catalogue"
+      },
+      "type": "component"
+    }
+  },
+  {
+    "action": "workload:update",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "workload"
+    }
+  },
+  {
+    "action": "project:view",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "project"
+    }
+  },
+  {
+    "action": "projectreleasebinding:view",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "projectreleasebinding"
+    }
+  },
+  {
+    "action": "releasebinding:view",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "releasebinding"
+    }
+  },
+  {
+    "action": "componentrelease:view",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "componentrelease"
+    }
+  },
+  {
+    "action": "component:delete",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "component"
+    }
+  },
+  {
+    "action": "releasebinding:delete",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-payments",
+        "project": "payments"
+      },
+      "type": "releasebinding"
+    }
+  },
+  {
+    "action": "component:view",
+    "resource": {
+      "hierarchy": {
+        "namespace": "team-catalogue",
+        "project": "catalogue"
+      },
+      "type": "component"
+    }
+  }
+]

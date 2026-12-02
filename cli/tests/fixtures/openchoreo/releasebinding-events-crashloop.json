@@ -1,0 +1,66 @@
+{
+  "events": [
+    {
+      "firstTimestamp": "2026-12-02T08:34:04.228443Z",
+      "lastTimestamp": "2026-12-02T08:34:04.228443Z",
+      "message": "Successfully assigned dp-team-payments-payments-development-8a8675d7/osp-spike-development-68888789-5ff87c9d47-tsgw2 to k3d-oss-platform-server-0",
+      "reason": "Scheduled",
+      "source": "default-scheduler",
+      "type": "Normal"
+    },
+    {
+      "count": 4,
+      "firstTimestamp": "2026-12-02T08:34:04Z",
+      "lastTimestamp": "2026-12-02T08:34:53Z",
+      "message": "Container image \"ghcr.io/u-ways/fastapi-app-template:cb1d7520c8507d7639235e5588cb225e1903b1a1\" already present on machine and can be accessed by the pod",
+      "reason": "Pulled",
+      "source": "kubelet",
+      "type": "Normal"
+    },
+    {
+      "count": 4,
+      "firstTimestamp": "2026-12-02T08:34:05Z",
+      "lastTimestamp": "2026-12-02T08:34:53Z",
+      "message": "Container created",
+      "reason": "Created",
+      "source": "kubelet",
+      "type": "Normal"
+    },
+    {
+      "count": 4,
+      "firstTimestamp": "2026-12-02T08:34:05Z",
+      "lastTimestamp": "2026-12-02T08:34:53Z",
+      "message": "Container started",
+      "reason": "Started",
+      "source": "kubelet",
+      "type": "Normal"
+    },
+    {
+      "count": 8,
+      "firstTimestamp": "2026-12-02T08:34:05Z",
+      "lastTimestamp": "2026-12-02T08:34:54Z",
+      "message": "Readiness probe failed: Get \"http://10.42.0.96:8080/health\": dial tcp 10.42.0.96:8080: connect: connection refused",
+      "reason": "Unhealthy",
+      "source": "kubelet",
+      "type": "Warning"
+    },
+    {
+      "count": 6,
+      "firstTimestamp": "2026-12-02T08:34:13Z",
+      "lastTimestamp": "2026-12-02T08:35:04Z",
+      "message": "Back-off restarting failed container main in pod osp-spike-development-68888789-5ff87c9d47-tsgw2_dp-team-payments-payments-development-8a8675d7(833eef23-25ca-44e9-9c49-c22384cbb2d7)",
+      "reason": "BackOff",
+      "source": "kubelet",
+      "type": "Warning"
+    },
+    {
+      "count": 1,
+      "firstTimestamp": "2026-12-02T08:34:54Z",
+      "lastTimestamp": "2026-12-02T08:34:54Z",
+      "message": "Liveness probe failed: Get \"http://10.42.0.96:8080/health/liveness\": dial tcp 10.42.0.96:8080: connect: connection refused",
+      "reason": "Unhealthy",
+      "source": "kubelet",
+      "type": "Warning"
+    }
+  ]
+}

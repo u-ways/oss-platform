@@ -1,0 +1,89 @@
+{
+  "items": [
+    {
+      "apiVersion": "openchoreo.dev/v1alpha1",
+      "kind": "ReleaseBinding",
+      "metadata": {
+        "creationTimestamp": "2026-12-02T08:31:52Z",
+        "name": "osp-spike-development",
+        "namespace": "team-payments",
+        "uid": "8bcbba16-a2f3-4790-9e08-5d411644d8ff"
+      },
+      "spec": {
+        "environment": "development",
+        "owner": {
+          "componentName": "osp-spike",
+          "projectName": "payments"
+        },
+        "releaseName": "osp-spike-cf8464f7d",
+        "state": "Active"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-12-02T08:31:52Z",
+            "message": "No connections to resolve",
+            "observedGeneration": 1,
+            "reason": "NoConnections",
+            "status": "True",
+            "type": "ConnectionsResolved"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T08:31:52Z",
+            "message": "No resource dependencies to resolve",
+            "observedGeneration": 1,
+            "reason": "NoResourceDependencies",
+            "status": "True",
+            "type": "ResourceDependenciesReady"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T08:31:52Z",
+            "message": "Dataplane Release \"osp-spike-development\" is up to date (observability release skipped: no observability resources to deploy)",
+            "observedGeneration": 1,
+            "reason": "ReleaseSynced",
+            "status": "True",
+            "type": "ReleaseSynced"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T08:31:52Z",
+            "message": "Primary workload Deployment/osp-spike-development-68888789 is progressing",
+            "observedGeneration": 1,
+            "reason": "ResourcesProgressing",
+            "status": "False",
+            "type": "Ready"
+          },
+          {
+            "lastTransitionTime": "2026-12-02T08:31:52Z",
+            "message": "Primary workload Deployment/osp-spike-development-68888789 is progressing",
+            "observedGeneration": 1,
+            "reason": "ResourcesProgressing",
+            "status": "False",
+            "type": "ResourcesReady"
+          }
+        ],
+        "endpoints": [
+          {
+            "externalURLs": {
+              "http": {
+                "host": "development-team-payments.openchoreoapis.localhost",
+                "path": "/osp-spike-http/metrics",
+                "port": 19080,
+                "scheme": "http"
+              }
+            },
+            "name": "http",
+            "serviceURL": {
+              "host": "osp-spike.dp-team-payments-payments-development-8a8675d7.svc.cluster.local",
+              "port": 8080,
+              "scheme": "http"
+            },
+            "type": "HTTP"
+          }
+        ],
+        "lastSpecUpdateTime": "2026-12-02T08:31:52Z",
+        "observedGeneration": 1
+      }
+    }
+  ],
+  "pagination": {}
+}

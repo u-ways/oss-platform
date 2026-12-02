@@ -1,0 +1,23 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "ComponentRelease",
+  "metadata": {
+    "name": "osp-spike-cf8464f7d",
+    "namespace": "team-payments"
+  },
+  "spec": {
+    "componentType": {
+      "kind": "ClusterComponentType",
+      "name": "deployment/rollout-service"
+    },
+    "owner": {
+      "componentName": "osp-spike",
+      "projectName": "payments"
+    },
+    "workload": {
+      "container": {
+        "image": "ghcr.io/u-ways/fastapi-app-template:d92e7c73b2c1d5f75922e63dd54664056790a268"
+      }
+    }
+  }
+}

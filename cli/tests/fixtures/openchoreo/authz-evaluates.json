@@ -1,0 +1,62 @@
+[
+  {
+    "context": {
+      "reason": "Access granted: entitlement value 'team-payments' authorized to perform 'component:create' on hierarchy 'ns/team-payments/project/payments'"
+    },
+    "decision": true
+  },
+  {
+    "context": {
+      "reason": "no matching policies found"
+    },
+    "decision": false
+  },
+  {
+    "context": {
+      "reason": "Access granted: entitlement value 'team-payments' authorized to perform 'workload:update' on hierarchy 'ns/team-payments/project/payments'"
+    },
+    "decision": true
+  },
+  {
+    "context": {
+      "reason": "Access granted: entitlement value 'team-payments' authorized to perform 'project:view' on hierarchy 'ns/team-payments/project/payments'"
+    },
+    "decision": true
+  },
+  {
+    "context": {
+      "reason": "Access granted: entitlement value 'team-payments' authorized to perform 'projectreleasebinding:view' on hierarchy 'ns/team-payments/project/payments'"
+    },
+    "decision": true
+  },
+  {
+    "context": {
+      "reason": "Access granted: entitlement value 'team-payments' authorized to perform 'releasebinding:view' on hierarchy 'ns/team-payments/project/payments'"
+    },
+    "decision": true
+  },
+  {
+    "context": {
+      "reason": "Access granted: entitlement value 'team-payments' authorized to perform 'componentrelease:view' on hierarchy 'ns/team-payments/project/payments'"
+    },
+    "decision": true
+  },
+  {
+    "context": {
+      "reason": "Access granted: entitlement value 'team-payments' authorized to perform 'component:delete' on hierarchy 'ns/team-payments/project/payments'"
+    },
+    "decision": true
+  },
+  {
+    "context": {
+      "reason": "no matching policies found"
+    },
+    "decision": false
+  },
+  {
+    "context": {
+      "reason": "no matching policies found"
+    },
+    "decision": false
+  }
+]

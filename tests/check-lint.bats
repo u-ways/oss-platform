@@ -80,6 +80,15 @@ lint() {
   [ ! -e "$FIX/.ruff_cache" ]
 }
 
+@test "the python step leaves the CLI's own uv project to just lint-cli" {
+  mkdir -p "$FIX/tools/.venv/bin" "$FIX/cli/src/osp"
+  ln -s "$REPO_ROOT/tools/.venv/bin/ruff" "$FIX/tools/.venv/bin/ruff"
+  cp "$REPO_ROOT/tools/pyproject.toml" "$FIX/tools/"
+  printf 'def f():\n    try:\n        return 1\n    except ValueError, TypeError:\n        return 2\n' >"$FIX/cli/src/osp/x.py"
+  run lint python
+  [ "$status" -eq 0 ]
+}
+
 @test "an unknown step is rejected" {
   run lint nonesuch
   [ "$status" -eq 1 ]

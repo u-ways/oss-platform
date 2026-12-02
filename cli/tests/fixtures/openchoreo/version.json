@@ -1,0 +1,9 @@
+{
+  "buildTime": "2026-10-29T05:06:11+0000",
+  "gitRevision": "5336791f",
+  "goArch": "amd64",
+  "goOS": "linux",
+  "goVersion": "go1.26.10",
+  "name": "openchoreo-api",
+  "version": "1.3.3"
+}
