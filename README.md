@@ -75,9 +75,9 @@ OpenChoreo in the team's project and waits until it runs in `development`. Insta
 ## Capstone
 
 The platform doubles as a platform-engineering capstone. [`docs/capstone.md`](docs/capstone.md)
-maps every capstone item to its code and the check that proves it; `just verify` proves the
-platform in one table, and `just prove-capstone` runs the end-to-end proof whose latest result is
-in `docs/evidence/capstone-proof.md` once `just record-evidence` has written it. The ten-minute demo is
+maps every capstone item to its code and proof. `just verify` reports the platform checks in one
+table, and `just prove-capstone` runs the end-to-end proof. The
+[recorded clean-rebuild proof](docs/evidence/capstone-proof.md) captures the live results. The ten-minute demo is
 [`docs/demo-script.md`](docs/demo-script.md), the operator guide
 [`docs/capstone-demo.md`](docs/capstone-demo.md), and what we learnt
 [`docs/retrospective.md`](docs/retrospective.md).
@@ -152,7 +152,7 @@ Done once its change is archived.
 | `add-progressive-delivery` | Argo Rollouts canaries through the `rollout-service` component type, Prometheus analysis with automatic and fail-safe rollback, releases recorded in git, the canary drill | Done |
 | `add-team-tenancy` | Teams as code, reconciled by a small level-triggered controller into OpenChoreo namespaces, projects, cells with quotas and default-deny ingress, access bindings and ThunderID groups, with guarded removal | Done |
 | `add-osp-cli` | The `osp` developer CLI: create an app from the template, assign its team, register it with OpenChoreo and deploy it to development; list teams and apps, transfer ownership, validate, doctor | Done |
-| `add-capstone-demo` | One `just verify` across every layer with the capstone rubric, the golden path from `osp app create` to a production canary, the canary drill on the demo app, the end-to-end proof and its evidence, the capstone map, demo script, retrospective and the as-built masterplan | Planned |
+| `add-capstone-demo` | One `just verify` across every layer with the capstone rubric, the golden path from `osp app create` to a production canary, the canary drill on the demo app, the end-to-end proof and its evidence, the capstone map, demo script, retrospective and the as-built masterplan | Done |
 
 ## Contributing
 

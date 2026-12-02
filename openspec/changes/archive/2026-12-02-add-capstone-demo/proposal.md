@@ -102,8 +102,8 @@ supply path (data files changed in git, published with `just apply-policies`).
   repository `osp`'s live checks use, team `payments`) rather than create another, so the golden
   path makes its ownership and release commits there with the workstation's own gh login, and its
   CI runs and GHCR package belong to it.
-  Making that package public is a one-time manual action by the owner, never automated. Nothing is
-  deleted on GitHub. The server never receives GitHub credentials.
+  The package was publicly pullable from its first publish. For private packages, the owner sets
+  visibility in GitHub. The workstation uses its own GitHub credentials throughout.
 - Runtime dependencies: Python 3.12 or newer standard library only (the server has 3.14), `gh` and
   docker on the workstation, `occ` and `kubectl-argo-rollouts` as pinned by earlier changes, openssl
   on the server (3.5.5 today), draw.io Desktop on the workstation for diagram export.

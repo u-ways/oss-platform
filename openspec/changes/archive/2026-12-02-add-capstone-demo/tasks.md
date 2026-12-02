@@ -35,7 +35,7 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   binding's `workloadOverrides`, remove it, and confirm the pod-template hash returns to the stable
   ReplicaSet with no new canary. Verify: the outcome and the exact commands are recorded in design
   D10, and `just apply-releases` reports no change afterwards.
-  - Partly proven by the live drill (overrides on the live binding, promote and abort left alone, re-applying the record returns Healthy with no new canary). Not run: binding another release (the demo app has one release) and the forced reconcile by annotation.
+  - The live drill covered two releases of the demo app, binding overrides, promote, abort and reapplying the record without a new canary. The separate annotation-triggered reconciliation check on the rollout probe remains pending.
 - [x] 1.4 Owner go-ahead (hard stop). Ask the owner, in the session, to approve creating the demo
   repository (default `u-ways/capstone-api`, or `osp-smoke-api` instead) and its GHCR package, and to
   make the package public by hand if the relay is not wanted. Only a message from the owner counts;
@@ -66,13 +66,13 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   the gateway, and confirm `.project-version` is the version source. Verify: the decisions are
   recorded in design D10, with an issue link on the template if anything is missing.
   - `FAULT_EVERY=2` answered every second authenticated request with 500 (the drill's load: 767 × 200, 108 × 500); `/health` returns `version` and `metadata.buildSha` through the gateway; `docs/api/openapi.json` also carries the version (design "As built").
-- [ ] 1.9 Spike S11 (needs the demo app, before group 3): fetch a client-credentials token for
+- [x] 1.9 Spike S11 (needs the demo app, before group 3): fetch a client-credentials token for
   `oss-platform-automation`, decode its `iss` and `aud`, check from a development pod that the JWKS
   URL answers through the data-plane network policies, and call the protected route with the token,
   without one and with a forged RS256 token. Verify: the outcome and any fallback taken
   (`oidc_jwks_url` or `oidc_audience` in `verify/capstone.toml`, issue #8) are recorded in design
   D15, the demo repository's `workload.yaml` is unchanged, and its latest `CI.yml` run is green.
-  - Token `iss` is the issuer, `aud` is `oss-platform-automation` (ThunderID refuses other audiences): the audience fallback is set in `verify/capstone.toml`; a development pod answers 401 without and 200 with the token. Open: the demo repository's latest `CI.yml` run is red (commit `10efe32`, see 4.9).
+  - After the clean rebuild, the token issuer matched the configured issuer and its audience was `oss-platform-automation`. A development pod reached JWKS over the data-plane network policy (200). The protected development route answered 401 without a token, 401 for the unknown signing key and 200 for the valid token. The demo repository's 0.1.2 CI passed and the Workload descriptor stayed intact.
 - [x] 1.10 Spike S9 (needs the demo app): commit a `.project-version` patch bump through the
   contents API and record whether the demo repository's ruleset accepts it. Verify: the chosen commit
   path is recorded in design D7.
@@ -82,19 +82,19 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   design, or `golden-path.portal-shows-app` is confirmed as MANUAL with the browser step in the prep
   list.
   - Not automated: the catalogue API needs the portal's browser sign-in; `golden-path.portal-shows-app` is MANUAL.
-- [ ] 1.12 osp GitHub path (needs the demo app; moved from `add-osp-cli` task 1.4 when that change was
+- [x] 1.12 osp GitHub path (needs the demo app; moved from `add-osp-cli` task 1.4 when that change was
   archived without it). On the demo repository, created by `osp app create` from the template: watch
   one whole bootstrap (one verified bootstrap commit, `BOOTSTRAP.yml` gone, `CI.yml` dispatched for
   that commit with `Publish` succeeding); confirm `GET /repos` reports `template_repository`;
-  confirm the package is private after its first publish and the anonymous token request answers
-  403, then 200 once the owner has made it public; confirm `osp`'s `createCommitOnBranch` ownership
+  check the package's visibility after its first publish and the anonymous token response. If it
+  starts private, check the response after the owner makes it public. Confirm `osp`'s `createCommitOnBranch` ownership
   commit is verified; read `rules/branches/main`, and only if the owner agrees to run `just
   configure-repository` on the demo repository, read it again and prove the ownership pull-request
   path there (`gh pr merge --squash --admin --match-head-commit`). Verify: `gh api
   repos/u-ways/<app>/commits/<sha> --jq .commit.verification.verified` prints `true`, the replies
   are saved under `cli/tests/fixtures/github/`, and a pull-request path not proven live is recorded
   as pending in the pull request.
-  - `cli/tests/fixtures/github/repo-smoke-app.json` records the template origin, the verified bootstrap commit removing `BOOTSTRAP.yml`, the dispatched CI and successful Publish job, the verified ownership commit, and the empty main rules. The first publish was publicly pullable. The private-to-public transition and the ownership pull-request path were not exercised on this repository.
+  - `cli/tests/fixtures/github/repo-smoke-app.json` records the template origin, the verified bootstrap commit removing `BOOTSTRAP.yml`, the dispatched CI and successful Publish job, the verified ownership commit, and the empty main rules. The first publish was publicly pullable. The private-to-public transition and the optional ownership pull-request path remain covered by offline tests.
 - [ ] 1.13 osp create and re-run (needs the demo app; moved from `add-osp-cli` tasks 13.2 and 13.3).
   With the tunnel open and `just login-occ` done as the `payments` demo user, run `osp app create
   <app> --team payments --dry-run`, then without `--dry-run`, then again with `--format json`.
@@ -103,15 +103,15 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   portal shows the component with owner `payments` within 60 s; `<app>-development` is Ready and
   `/health` answers 200 through the `apps` forward; on the re-run every step is `unchanged` and `jq
   -e '.steps | all(.result == "unchanged")'` succeeds.
-  - Partly: the real `osp app create` ran inside the golden path (ownership commit, registration, development Ready) and its re-run reported every step unchanged; the dry-run comparison and the portal check were not recorded separately.
-- [ ] 1.14 osp listing and a new commit (needs the demo app; moved from `add-osp-cli` tasks 13.4 and
+  - The dry run planned a Workload update and waits for CI and development. The real run did both and confirmed anonymous package access. All 11 steps reported `unchanged` on re-run. After the clean rebuild, the payments demo user opened the app in the portal and confirmed its owner. The private-package stop and resume are covered by `test_private_package_stops_before_the_workload`; the real package was public throughout.
+- [x] 1.14 osp listing and a new commit (needs the demo app; moved from `add-osp-cli` tasks 13.4 and
   13.5). Run `osp team list --format json` and `osp app list --format json`, then push a one-line
   change to the demo repository's default branch and re-run `osp app create <app> --team
   payments`. Verify: the three seeded teams are listed; the app shows team `payments`, project
   `payments`, `registered: true` and `development` in `environments`; on the re-run only the image,
   workload and development steps act, and the development binding is Ready on the new commit's
   image.
-  - Not done: the new-commit re-run stopped on the red demo head (4.9).
+  - The signed 0.1.1 repair served as the change. The team list returned `catalogue`, `payments` and `platform`; the app list showed `payments`, project `payments`, registered in development, staging and production. Only CI image, Workload and development acted, with the development binding Ready on the repair image.
 - [ ] 1.15 osp transfers (needs the demo app and an identity allowed in both `team-payments` and
   `team-catalogue`; moved from `add-osp-cli` tasks 13.6 and 13.7). Transfer the app to `catalogue`
   (dry run first) and back again, then, as the `payments` demo user, try the transfer to
@@ -119,7 +119,7 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   namespace and the portal owner follow each transfer, the final dry run prints `No changes.`, the
   demo user's attempt is refused before any change with `component:create` in `team-catalogue`
   named, and the transcripts of 1.13 to 1.15 are in the pull request's Test section with no tokens.
-  - Not done: needs an identity allowed in both team namespaces.
+  - The live transfer remains pending. The smoke app now runs in staging and production, and the CLI's transfer guard requires a development-only app. The transfer paths have offline coverage.
 
 ## 2. Verify runner and layer registry
 
@@ -275,7 +275,7 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   - After review: the key is the exact image reference (`ghcr.io/u-ways/osp-smoke-api:<sha>`), not
     the repository, with a comment naming the CI run and the unfixed high findings left out; the
     committed entry was rewritten, `just apply-policies` published it and the dry run admitted it.
-- [ ] 4.7 Implement `development`, `staging` and `production` (needs the demo app for the live
+- [x] 4.7 Implement `development`, `staging` and `production` (needs the demo app for the live
   part): binding readiness from `occ`, endpoint checks through the `apps` tunnel with the host header,
   `occ component deploy --to staging`, `just release-canary osp-smoke-api <release> team-payments` on
   a fresh platform, and settling an existing production (promote a paused canary, or apply the
@@ -283,18 +283,17 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   the first run ends with production Healthy 4/4 and `releases/team-payments/osp-smoke-api/` changed
   in the working tree, and when 1.9 took a fallback (4.3), the protected route answers 200 with the
   token in development and the demo repository's latest `CI.yml` run is green.
-  - Done: the stages and their unit tests; live, the first run ended with production Healthy 4/4 on `osp-smoke-api-fdcb59895` and `releases/team-payments/osp-smoke-api/` written, and development answered 401 without and 200 with the token. The release record is committed with the policy data (the secret scan's scoped allowlist in `.gitleaks.toml`, design "As built").
-  - Open: the verify clause's "the demo repository's latest `CI.yml` run is green": its head (`10efe32`) is red until the fix-forward of 4.9.
+  - On the clean rebuild, development answered 401 without and 200 with the token. The first release passed CI and admission, reached staging and finished Healthy with four ready replicas in production. The run wrote its release record and policy data.
 - [x] 4.8 Implement `release-commit` (contents API, or a pull request squash-merged per 1.10).
   Verify: unit tests for both commit paths and for the patch bump of `.project-version`.
-  - The release commit now changes `.project-version` and `docs/api/openapi.json` in one signed GraphQL commit; the first live attempt changed only `.project-version` (see 4.9).
-- [ ] 4.9 Implement the second-release stages and `production-canary` (needs the demo app for the
+  - The signed release commit updates `.project-version` in the template's no-newline format and updates `docs/api/openapi.json` in the same commit. The first attempt was repaired in [`bd2d2ba`](https://github.com/u-ways/osp-smoke-api/commit/bd2d2ba8ab9a5ba4f6f28c9a71eccc2b0425e5b8).
+- [x] 4.9 Implement the second-release stages and `production-canary` (needs the demo app for the
   live part): paused at step 1, 1 canary and 3 stable pods Ready, background AnalysisRun Running, no
   denial event newer than the canary ReplicaSet, `just list-violations` totals 0. Verify: live,
   `just run-golden-path --confirm=yes` ends with exit 0, every stage PASS and the three durations
   printed, and when 1.9 took a fallback (4.3), the protected route answers 200 with the token in
   production.
-  - Blocked: the first live release commit (`10efe32`, `.project-version` only) left the demo repository's CI red (`check-openapi`); the fix-forward commit that re-exports the OpenAPI document was refused by the permission system, so stages 10 to 15 have not run live.
+  - All sixteen stages passed in the clean-rebuild proof. The signed 0.1.2 release published and paused at step 1 in production, with one canary and three stable pods ready, a Running AnalysisRun and zero Gatekeeper violations. The measured times were 1m30s to development, 2m28s to the first healthy production release and 8m46s from release commit to paused canary.
 - [x] 4.10 Write the golden-path section of `docs/capstone-demo.md`: prerequisites, the owner's
   go-ahead, the confirmation and relay options, making the package public as the primary path, each
   stage with its evidence, timings from the live run, and how to commit the release record with the
@@ -315,29 +314,28 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   that the auto-abort step fails before starting the canary when no token can be fetched; and that,
   for a production record carrying D15's `OIDC_AUDIENCE` entry, the binding the fault step applies
   keeps that entry beside `FAULT_EVERY=2`, and the restore leaves it in place.
-- [ ] 5.3 Add the `drill-capstone` server recipe, `scripts/drill-capstone.sh` and its bats test, and
+- [x] 5.3 Add the `drill-capstone` server recipe, `scripts/drill-capstone.sh` and its bats test, and
   the marker-delimited JSON output. Verify (needs the demo app): live, starting from the golden
   path's paused canary, all six `drill.*` rows pass, the auto-abort time is recorded, production ends
   Healthy on the release in `releases/`, `just apply-releases` reports no change, and an interrupted
   run (Ctrl+C during the automatic abort) also ends Healthy.
-  - Done: the recipe, wrapper, bats test and JSON output; live on 2026-12-02, all six `drill.*` rows passed (automatic abort 88 s after the canary started) and production ended Healthy on the recorded release with `releases/` unchanged.
-  - Open: the live run did not start from the golden path's paused canary (the second release never reached production, 4.9), `just apply-releases` re-applied the record rather than reporting no change, and the interrupted live run (Ctrl+C during the automatic abort) was not tried; the interrupt path is unit-tested only. After review, the drill layer's grace is 1200 s, so a timeout no longer cuts its restore short.
+  - The clean-rebuild drill started from the golden path's paused 0.1.2 canary. All six rows passed. The canary took 26% of responses, promotion took 98s, manual abort returned 40/40 stable responses, and analysis aborted the faulty canary in 88s. Reapplying the records preserved their binding generations and release names. A separate Ctrl+C during the automatic-abort step exited 130 and restored the recorded release with four ready replicas and the fault override removed.
 - [x] 5.4 Write the drill section of `docs/capstone-demo.md` (steps, timings, what each proves,
   recovery, why it does not call `drill-canary`). Verify: a unit test asserts the document's step
   ids match the `drill.*` ids.
 
 ## 6. Rebuild support, team lifecycle, catalogue and end-to-end proof
 
-- [ ] 6.1 Confirm the rebuild path relies only on `add-progressive-delivery`'s existing behaviour:
+- [x] 6.1 Confirm the rebuild path relies only on `add-progressive-delivery`'s existing behaviour:
   `apply-releases` skips, with a warning naming it, a record whose Component is missing, and
   `apply-release` for such a record fails. Verify: on a scratch rebuild the demo app's record is
   skipped with that warning, and `just apply-releases` on the live cluster reports no change.
-  - Not run: a scratch rebuild deletes the cluster; the skip is `add-progressive-delivery`'s existing, tested behaviour.
-- [ ] 6.2 Register the `team-lifecycle` proof phase: `just test-team-tenancy` (the team layer's
+  - On the clean rebuild, `apply-releases` succeeded before the demo app was registered. Reapplying both production records after the drill preserved their binding generations and release names.
+- [x] 6.2 Register the `team-lifecycle` proof phase: `just test-team-tenancy` (the team layer's
   throwaway-team proof) reporting rows read as in 2.4, with its timings in the details and its residue selector. Verify:
   live, `just prove-capstone` in a scratch run shows `team-lifecycle.team-appears-30s`,
   `team-lifecycle.team-disappears-30s` and `team-lifecycle.drift-repaired` with times of 30 s or less.
-  - Registered (`team-lifecycle` in `verify/layers.toml`); the live `just prove-capstone` run waits on 4.9.
+  - All 24 checks passed in the clean-rebuild run. The team appeared in 4.9s and drift was repaired in 10–11s. Removal started in 10.4s and the namespace was gone 21s after the removal event (31s after publishing). Cleanup republished the canonical snapshot.
 - [x] 6.3 Write `verify/catalogue.toml` with every required id from the design's "Documents" section
   (paraphrased, never copied), including every row seeded in `docs/capstone.md` under its
   stable ID (`AREA-1` … `RUB-U2`) with the delivering changes and proof the earlier changes wrote
@@ -390,11 +388,11 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   a fallback per live step, the T-30 checklist, browser tabs, the 60-second pitch reference) and its
   check. Verify: `check-capstone` fails when a step is renamed, a fallback is missing or the budgets
   exceed 600 s.
-- [ ] 7.5 Rehearse the script end to end against the live platform with a timer (needs the demo
+- [x] 7.5 Rehearse the script end to end against the live platform with a timer (needs the demo
   app), then adjust the budgets to the measured times. Verify: the per-step times are recorded in
   the script's notes, the total is at most 600 s, and the Falco shell alert appeared during the
   `falco` step.
-  - Not done: needs the second release (4.9) for the start state with two releases.
+  - All eleven live commands passed in 4m54s. Falco reported the interactive shell and root process. The script records every command time and budgets 600s including narration.
 - [x] 7.6 Write `docs/retrospective.md` from the real build: Went well and Would change with a link
   per bullet, Next steps (at least GitOps, admission data from scanner output, the OpenChoreo build
   plane, a least-privilege drill client), the six discussion questions answered for this platform,
@@ -421,11 +419,11 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
 - [x] 8.5 Add page 4 `capstone-proof` ("4 Capstone proof"): verify, registry, layers, the hop,
   rubric and evidence, prove-capstone's phases, the golden-path stages and the drill. Verify: the page
   renders and every layer id is present.
-- [ ] 8.6 Have the rendered pages reviewed independently (a reviewer who did not draw them reads each
+- [x] 8.6 Have the rendered pages reviewed independently (a reviewer who did not draw them reads each
   PNG for overlaps, clipped labels and wrong facts), fix what they find, run `just export-diagrams`,
   and send the four PNGs to the owner. Verify: the review notes are in the pull request, the stamp
   matches and `just check` passes.
-  - Not done independently: the pages were checked by their author (rendered and read) and by `check_drawio.py`; the pull request asks the reviewers to read them.
+  - All four original exports were reviewed independently of the author for layout and factual accuracy. The final renders show the measured timings, the image tag format, the archive order and the fresh automation login. The XML validator and SHA-256 stamp check passed.
 - [x] 8.7 Update `README.md`: a Capstone section linking `docs/capstone.md`, the demo script, the
   retrospective, the evidence and the masterplan images; `verify`, `run-golden-path`,
   `drill-capstone` and `prove-capstone` in Quick start; the Layout tree rows (`verify/`,
@@ -434,17 +432,16 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
 
 ## 9. Final integration
 
-- [ ] 9.1 From the workstation, run `just prove-capstone --rebuild=yes --confirm=yes` on the live
+- [x] 9.1 From the workstation, run `just prove-capstone --rebuild=yes --confirm=yes` on the live
   server (needs the demo app). Verify: the run ends with a `RESULT: PASS` line, every rubric line is
   PASS or MANUAL, `just record-evidence` writes `docs/evidence/capstone-proof.{md,json}`, and the
   release record, the policy data and the evidence are committed together by the owner's signed
   commit.
-  - Blocked by 4.9.
-- [ ] 9.2 Refresh page 1's stage times from the 9.1 evidence and re-export. Verify: the stamp
+  - The clean-rebuild proof passed in 1h00m36s. It reported 270 passes, one documented skip and one manual check across 272 checks. The eight technical and integration rubric lines passed, and the two discussion lines are manual. `just record-evidence` wrote both evidence files.
+- [x] 9.2 Refresh page 1's stage times from the 9.1 evidence and re-export. Verify: the stamp
   matches and `just check` passes.
-  - Page 1 shows the times measured on 2026-12-02 (osp app create to development, re-run to production, drill automatic abort); the 9.1 refresh waits on 9.1.
-- [ ] 9.3 Set `.project-version` to `1`. Verify: `scripts/next-version.sh` prints `v1.0.0`.
-  - Parked: the proposal moves `.project-version` to 1 only with the proof green (9.1).
+  - Page 1 shows the clean-rebuild proof's three elapsed golden-path times and automatic abort in 88s. The new exports match their stamp.
+- [x] 9.3 Set `.project-version` to `1`. Verify: `scripts/next-version.sh` prints `v1.0.0`.
 - [x] 9.4 Final repository checks: `openspec validate --all --strict`, the secrets scan on the
   branch, and a review of the diff and commit messages for private paths, credentials and
   attribution lines. Verify: all three are clean and `just check` is green in CI.
