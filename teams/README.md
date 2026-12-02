@@ -77,8 +77,9 @@ Tools that read teams or create projects in team namespaces must:
 2. After review, from an up-to-date `main`, preview the effect: `just plan-teams`.
 3. Publish: `just apply-teams`. It waits until the controller has observed the new snapshot and
    prints each team's state.
-4. Removing more than two teams at once is blocked until you approve that exact snapshot with
-   `just approve-team-removal <hash>` (the hash `just plan-teams` and `just show-team-status`
-   print). A team that still has Components is held until they are moved or deleted.
+4. Removing more than two teams at once is blocked until you approve that exact snapshot, after
+   publishing it: `just approve-team-removal <hash>` with the published hash that `just apply-teams`
+   and `just show-team-status` print. A team that still has Components is held until they are
+   moved or deleted.
 
 `just validate-teams` checks the folder on its own; `just show-team-status` shows the last pass.

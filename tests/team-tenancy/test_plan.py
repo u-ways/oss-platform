@@ -354,6 +354,12 @@ class Text(unittest.TestCase):
         self.assertIn(f"just approve-team-removal {HASH}", text)
         self.assertIn("= team e2e-e: blocked (mass-delete)", text)
 
+    def test_blocked_plan_of_an_unpublished_snapshot_says_to_publish_first(self):
+        cluster, idp = orphaned("e2e-e", "e2e-f", "e2e-g")
+        text = render_text(plan(cluster=cluster, idp=idp), published=False)
+        self.assertIn("not published yet; publish it with `just apply-teams`, then approve it", text)
+        self.assertNotIn("approve with", text)
+
     def test_converged_plan(self):
         self.assertEqual(render_text(plan()), f"snapshot {HASH}\nno changes\n")
 

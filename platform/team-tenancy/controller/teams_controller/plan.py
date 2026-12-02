@@ -381,8 +381,11 @@ def stopped(reason: str, detail: str, snapshot_hash: str = "") -> Plan:
 SYMBOL = {"create": "+", "adopt": "+", "change": "!", "remove": "-"}
 
 
-def render_text(plan: Plan, approve_hint: bool = True) -> str:
-    """The plan in osp's symbols: + create, ! change, - remove, = deferral, hold or block."""
+def render_text(plan: Plan, published: bool = True) -> str:
+    """The plan in osp's symbols: + create, ! change, - remove, = deferral, hold or block.
+
+    `published` says whether the planned snapshot is the one published: only that one can be
+    approved, so a blocked plan of an unpublished snapshot says to publish it first."""
     lines = [f"snapshot {plan.hash or '(none)'}"]
     if plan.stop:
         lines.append(f"= stopped: {plan.stop}: {plan.detail}")
@@ -414,8 +417,13 @@ def render_text(plan: Plan, approve_hint: bool = True) -> str:
             lines.append(f"= team {team}: missing members {', '.join(status.missing_members)}")
     if plan.idp == "unavailable":
         lines.append("= ThunderID is unavailable: no group change and no removal in this pass")
-    if plan.removals.blocked and approve_hint:
+    if plan.removals.blocked and published:
         lines.append(f"= removals blocked (mass-delete): approve with `just approve-team-removal {plan.hash}`")
+    elif plan.removals.blocked:
+        lines.append(
+            "= removals blocked (mass-delete): this snapshot is not published yet; publish it with `just apply-teams`, "
+            f"then approve it with `just approve-team-removal {plan.hash}`"
+        )
     if len(lines) == 1:
         lines.append("no changes")
     return "\n".join(lines) + "\n"

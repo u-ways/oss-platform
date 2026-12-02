@@ -64,6 +64,28 @@ class Commands(unittest.TestCase):
         self.assertIn("- team e2e-c", result.stdout)
         self.assertIn("= team e2e-d: deferred (rate-limit)", result.stdout)
 
+    def test_plan_names_the_approve_command_only_for_the_published_snapshot(self):
+        """Only the published snapshot can be approved: a blocked plan of another one says to
+        publish it first (the recorded observation holds catalogue, e2e-c and e2e-d, so dropping
+        catalogue leaves three orphans)."""
+        text, digest = render_snapshot([tthelp.PAYMENTS, tthelp.PLATFORM])
+        recorded = json.loads((tthelp.FIXTURES / "observation.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            outputs = {}
+            for published in ("0" * 64, digest):
+                observation = os.path.join(tmp, "observation.json")
+                with open(observation, "w") as f:
+                    json.dump(dict(recorded, published=published), f)
+                result = run(
+                    "--config", "/nonexistent", "plan", "--source", "-", "--observation", observation, stdin=f"{digest}\n{text}\n"
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("= team catalogue: blocked (mass-delete)", result.stdout)
+                outputs[published] = result.stdout
+        self.assertIn("publish it with `just apply-teams`, then approve it", outputs["0" * 64])
+        self.assertNotIn("approve with", outputs["0" * 64])
+        self.assertIn(f"approve with `just approve-team-removal {digest}`", outputs[digest])
+
     def test_plan_refuses_an_empty_snapshot(self):
         result = run(
             "--config",

@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import APPROVAL_ANNOTATION, SOURCE_HASH_ANNOTATION
 from . import config as config_mod
 from . import source as source_mod
 from .desired import Reference
@@ -137,6 +138,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         cluster = cluster_from_dict(recorded["cluster"])
         idp_state: IdpState = idp_from_dict(recorded["idp"])
         approval = str(recorded.get("approval", ""))
+        published_hash = str(recorded.get("published", ""))
     else:
         kube, idp = _clients(cfg)
         names = [t.name for t in snapshot.teams]
@@ -147,15 +149,16 @@ def cmd_plan(args: argparse.Namespace) -> int:
             print(f"error: {err}", file=sys.stderr)
             return 1
         idp_state = read_idp(idp, cfg, names, sorted({m for t in snapshot.teams for m in t.members}))
-        approval = ""
+        approval = published_hash = ""
         try:
             published = kube.get(path("ConfigMap", cfg.controller_namespace, cfg.source_config_map))
             annotations = (published.get("metadata") or {}).get("annotations") or {}
-            approval = str(annotations.get("oss-platform.dev/approve-mass-removal", ""))
+            approval = str(annotations.get(APPROVAL_ANNOTATION, ""))
+            published_hash = str(annotations.get(SOURCE_HASH_ANNOTATION, ""))
         except KubeError:
             pass
     plan = make_plan(snapshot.teams, reference, cluster, idp_state, cfg, snapshot.hash, approval)
-    sys.stdout.write(render_text(plan))
+    sys.stdout.write(render_text(plan, published=published_hash == snapshot.hash))
     return 0
 
 
