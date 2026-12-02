@@ -8,6 +8,12 @@
 #                          download into them once, as `just check` does)
 #   rs_versions            write a versions file with fake pins to $OSS_PLATFORM_VERSIONS_FILE;
 #                          FAKE_CHART_SUM is the chart checksum (default: of $FAKE_CHART)
+#   rs_recipe_setup        rs_setup and rs_versions, fake docker, script and yq, and a fake
+#                          kubectl for a healthy cluster whose `logs` print $FAKE_LOG (default the
+#                          committed fixtures/falco-log.txt) and whose `get namespace <name>` finds
+#                          only the names in FAKE_NAMESPACES (the recipe scripts' tests)
+#   rs_fake_python         a python3 that appends its arguments and the exported FALCO_VERSION
+#                          and FALCO_TEST_IMAGE to $CALLS.python
 
 RS_REAL_CHART_CACHE="${OSS_CHART_CACHE:-$HOME/.cache/oss-platform/charts}"
 RS_REAL_FALCO_CACHE="${OSS_FALCO_CACHE:-$HOME/.cache/oss-platform/falco}"
@@ -45,4 +51,27 @@ FALCO_RULES_FILE_SHA256=$(rs_hex f)
 FALCO_CONTAINER_PLUGIN_REF=ghcr.io/example/plugins/plugin/container:0.0.6@sha256:$(rs_hex 1)
 FALCO_TEST_IMAGE=docker.io/library/busybox:0.0.7@sha256:$(rs_hex 2)
 VERSIONS
+}
+
+rs_recipe_setup() {
+  rs_setup
+  rs_versions
+  fake docker
+  fake script
+  fake yq
+  export FAKE_LOG="$REPO_ROOT/tests/runtime-security/fixtures/falco-log.txt"
+  # shellcheck disable=SC2016 # the fake's body is bash source
+  fake kubectl '
+case "$*" in
+  "config current-context") echo k3d-oss-platform ;;
+  "get --raw /readyz"*) echo ok ;;
+  "get nodes -o name"*) echo node/k3d-oss-platform-server-0 ;;
+  *" logs "*) cat "$FAKE_LOG" ;;
+  "get namespace "*) [[ " ${FAKE_NAMESPACES:-} " == *" $3 "* ]] ;;
+esac'
+}
+
+rs_fake_python() {
+  # shellcheck disable=SC2016 # the fake's body is bash source
+  fake python3 'printf "python3 %s FALCO_VERSION=%s FALCO_TEST_IMAGE=%s\n" "$*" "$FALCO_VERSION" "$FALCO_TEST_IMAGE" >>"$CALLS.python"'
 }

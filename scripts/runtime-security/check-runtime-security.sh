@@ -11,8 +11,8 @@
 #   lint      lint-falco-rules.sh on the platform rules file (needs docker)
 #   unittest  python3 -m unittest over tests/runtime-security (the alert formatter and the live
 #             checks' logic); fails on zero tests
-#   bats      bats tests/runtime-security (pins, namespaces, rules lint, render, install and entry
-#             scripts); fails on zero tests
+#   bats      bats tests/runtime-security (pins, namespaces, rules lint, render, and one file per
+#             recipe script); fails on zero tests
 # Options: --no-bats leaves out the bats check (its own tests call the script this way)
 # Exit codes: 0 every check passed; 1 a check failed or an unknown check was named.
 set -euo pipefail
