@@ -40,6 +40,16 @@ def test_a_hand_edited_pin_is_caught() -> None:
     assert any(lock.get(name) != version for name, version in pins(pyproject).items())
 
 
+def test_required_uv_version_matches_versions_env() -> None:
+    required = tomllib.loads((CLI / "pyproject.toml").read_text())["tool"]["uv"]["required-version"]
+    pinned = next(
+        line.split("=", 1)[1].strip()
+        for line in (CLI.parent / "versions.env").read_text().splitlines()
+        if line.startswith("UV_VERSION=")
+    )
+    assert required == f"=={pinned}", f"cli/pyproject.toml requires uv {required}, versions.env pins {pinned}"
+
+
 def test_licence_matches_the_repository() -> None:
     licence = tomllib.loads((CLI / "pyproject.toml").read_text())["project"]["license"]
     assert licence == "MIT"
