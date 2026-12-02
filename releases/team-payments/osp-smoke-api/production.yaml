@@ -1,0 +1,21 @@
+# The production release line of team-payments/osp-smoke-api (design D8 of add-progressive-delivery): written by
+# `just release-canary`, applied by `just apply-release osp-smoke-api team-payments` and `just apply-releases`.
+# The OIDC_AUDIENCE entry is the identity fallback of add-capstone-demo D15: the audience ThunderID issues.
+apiVersion: openchoreo.dev/v1alpha1
+kind: ReleaseBinding
+metadata:
+  name: osp-smoke-api-production
+  namespace: team-payments
+spec:
+  owner:
+    projectName: payments
+    componentName: osp-smoke-api
+  environment: production
+  componentTypeEnvironmentConfigs:
+    replicas: 4
+  workloadOverrides:
+    container:
+      env:
+        - key: OIDC_AUDIENCE
+          value: oss-platform-automation
+  releaseName: osp-smoke-api-fdcb59895
