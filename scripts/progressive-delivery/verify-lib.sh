@@ -52,13 +52,21 @@ check_dashboard_api() {
   jq -e 'type == "object"' >/dev/null <<<"$body" || { printf 'the dashboard API answered no JSON\n'; return 1; }
 }
 
+# _dashboard_refused <verb> <resource> [flag…]: true when the dashboard's service account may not
+_dashboard_refused() {
+  local answer
+  answer="$(kubectl auth can-i "$@" --as="$DASHBOARD_SA" -A 2>/dev/null)" || true
+  [[ "$answer" == no ]]
+}
+
+# kubectl reads "<resource>/<name>" as an object name, so the status subresource, which a
+# promote or an abort patches, is asked about with --subresource.
 check_dashboard_read_only() {
-  local verb resource answer bad=()
-  for resource in rollouts.argoproj.io rollouts.argoproj.io/status deployments.apps; do
-    for verb in update patch create delete; do
-      answer="$(kubectl auth can-i "$verb" "$resource" --as="$DASHBOARD_SA" -A 2>/dev/null)" || true
-      [[ "$answer" == no ]] || bad+=("$verb $resource")
-    done
+  local verb bad=()
+  for verb in update patch create delete; do
+    _dashboard_refused "$verb" rollouts.argoproj.io || bad+=("$verb rollouts.argoproj.io")
+    _dashboard_refused "$verb" rollouts.argoproj.io --subresource=status || bad+=("$verb rollouts.argoproj.io/status")
+    _dashboard_refused "$verb" deployments.apps || bad+=("$verb deployments.apps")
   done
   ((${#bad[@]} == 0)) || { printf 'the dashboard may %s\n' "${bad[*]}"; return 1; }
 }
@@ -99,12 +107,14 @@ check_component_type() {
 }
 
 check_agent_rbac() {
-  local ns create cat
+  local ns verb answer cat
   ns="$(kubectl get namespaces -l openchoreo.dev/environment=production -o 'jsonpath={.items[0].metadata.name}' 2>/dev/null)" || ns=""
   [[ -n "$ns" ]] || { printf 'no production namespace to ask about\n'; return 1; }
-  create="$(kubectl auth can-i create rollouts.argoproj.io --as="$AGENT_SA" -n "$ns" 2>/dev/null)" || true
+  for verb in create delete; do
+    answer="$(kubectl auth can-i "$verb" rollouts.argoproj.io --as="$AGENT_SA" -n "$ns" 2>/dev/null)" || true
+    [[ "$answer" == yes ]] || { printf 'the cluster agent cannot %s Rollouts in %s\n' "$verb" "$ns"; return 1; }
+  done
   cat="$(kubectl auth can-i create clusteranalysistemplates.argoproj.io --as="$AGENT_SA" 2>/dev/null)" || true
-  [[ "$create" == yes ]] || { printf 'the cluster agent cannot create Rollouts in %s\n' "$ns"; return 1; }
   [[ "$cat" == no ]] || { printf 'the cluster agent may create ClusterAnalysisTemplates\n'; return 1; }
 }
 

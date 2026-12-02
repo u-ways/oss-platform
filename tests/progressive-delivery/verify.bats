@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Tests for verify-progressive-delivery (the spec's "Read-only verification with stable check
 # ids") with a fake cluster, plugin, Prometheus and dashboard: one row per check id, JSON rows with
-# VERIFY_ROWS, and a FAIL row for a broken controller.
+# VERIFY_ROWS, a FAIL row for a broken controller, the RBAC questions asked as intended, and --skip.
 # covers: scripts/progressive-delivery/verify-progressive-delivery.sh
 # covers: scripts/progressive-delivery/verify-lib.sh
 
@@ -61,4 +61,40 @@ setup() {
   FAKE_BROKEN=rollouts-crds run "$VERIFY"
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL rollouts-crds: not Established: rollouts.argoproj.io"* ]]
+}
+
+@test "the dashboard check asks about the Rollout status subresource with --subresource" {
+  run "$VERIFY"
+  [ "$status" -eq 0 ]
+  for verb in update patch create delete; do
+    grep -qx "kubectl auth can-i $verb rollouts.argoproj.io --subresource=status --as=system:serviceaccount:argo-rollouts:argo-rollouts-dashboard -A" "$CALLS"
+  done
+  run ! grep -q 'rollouts.argoproj.io/status' "$CALLS"
+  FAKE_BROKEN=dashboard-status run "$VERIFY"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL dashboard-read-only: the dashboard may update rollouts.argoproj.io/status patch rollouts.argoproj.io/status"* ]]
+}
+
+@test "the cluster agent must be allowed to create and to delete Rollouts" {
+  run "$VERIFY"
+  [ "$status" -eq 0 ]
+  grep -qx 'kubectl auth can-i delete rollouts.argoproj.io --as=system:serviceaccount:openchoreo-data-plane:cluster-agent-dataplane -n dp-default-default-production-1a2b3c4d' "$CALLS"
+  FAKE_BROKEN=agent-delete run "$VERIFY"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"FAIL agent-rbac: the cluster agent cannot delete Rollouts in dp-default-default-production-1a2b3c4d"* ]]
+  FAKE_BROKEN=agent-create run "$VERIFY"
+  [[ "$output" == *"FAIL agent-rbac: the cluster agent cannot create Rollouts in"* ]]
+}
+
+@test "--skip prints a SKIP row instead of running the check, and refuses an unknown id" {
+  FAKE_BROKEN=production-rollouts-healthy VERIFY_ROWS="$BATS_TEST_TMPDIR/rows.jsonl" run "$VERIFY" --skip production-rollouts-healthy
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"SKIP production-rollouts-healthy: skipped by the caller (--skip)"* ]]
+  [[ "$output" == *"12 passed, 0 failed, 1 skipped"* ]]
+  [ "$(jq -r 'select(.check == "production-rollouts-healthy") | .status' "$BATS_TEST_TMPDIR/rows.jsonl")" = skip ]
+  run "$VERIFY" --skip nope
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"unknown check id 'nope'"* ]]
+  run "$VERIFY" --skip
+  [ "$status" -eq 2 ]
 }
