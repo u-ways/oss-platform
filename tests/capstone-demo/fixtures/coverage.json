@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "format": 3,
+    "version": "7.18.0",
+    "timestamp": "2026-12-02T10:37:30.779094",
+    "branch_coverage": true,
+    "show_contexts": false
+  },
+  "totals": {
+    "covered_lines": 782,
+    "num_statements": 802,
+    "percent_covered": 96.23430962343096,
+    "percent_covered_display": "96.23",
+    "missing_lines": 20,
+    "excluded_lines": 9,
+    "percent_statements_covered": 97.50623441396509,
+    "percent_statements_covered_display": "97.51",
+    "num_branches": 154,
+    "num_partial_branches": 14,
+    "covered_branches": 138,
+    "missing_branches": 16,
+    "percent_branches_covered": 89.6103896103896,
+    "percent_branches_covered_display": "89.61"
+  },
+  "files": {}
+}
