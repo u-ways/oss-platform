@@ -72,7 +72,8 @@ Rollouts v1.10.2 (`ARGO_ROLLOUTS_VERSION`, the same key the foundation pins the
   `dashboard-install.yaml` into `${XDG_CACHE_HOME:-~/.cache}/oss-platform/argo-rollouts/<version>/`
   and checks them against `ARGO_ROLLOUTS_INSTALL_YAML_SHA256` and
   `ARGO_ROLLOUTS_DASHBOARD_INSTALL_YAML_SHA256` before moving them into place. A mismatch names the
-  file and both digests, keeps nothing and applies nothing. Nothing upstream is vendored.
+  file and both digests, does not keep the mismatching manifest and applies nothing. Nothing
+  upstream is vendored.
 - **Rendered with the pinned kustomize.** `scripts/progressive-delivery/render.sh` copies
   `platform/progressive-delivery/argo-rollouts/` and the verified manifests into a temporary tree,
   pins both images to `ARGO_ROLLOUTS_CONTROLLER_IMAGE_DIGEST` and
@@ -112,16 +113,18 @@ server's `127.0.0.1:3100` only. Open it from the workstation with `just open-rol
   call is refused by the API server: a `PUT …/promote` answers HTTP 500 with "cannot patch resource
   rollouts/status", and the Rollout does not change. Promote and abort happen only through
   `just promote-rollout` and `just abort-rollout`.
-- **No pod can reach it.** Loopback binding protects the dashboard from the network, not from the
-  cluster. `argo-rollouts-dashboard-ingress` admits TCP 3100 from `0.0.0.0/0` except the pod CIDR
-  `10.42.0.0/16`: the k3d load balancer that forwards the host port is outside the pod network and
-  kubelet probes come from the node, so the tunnel and readiness work, while a pod is refused on
-  both the ClusterIP and `<node IP>:30031` (measured, see [Verified behaviour](#verified-behaviour)).
-- **Known limit.** The policy must admit the k3d load-balancer container, because the tunnel
-  arrives from it, so a pod that connects to that container's address on the cluster's Docker
-  network (port 30031) comes back to the dashboard through it, as add-observability records for
-  Grafana. It still gets a read-only view: every write is refused by the API server. Tenant egress
-  policies (`add-team-tenancy`) are the place to close the detour.
+- **Pods are refused on the ClusterIP and the node port.** Loopback binding protects the dashboard
+  from the network, not from the cluster. `argo-rollouts-dashboard-ingress` admits TCP 3100 from
+  `0.0.0.0/0` except the pod CIDR `10.42.0.0/16`: the k3d load balancer that forwards the host
+  port is outside the pod network and kubelet probes come from the node, so the tunnel and
+  readiness work, while a pod is refused on both the ClusterIP and `<node IP>:30031` (measured,
+  see [Verified behaviour](#verified-behaviour)).
+- **Known limit: the load-balancer path.** The policy must admit the k3d load-balancer container,
+  because the tunnel arrives from it, so a pod that connects to that container's address on the
+  cluster's Docker network (port 30031) comes back to the dashboard through it, as
+  add-observability records for Grafana. It still gets a read-only view: every write is refused
+  by the API server, which is the control on that path (the spec says so). Tenant egress policies
+  (`add-team-tenancy`) are the place to close the detour.
 
 ## Component type
 
@@ -169,6 +172,10 @@ Rollout, and parks the Deployment at `replicas: 0`.
   image tag of exactly 40 lower-case hex characters (any `@digest` ignored), else not at all, so the
   coverage policy denies the release loudly. OpenChoreo exposes no Workload annotations to the type,
   so the image tag is authoritative: tag images with the full commit SHA.
+- **Cross-origin calls only outside production.** Outside production the external routes carry
+  upstream's CORS filter (any origin, no credentials), so the portal's API console can call them;
+  in `production` the filter is not rendered, so no other website can read a production API from
+  a visitor's browser.
 - **`/metrics` is not public.** Every external HTTPRoute starts with a rule for
   `/<component>-<endpoint>/metrics` that has no backend, so the gateway answers it itself and never
   forwards it; every other path still reaches the Service, and Prometheus scrapes the pods directly.
@@ -237,7 +244,10 @@ when it does not exist), writes the snapshot and the release line, applies them 
 prints the `git add` and `git commit` commands. The Rollout then starts a canary and pauses at 25%.
 `just apply-releases` re-applies every record, skipping with a `WARN` any component whose
 Component, Project, production ProjectReleaseBinding or cell namespace is missing, so a rebuilt
-cluster gets its production back as components are registered.
+cluster gets its production back as components are registered. Both apply recipes, and
+`just check` offline, refuse a record that is not exactly one object of the expected kind, name,
+namespace, environment and owner. Snapshots are public, plain environment values included, so
+`release-canary` refuses a release whose plain variable names look like credentials.
 
 ## Promote and abort
 
@@ -259,14 +269,16 @@ returns it to Healthy without a new canary. The dashboard is read-only and canno
 
 `just drill-canary [component] [namespace]` proves the capability on a live component, by default
 the probe component `rollout-drill` (`just apply-drill` creates its project, with development and
-production bindings, `just delete-drill` removes it; its release record stays). It takes about 20
-minutes. Every canary is a `workloadOverrides` env change on the live production binding, built in
-memory from the committed record; the drill never edits a file, and it re-applies the record at
-the end, whatever happened, which removes its overrides.
+production bindings, and checks that development renders one Deployment with 1 replica and no
+Rollout; `just delete-drill` removes it; its release record stays). It takes about 10 minutes.
+Every canary is a `workloadOverrides` env change on the live production binding, built in memory
+from the committed record and merged into the record's own overrides; the drill never edits a
+file, and it re-applies the record at the end, whatever happened, which removes its overrides and
+keeps the record's.
 
 | Step | Checks |
 | --- | --- |
-| 0 | `verify-progressive-delivery` and `verify-policies --require-rollouts` pass; the drill project and the committed record are applied (on a first run without a record, the latest development release is bound in memory and the drill prints the `release-canary` command that records it); the baseline is Healthy 4/4; no audit violation in the namespace; a plain Deployment there is denied by `production-requires-argo-rollouts` |
+| 0 | `verify-progressive-delivery` (but `production-rollouts-healthy`, which the baseline check replaces for the drill's own Rollout) and `verify-policies --require-rollouts` pass; the drill project and the committed record are applied (on a first run without a record, the latest development release is bound in memory and the drill prints the `release-canary` command that records it); the baseline is Healthy 4/4 (a Rollout left mid-canary by a killed run is promoted or retried back to Healthy first); no audit violation in the namespace; a plain Deployment there is denied by `production-requires-argo-rollouts` |
 | 1 | `APP_VERSION=1.1.0`: paused at step 1 with one canary and three stable pods; 200 requests on new connections put 10-40% on `1.1.0`; `up` is 1 for the canary and stable hashes; a 3-minute load at 5 requests per second leaves the AnalysisRun Running with at least 3 successful measurements of each metric |
 | 2 | `promote`: Healthy 4/4, 40 requests answer only `1.1.0` |
 | 3-4 | `APP_VERSION=1.2.0`, then `abort`: Degraded with 4 stable pods on `1.1.0`; back to `1.1.0`: Healthy without a new canary |
@@ -276,12 +288,28 @@ the end, whatever happened, which removes its overrides.
 | finally | The record is re-applied, an aborted canary retried and promoted fully, and the Rollout waited for until Healthy |
 
 Each check prints a PASS or FAIL line (and a JSON row with `VERIFY_ROWS` set on the server); the
-first failure stops the drill, which then restores and exits non-zero naming the check. The
-summary goes to `.evidence/progressive-delivery/<UTC timestamp>.md` on the server (gitignored, so
+first failure stops the drill, which then restores and exits non-zero naming the check. A SIGHUP,
+SIGTERM or Ctrl-C sent to the drill fails the current check the same way, so the restore still
+runs; a second SIGHUP or SIGTERM during the restore is ignored. When the ssh session of
+`just drill-canary` drops, the drill keeps running on the server (just, the session's leader,
+takes the hang-up) and restores at its end. The summary goes to `.evidence/progressive-delivery/<UTC timestamp>.md` on the server (gitignored, so
 syncs keep it). For another app, pass its component and namespace; `DRILL_PATH` (default `/`) and
 `DRILL_VERSION_KEY` (default `APP_VERSION`) adapt the load and the version check, and the app must
 honour `FAULT_EVERY` for step 5. The load Jobs, the plain Deployment of step 0 and the fail-safe
 namespace carry `oss-platform.dev/verify=progressive-delivery`.
+
+**Recovering by hand.** A run killed outright (SIGKILL, a reboot) cannot restore. The next
+`just drill-canary` recovers on its own: it re-applies the record and takes the Rollout back to
+Healthy before it judges anything. To recover without running the drill, re-apply the record,
+which removes the drill's overrides, and finish a canary of the recorded release if one is left:
+
+```sh
+just apply-release rollout-drill
+just get-rollout rollout-drill                # Healthy, or Paused on a canary of the recorded release
+just promote-rollout rollout-drill --full     # only when it is Paused
+```
+
+A leftover throwaway namespace `pd-failsafe-<6 hex>` carries the verify label and can be deleted.
 
 ## Verification
 
@@ -290,10 +318,13 @@ through `scripts/lib/report.sh` (JSON rows with `VERIFY_ROWS` set on the server)
 `rollouts-crds`, `controller-available`, `dashboard-available`, `plugin-version` (the plugin's
 first line matches `kubectl-argo-rollouts: v1.10.2` or `v1.10.2+<sha7>`, and equals
 `ARGO_ROLLOUTS_VERSION` and the controller's image tag), `dashboard-api`, `dashboard-read-only`,
+`dashboard-read-only` (`kubectl auth can-i` answers no for update, patch, create and delete on
+Rollouts, on their `status` subresource, asked with `--subresource=status`, and on Deployments),
 `dashboard-ingress-policy`, `analysis-template` (the live template equals the committed one),
-`pod-monitor`, `component-type`, `agent-rbac` (the cluster agent may create Rollouts in a
-production namespace and may not create ClusterAnalysisTemplates), `rollouts-metrics` and
-`production-rollouts-healthy`.
+`pod-monitor`, `component-type`, `agent-rbac` (the cluster agent may create and delete Rollouts in
+a production namespace and may not create ClusterAnalysisTemplates), `rollouts-metrics` and
+`production-rollouts-healthy`. `--skip <id>` prints that row as SKIP instead (the drill skips
+`production-rollouts-healthy`).
 
 ## Offline checks
 
@@ -301,9 +332,12 @@ production namespace and may not create ClusterAnalysisTemplates), `rollouts-met
 
 - `pins` and `probe-pins`: the layer's keys, and the probe's pinned tag equals
   `probe-tag.sh` with coverage of at least 80 and scan data in the guardrails;
+- `releases`: every record and snapshot under `releases/` is one object of the expected kind,
+  name, namespace, environment and owner (see [`releases/README.md`](../releases/README.md));
 - `fetch`: the release manifests are cached and verified;
 - `unittest`: the component type's structure and expressions, the analysis queries under promtool
-  (and two mutations that must fail), the drill's logic and its process launcher;
+  (and two mutations that must fail), the drill's logic, the whole drill against a fake cluster
+  (a failure part-way, a hang-up, a Rollout left mid-canary) and its process launcher;
 - `bats`: every script of the layer with fakes, and the kustomize render;
 - `guardrails`: root prevention against the rendered controller and dashboard;
 - `probe`: the probe Dockerfile's test stage (gofmt, vet, tests, 80% coverage floor).
@@ -324,10 +358,14 @@ Measured on the server on 2026-12-01 (k3s v1.36.6, OpenChoreo v1.3.3, Argo Rollo
 | Idempotence | `just install-progressive-delivery` twice and `just apply-releases` on a matching cluster: no conflict, the controller pod kept its UID and zero restarts, and the Rollout's revision did not change. |
 | Production policies | The production release was first denied until the probe's scan and coverage data were published with `just apply-policies` (Gatekeeper named both missing entries); afterwards there were no audit violations in the namespace, and a plain Deployment there is denied by `production-requires-argo-rollouts`. |
 | Negative renders (task 5.8) | `replicas: 2` in production: `Ready=False`, reason `RenderingFailed`, "production canaries need at least 4 replicas so each 25% step moves a whole pod", nothing applied in the namespace. The `horizontal-pod-autoscaler` trait: the Component is `Ready=False`, reason `InvalidConfiguration`, "no traits are allowed, but component has 1 trait(s)", and no release is created. `port: 80`, `targetPort: 8080`: rendering fails with the port message. |
+| Development render (task 5.7) | Measured on 2026-12-02: `just apply-drill` reported "development render: one Deployment with 1 replica, no Rollout"; the development cell namespace held Deployment `rollout-drill-development-*` with `spec.replicas: 1` and no Rollout, while production held Deployment `rollout-drill-production-*` at 0 and its Rollout at 4 (S1). `apply-drill` checks this on every run, so every drill repeats it. |
+| Two HTTP endpoints (task 5.8, 2026-12-02) | A throwaway component (labelled `oss-platform.dev/verify=progressive-delivery`, deleted afterwards) with HTTP endpoints `http` and `admin`: its development binding was `Ready=False`, reason `RenderingFailed`, "component type validation failed: rule[1] … a rollout-service needs exactly one HTTP endpoint; it serves traffic, probes and metrics", and nothing was rendered in the namespace. |
+| Production CORS (2026-12-02) | A throwaway component with an `external` endpoint, bound to development and, with `replicas: 4`, to production (labelled, deleted afterwards): the development route had the filters `URLRewrite` and `CORS`, and a preflight through the gateway with `Origin: https://example.invalid` was answered with `access-control-allow-origin`; the production route had only `URLRewrite`, its Rollout went Healthy, and neither the preflight nor a GET carried any `access-control-*` header. |
 | `commit-sha` (task 5.9) | A 40-hex tag and a 40-hex tag with digest give the tag; a 7-hex tag and `latest` give no annotation; the `commitSha` parameter wins over a `latest` tag. The `latest` production release is denied by the coverage policy ("Missing required annotation: commit-sha") and the scan policy, and nothing reaches the namespace. |
 | External `/metrics` (task 6.6) | Through the gateway on `127.0.0.1:19080`, `/<component>-http/metrics`, `/<component>-http/metrics/` and the encoded `/<component>-http/%6Detrics` all answer 500 from the gateway ("invalid route configuration detected and replaced with a direct response": kgateway normalises the encoded path before matching, so the prefix rule catches it), with no `# HELP` line; `/<component>-http/health` and `/` answer 200; Prometheus shows `up` 1 for the pod. No fallback was needed. |
 | Consumer checks (task 6.4) | `just verify-promql rollouts` and `production` pass; `rollout_info` keeps the production namespace; Grafana's search for uid `9zNpieqik` returns "Argo Rollouts" in folder Delivery. |
-| Verification | `just verify-progressive-delivery` passed its 13 rows; with the controller scaled to 0 it exited non-zero with `controller-available` FAIL. |
+| Verification | `just verify-progressive-delivery` passed its 13 rows; with the controller scaled to 0 it exited non-zero with `controller-available` FAIL. After review (2026-12-02) it asks about the status subresource with `--subresource=status`: the dashboard's service account gets no for `patch` there while the controller's gets yes, which shows the flag is honoured; the cluster agent may delete Rollouts in the production namespace. With `--skip production-rollouts-healthy` it printed "12 passed, 0 failed, 1 skipped". |
 | Drill | `just drill-canary` passed end to end in about 10 minutes (twice in a row, the second after the restore fix below): canary share 50 of 200 (25%); AnalysisRun Running with 5 successful measurements of each metric; automatic abort 94 s after the faulty canary started; the unscraped canary aborted on `canary-scraped` after 92 s; the unreachable analysis ended in `Error` and aborted; the dashboard listed the Rollout Healthy and refused a promote with HTTP 500 "forbidden". A failed run (an early version without the load warm-up) restored the record and exited non-zero naming the check. Another early version declared the restore done before OpenChoreo had re-rendered the record, which left a canary of the baseline paused at 25%; re-applying the record with `just apply-release rollout-drill` and `just promote-rollout rollout-drill --full` returned it to Healthy on the baseline with no overrides, and the drill now waits until each binding change has reached the Deployment and the Rollout before it judges the state. |
+| Interrupted drill (2026-12-02) | A SIGHUP sent to the drill during `analysis-healthy` failed that check with "received SIGHUP", and the restore passed in 5 s: the binding had no overrides and the Rollout was Healthy on the baseline. Dropping the `ssh -t` session of `just drill-canary` did not reach the drill (just, the session's leader, took the hang-up): it ran on, its output discarded. A run killed with SIGKILL while paused at 25% left `APP_VERSION=1.1.0` on the live binding and the Rollout Paused at step 1; the next `just drill-canary` re-applied the record, found the Rollout back on the baseline and passed end to end in 9.5 minutes (canary share 62 of 200, automatic abort after 94 s, the unscraped canary aborted after 92 s). |
 | Bring-up from an empty cluster (task 10.3) | `just delete-cluster`, then `just create-platform` (cluster, OpenChoreo, Gatekeeper, policies, observability, progressive delivery) exited 0 in 22 minutes (2026-12-02). Then `just apply-drill`, `just apply-releases` (1 applied, recreating `rollout-drill-5fc65fb7c9` from its snapshot), `just drill-canary` (every check passed; canary share 29 of 200, automatic abort after 94 s) and `just verify-progressive-delivery` (13 passed) all exited 0. Earlier, with the drill project deleted, `just apply-releases` skipped the record with "WARN default/rollout-drill skipped: Component default/rollout-drill does not exist" and exited 0, and `just apply-release rollout-drill` failed naming the Component. |
 | Probe workflow | The first push published the tag and the scan reported 0 critical and 0 high; a later run for the same sources reported "tag exists, not pushed". |

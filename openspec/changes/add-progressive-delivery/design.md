@@ -802,12 +802,35 @@ the merged files and the measurements won, and this section records how:
   inherited public visibility: the server pulled it anonymously on the first try, so fallback
   F-B (`import-rollout-probe`) was not built.
 - **Release records.** `apply-release` applies the snapshot that `production.yaml` names, then
-  the binding; older snapshots stay in the folder for rollback. Snapshots are written as the
-  cluster returns them, so `.yamllint.yaml` ignores them (not `production.yaml`).
+  the binding. A snapshot stays in the folder only while its release can still be admitted (the
+  guardrails hold scan and coverage data for its image); git history keeps the older ones, and
+  `releases/README.md` describes rolling back to a release that exists only in git. Snapshots are
+  written as the cluster returns them, so `.yamllint.yaml` ignores them (not `production.yaml`).
+  Because yamllint skips them and they are long, `validate_record` (one document per file, the
+  expected kind, name, namespace, environment and owner, a DNS-label `releaseName`) runs before
+  every apply and offline in `check-progressive-delivery releases`. The snapshots are public, so
+  `release-canary` refuses a release whose plain variable names look like credentials.
 - **Drill.** The second fail-safe Rollout is derived from `drill/failsafe/rollouts.yaml` in
   `drill.py` (YAML anchors cannot cross documents), and step 7 also proves S5 on every run
   (`dashboard-pods-refused`). Unit tests run with `python3 -m unittest discover -s
-  tests/progressive-delivery` (a hyphenated folder cannot be a package for `-t .`).
+  tests/progressive-delivery` (a hyphenated folder cannot be a package for `-t .`). After review:
+  the drill merges its env into the record's own `workloadOverrides` (and waits for the record's
+  overrides too), so a record that configures production that way is restored exactly; SIGHUP
+  and SIGTERM fail the current check, so the restore still runs (a dropped `ssh -t` session does
+  not reach the drill at all: just, the session's leader, takes the hang-up, and the drill runs
+  on and restores at its end); and
+  step 0 runs `verify-progressive-delivery --skip production-rollouts-healthy`, because
+  `baseline-healthy` judges and recovers the drill's own Rollout and another component's paused
+  canary is no reason to refuse. `test_drill_run.py` runs `Drill.run()` against a fake cluster.
+- **Dashboard reachability (S5).** The ClusterIP and `<node IP>:30031` refuse pods, but a pod
+  reaches the dashboard through the k3d load-balancer container's address, which the policy
+  must admit because the tunnel arrives from it. As S5's risk row says, the requirement and its
+  scenario were narrowed to the ClusterIP and the node port, and a scenario now states that the
+  load-balancer path is read-only (the read-only role is the control there).
+- **Production CORS.** The upstream route's CORS filter (any origin) is rendered only outside
+  production: the item is one expression that returns `oc_omit()` in `production`.
+- **Checksum mismatch.** `fetch.sh` verifies each manifest on its own, so a mismatch of the
+  second keeps the verified first; the scenario says that the mismatching manifest is not kept.
 - **Bring-up order.** add-runtime-security is not merged, so `create-platform` has no
   `install-falco` yet; `install-progressive-delivery` follows `install-observability`, with a
   comment where Falco's second run goes.
