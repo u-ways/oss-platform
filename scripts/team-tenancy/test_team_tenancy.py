@@ -130,6 +130,10 @@ class Proof:
             },
             "data": {"teams.json": text},
         }
+        # like apply-teams, publishing another snapshot clears a removal approval
+        current = ((ttlib.published() or {}).get("metadata") or {}).get("annotations") or {}
+        if current.get(APPROVAL_ANNOTATION) and current.get(SOURCE_HASH_ANNOTATION) != annotations[SOURCE_HASH_ANNOTATION]:
+            kubectl("-n", NS, "annotate", "configmap", "teams-source", f"{APPROVAL_ANNOTATION}-")
         kubectl(
             "apply", "--server-side", "--field-manager=oss-platform-teams-publisher", "--force-conflicts", "-f", "-", stdin=json.dumps(cm)
         )
@@ -467,7 +471,10 @@ class Proof:
             denied(["create", "-f", "-"], "team-project", json.dumps(wrong))
             denied(["delete", "namespace", "openchoreo-control-plane", f"--as={SA}"], "oss-platform-teams-scope-guard")
             kubectl("create", "namespace", self.unmarked, check=False)
-            denied(["delete", "namespace", self.unmarked, f"--as={SA}"], "oss-platform-teams-scope-guard")
+            try:
+                denied(["delete", "namespace", self.unmarked, f"--as={SA}"], "oss-platform-teams-scope-guard")
+            finally:
+                kubectl("delete", "namespace", self.unmarked, "--wait=false", "--ignore-not-found", check=False)
             denied(
                 ["patch", "namespace", "default", "--type=merge", "-p", '{"metadata":{"labels":{"e2e-probe":"x"}}}', f"--as={SA}"],
                 "oss-platform-teams-scope-guard",
@@ -756,6 +763,9 @@ class Proof:
             if not dep:
                 raise Skip("no ThunderID deployment")
             self.thunder_replicas = int(dep["spec"].get("replicas") or 1)
+            # one more pass first, so the creations of e2e-h and e2e-i are logged before log_from
+            self.passes(1, now_utc() + 1, 30)
+            time.sleep(1)
             log_from = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             self.scale_thunder(0)
             wait_for(
@@ -911,6 +921,7 @@ class Proof:
                 notes.append(f"approved the removal of {len(orphans)} throwaway teams")
             bound = (len(orphans) + 2) * CFG.interval_seconds + 120
             wait_for("no e2e-* namespace, access binding or group left", self.clean, bound, 2)
+            kubectl("-n", NS, "annotate", "configmap", "teams-source", f"{APPROVAL_ANNOTATION}-", check=False)
             published = ttlib.published() or {}
             if published.get("metadata", {}).get("annotations", {}).get(SOURCE_HASH_ANNOTATION) != self.canonical_hash:
                 raise Fail("the published snapshot is not the canonical render of teams/")
