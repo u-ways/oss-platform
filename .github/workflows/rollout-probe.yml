@@ -86,7 +86,6 @@ jobs:
     permissions:
       actions: read # list the run's artifacts (the shared workflow's duplicate check)
       contents: read # the shared workflow's jobs declare it
-      packages: read # pull the probe image while its package is still private
       pull-requests: write # the shared workflow's scan jobs declare it; there is no pull request here
       security-events: write # the shared workflow's scan jobs declare it; SARIF upload stays off
     with:
