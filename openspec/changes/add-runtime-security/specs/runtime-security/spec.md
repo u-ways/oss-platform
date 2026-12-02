@@ -124,8 +124,9 @@ user, process ID and command line.
 
 The platform SHALL raise an alert named "Root process in workload container", at priority WARNING or
 higher. It fires whenever a process starts with UID 0 inside a container of a namespace that is not a
-platform system namespace. The alert MUST include the namespace, pod, container, container ID, image,
-UID, process name, process ID and command line.
+platform system namespace, except the container runtime's own exec helper (see Platform exemptions).
+The alert MUST include the namespace, pod, container, container ID, image, UID, process name, process
+ID and command line.
 
 #### Scenario: Root process in an unpoliced namespace
 
@@ -139,10 +140,12 @@ UID, process name, process ID and command line.
 
 ### Requirement: Platform exemptions
 
-The platform rules SHALL ignore two sources of noise: processes in the platform's system
-namespaces, listed once in the rules file by exact name (never by prefix or pattern), and processes
-in containers that carry no Kubernetes metadata, such as `docker exec` processes in the k3d node
-container. The rules file MUST state the reason for each exemption.
+The platform rules SHALL ignore three sources of noise: processes in the platform's system
+namespaces, listed once in the rules file by exact name (never by prefix or pattern); processes in
+containers that carry no Kubernetes metadata, such as `docker exec` processes in the k3d node
+container; and runc's exec helper, which runc runs inside the container (command line `6 init`,
+parent `runc`) before every command that `kubectl exec` starts. The rules file MUST state the reason
+for each exemption.
 
 #### Scenario: Root exec in a system namespace
 
@@ -154,6 +157,11 @@ container. The rules file MUST state the reason for each exemption.
 
 - **WHEN** a marked shell with a terminal starts inside the Falco container in namespace `falco-system`
 - **THEN** the self-test alert for the marker arrives, and no "Interactive shell in workload container" alert is raised with that shell's process ID
+
+#### Scenario: One root alert per exec
+
+- **WHEN** `kubectl exec <pod> -- id` runs in a workload container that runs as root
+- **THEN** a "Root process in workload container" alert is raised for `id`, and none for runc's exec helper
 
 #### Scenario: Node-level process in the k3d node container
 

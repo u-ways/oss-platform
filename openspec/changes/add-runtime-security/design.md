@@ -30,13 +30,17 @@ design has to deliver.
 - The k3d node is a privileged Docker container. A Falco pod inside it therefore shares the
   host kernel and sees every syscall on the server. That includes the node container's own
   processes (k3s, containerd, CNI plugins), other Docker containers, and host processes.
-- k3s inside the node container is expected to use the cgroupfs driver, not systemd. Pod
-  containers then get a cgroup leaf named by their 64-hex container ID. Review of container
-  plugin 0.7.6 suggests its Docker matcher runs before its CRI matcher and also accepts that leaf,
-  so pod metadata depends on the CRI listener's cache for that ID. Processes that k3s and
-  containerd start themselves sit in the node's `/init` cgroup and probably resolve as `host`;
-  only `docker exec` processes land in the node's `docker-<id>.scope`. Spikes 1.2 and 1.3 prove
-  or correct each of these points.
+- k3s inside the node container uses the cgroupfs driver (`SystemdCgroup = false` in its
+  containerd config; the node's PID 1 is in the cgroup `/init`). Spikes 1.2 and 1.3 measured, on
+  2026-12-02, how the container plugin 0.7.6 resolves each kind of process:
+  - pod processes: `container.type` `containerd`, `k8s.ns.name` and `k8s.pod.name` equal to the
+    pod's, `container.id` equal to the first 12 characters of the pod's `containerID`;
+  - processes that k3s and containerd start themselves (runc, containerd-shim, CNI calls) and
+    `docker exec` processes in the node container: `container.id` equal to the node container's
+    12-character Docker ID, no `container.type` (the plugin has no Docker socket in the node) and
+    no `k8s.ns.name`. They do not resolve as `host`;
+  - a pod sandbox's `pause` process: its own container ID, but no type and no namespace;
+  - host processes outside any container: `container.id` `host`.
 - The kubelet rotates container logs (k3s default: 10 MiB per file), and `kubectl logs` reads only
   the current file. On a long-running platform, Falco's start-up lines therefore disappear from
   `kubectl logs`.
@@ -161,15 +165,17 @@ add-progressive-delivery creates `argo-rollouts`.
 
 ### Interfaces we use from earlier changes
 
-These changes are authored in parallel. The values below come from their designs as of
-2026-12-01. Task 1.1 confirms each one against the merged or final designs, and adjusts names in
-this change's files.
+These changes were authored in parallel. Task 1.1 confirmed each row on 2026-12-02 against the
+merged code and the archived specs (bootstrap-repository, add-platform-foundation,
+add-openchoreo-core, add-policy-guardrails, add-observability and add-progressive-delivery are
+merged; add-team-tenancy and add-capstone-demo are still changes). Where the merged code differs
+from the row, the row says so; the code wins.
 
 | Interface | From | Used for |
 |---|---|---|
 | `versions.env`: `<TOOL>_VERSION` and `<TOOL>_SHA256_LINUX_AMD64` keys, groups `TOOLS_CHECK` and `TOOLS_SERVER` | bootstrap-repository | Every pin in D1. `yq` 4.54.3 is already in `TOOLS_CHECK` |
 | Pinned `helm` 4.3.2 in both `TOOLS_CHECK` and `TOOLS_SERVER` | add-openchoreo-core | Render tests and installs (D13) |
-| Server-recipe contract: `[group('server')]`, `[positional-arguments]`, body `@scripts/on-server.sh {{ recipe_name() }} "$@"`, an executable `scripts/<recipe>.sh` and its test; enforced by `check-justfile` | bootstrap-repository (D2, D3, D16) | Every server recipe (D13) |
+| Server-recipe contract: `[group('server')]`, `[positional-arguments]`, body `@scripts/on-server.sh {{ recipe_name() }} "$@"`; `on-server.sh` resolves `scripts/<recipe>.sh`, else the single `scripts/*/<recipe>.sh`; enforced by `check-justfile`, which allows a second group (add-progressive-delivery uses one). Every `scripts/**/*.sh` needs `tests/<path>.bats` or a `# covers:` line (`check-lint script-tests`) | bootstrap-repository (D2, D3, D16) | Every server recipe (D13). As built: the implementations are `scripts/runtime-security/<recipe>.sh` themselves, like every sibling layer; there are no thin `scripts/<recipe>.sh` entry scripts |
 | New offline checks are `check-<noun>` recipes added to `check`'s dependencies; `check-tests` runs `bats --recursive tests`, so `tests/runtime-security/` also runs there | bootstrap-repository (D9, D17) | `check-runtime-security` (D13) |
 | Layer recipes in `just/<layer>.just`, imported by the root `justfile` | add-openchoreo-core, add-team-tenancy | `just/runtime-security.just` (D13) |
 | `export-diagrams`: every page of `docs/*.drawio` to `docs/<base>-<page slug>.png` | bootstrap-repository | The alert-path diagram (D14) |
@@ -178,11 +184,11 @@ this change's files.
 | k3d node labels `k3d.cluster=oss-platform` and `k3d.role=server` | add-platform-foundation | BTF check and the node-process check |
 | No port registry row for a Falcosidekick UI (C5) | add-platform-foundation | Nothing is published here (D7) |
 | `platform/openchoreo/namespaces.yaml` `systemNamespaces` | add-openchoreo-core (D12) | D5 list and its offline coverage test |
-| `platform/gatekeeper/config.yaml` exclusion list; label scope on `openchoreo.dev/environment` | add-policy-guardrails (D3) | D5 coverage test; D10 |
-| Bring-up recipe `create-platform` (add-openchoreo-core), extended by appending: `apply-policies`, then `install-falco`; add-observability later appends `install-observability` and a second `install-falco` (its D16) | add-openchoreo-core, add-policy-guardrails, add-observability | D11 and the Migration Plan |
-| `promql.sh query --via apiserver` / `just query-prometheus`; Grafana dashboard contract (`grafana_dashboard`, `grafana_folder`, watches `falco-system`) | add-observability | D11 |
-| The `VERIFY_ROWS` v1 JSON row format and `skip_check` | add-platform-foundation (D11) | D9 output |
-| Layer registry `verify/layers.toml` and `verify/masterplan-labels.txt` (a later change; it registers this layer) | add-capstone-demo (D1, D13) | D14 labels |
+| `platform/gatekeeper/config.yaml` exclusion list (as merged: `kube-*`, `gatekeeper-system`, `openchoreo-*`, `cert-manager`, `external-secrets`, `thunder`, `openbao`, `oss-platform-*`, `argo-rollouts`, `falco-system`, `monitoring`); label scope on `openchoreo.dev/environment` (staging and production; `ns-must-have-gk` matches only `gk-demo-*`) | add-policy-guardrails (D3) | D5 coverage test; D10 |
+| Bring-up recipe `create-platform` (add-openchoreo-core, `scripts/openchoreo/create-platform.sh`). As merged it runs `apply-policies`, `install-observability`, then `install-progressive-delivery`, with a comment reserving both Falco steps for this change | add-openchoreo-core, add-policy-guardrails, add-observability, add-progressive-delivery | D11 and the Migration Plan. As built: this change inserts `install-falco` after `apply-policies` and again after `install-observability`, before `install-progressive-delivery` |
+| `promql.sh query --via apiserver` (output: one line `<labels JSON><TAB><value>` per series) / `just query-prometheus`; Grafana dashboard contract (`grafana_dashboard: "1"`, `grafana_folder`, the loader watches `monitoring` and `falco-system`); Prometheus pods labelled `app.kubernetes.io/name: prometheus`, `operator.prometheus.io/name: openchoreo-observability`; its NetworkPolicy spike proved that node traffic (kubelet probes, the API server proxy) passes kube-router without a rule | add-observability | D11 |
+| `scripts/lib/report.sh`: `PASS <id>`, `FAIL <id>: <first line of the reason>`, `SKIP <id>: <reason>`, the summary `<n> passed, <n> failed[, <n> warned][, <n> skipped]`, a failed check's further lines indented on stderr, and the `VERIFY_ROWS` v1 row `{"v":1,"check":…,"status":…,"seconds":<integer>,"detail":…}` with an empty detail for a pass | add-platform-foundation (D11) | D9 output |
+| Layer registry `verify/layers.toml` and `verify/masterplan-labels.txt` (a later change; it registers this layer). Its design lists 13 of this layer's IDs (no `system-namespaces-covered`, `no-shell-alert-without-tty` or `sidekick-isolated`) and `namespace:falco-test` as the sweep | add-capstone-demo (D1, D13) | D14 labels; add-capstone-demo extends its list to the 16 IDs (Workflow follow-up) |
 
 ## Goals / Non-Goals
 
@@ -242,7 +248,7 @@ from Docker Hub, resolved on 2026-12-01.
 | `FALCO_RULES_REF` | `ghcr.io/falcosecurity/rules/falco-rules:5.2.0@sha256:213c9bb201088fa23e7fe51e595ce52292ff55fa7a4d43b2628287f92b1d66d0` (tag only if spike 1.7 finds falcoctl rejects the digest) |
 | `FALCO_RULES_FILE_URL` | `https://raw.githubusercontent.com/falcosecurity/rules/falco-rules-5.2.0/rules/falco_rules.yaml` |
 | `FALCO_RULES_FILE_SHA256` | `30a1a60263ab97650c851011468da03b17fc0096a7cfa3b6686eba5de73b865b` |
-| `FALCO_CONTAINER_PLUGIN_REF` | `ghcr.io/falcosecurity/plugins/plugin/container:0.7.6@sha256:<resolved in spike 1.7>` |
+| `FALCO_CONTAINER_PLUGIN_REF` | `ghcr.io/falcosecurity/plugins/plugin/container:0.7.6@sha256:b754131d80b2487aa1438087738d7ec096a70f29473cecd03cf14bfa8e29df1a` (the multi-arch index, resolved in spike 1.7) |
 | `FALCO_TEST_IMAGE` | `docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec` |
 
 No new tool pin is added here: `helm` and `yq` come from earlier changes (D13).
@@ -265,6 +271,12 @@ to enforce the kernel prerequisite.
   capabilities). Not verified inside a nested container. The gain is small, because the k3d node
   is itself a privileged container. This is left as a later hardening step.
 
+**Outcome (spike 1.2, 2026-12-02).** Chart 9.2.2 with `modern_ebpf` ran in the k3d node on kernel
+7.0.0-38: the log showed `Falco version: 0.45.2` and `Opening 'syscall' source with modern BPF
+probe`, with `libpman: disabled BPF iterators (not running in the root PID namespace …)` and a few
+`failure while attaching TOCTOU mitigation program` lines, both harmless (detection continues).
+No variable from the fallback list (`disableIterators`, chart 9.2.1, the metacollector) was needed.
+
 **Consequence.** The Falco pod is privileged inside a privileged node container on the host
 kernel. Anyone who controls a pod in `falco-system`, or can change the Falco DaemonSet, controls
 the server as root. `docs/runtime-security.md` states this, and the namespace stays
@@ -277,13 +289,17 @@ signatures. We set `falcoctl.artifact.follow.enabled: false`, so rules never cha
 installs. The Falco pod then runs one container (`falco`) plus the `falcoctl-artifact-install` init
 container.
 
-- Both references are pinned by digest when spike 1.7 confirms that falcoctl 0.14.3 accepts them
-  (its README documents digest references). If it does not, they stay tag-pinned and falcoctl's
-  signature verification is the integrity control, which the docs say. Either way, spike 1.7
-  checks once that the OCI layer's `falco_rules.yaml` hashes to `FALCO_RULES_FILE_SHA256`, so the
-  file the offline lint validates is the file the cluster loads.
-- Spike 1.7 also records which container plugin version falcoctl actually installs. The rules
-  artefact declares a plugin dependency, and the installed version must equal the pin.
+- Both references are pinned by digest. Spike 1.7 (2026-12-02) confirmed that falcoctl 0.14.3
+  accepts `name:tag@sha256:…` (it pulls `name@sha256:…`), verifies both signatures, and installs
+  `container-0.7.6`. The OCI layer's `falco_rules.yaml` hashes to `FALCO_RULES_FILE_SHA256`, the
+  same file as the git tag the offline lint downloads, so the file the lint validates is the file
+  the cluster loads. The pinned Falco 0.45.2 image bundles the same ruleset file and container
+  plugin 0.7.6.
+- The rules artefact's config declares only `engine_version_semver` 0.57.0; the plugin
+  requirement (`container` 0.4.0) is inside the rules file. Falco's `/versions` reports the
+  loaded plugin, and `falco-driver` checks it equals the pinned tag.
+- The follow refs are pinned to the same reference although the follow sidecar is off, so the
+  rendered falcoctl config holds no floating `falco-rules:5`.
 - **Alternative: the chart default (`falco-rules:5` and a weekly follow sidecar).** Rejected: it
   brings silent rule changes and non-reproducible alerts.
 - **Alternative: vendoring the 1,278-line stable ruleset into the repository.** Rejected: a large
@@ -344,16 +360,20 @@ stable macros (`spawned_process`, `container`, `shell_procs`, `container_entrypo
 - macro: oss_platform_build_namespace
   condition: (never_true)
 
-# Pod containers carry the namespace from their CRI labels. k3d node-level processes started by
-# docker exec, and other host containers, have none. Adjusted by spike 1.3.
+# Pod containers carry the namespace from their CRI labels. k3d node-level processes (docker
+# exec, and what k3s and containerd start) resolve with the node's Docker ID and no namespace
+# (spike 1.3), so this macro alone keeps them out.
 - macro: oss_platform_pod_container
   condition: (container and k8s.ns.name exists)
 - macro: oss_platform_workload
   condition: (oss_platform_pod_container and not oss_platform_system_namespace)
-- macro: oss_platform_exempt
-  condition: (oss_platform_system_namespace or (container and not oss_platform_pod_container))
 
-# Hook for future, reviewed exceptions (extend with override: condition: append).
+# runc's exec helper ("6 init", parent runc), seen live on 2026-12-02 for every kubectl exec into
+# a root container (see below).
+- macro: oss_platform_runc_exec_init
+  condition: (proc.pname = runc and proc.args = init)
+
+# Hook for future, reviewed exceptions (extend with override: condition: replace).
 - macro: oss_platform_expected_root_process
   condition: (never_true)
 
@@ -376,7 +396,8 @@ stable macros (`spawned_process`, `container`, `shell_procs`, `container_entrypo
   desc: A process started as UID 0 in a team workload container. Guardrails deny root in policed namespaces.
   condition: >
     spawned_process and oss_platform_workload and user.uid = 0
-    and not oss_platform_build_namespace and not oss_platform_expected_root_process
+    and not oss_platform_runc_exec_init and not oss_platform_build_namespace
+    and not oss_platform_expected_root_process
   output: >
     Root process in workload container (ns=%k8s.ns.name pod=%k8s.pod.name
     container=%container.name id=%container.id image=%container.image.repository:%container.image.tag
@@ -418,15 +439,24 @@ stable macros (`spawned_process`, `container`, `shell_procs`, `container_entrypo
   …), tuning replaces that macro. No tuning is written in advance: the kind-era drop-and-execute
   noise came from kind's OCI hook, which k3d does not have. Task 3.3 adds entries only from the
   1.5 capture.
-- Otherwise we use `override: condition: append` with `and not oss_platform_exempt`. Only use this
-  for rules whose condition is a plain chain of `and` clauses, because appended text binds to the
-  last `or` clause.
-- **Host-level processes are not exempted wholesale.** If spike 1.3 confirms that processes k3s
-  and containerd start resolve as `host`, `oss_platform_exempt` does not cover them. Stable
-  WARNING+ alerts from host-level processes are then accepted: they are shown by
-  `show-alerts … all`, and they are outside the noise budget, which counts only the listed
-  namespaces. If the 1.5 capture shows a stable rule firing for a k3s or containerd process, task
-  3.3 adds a narrow, evidenced macro (for example the k3s binary's path), never `not container`.
+- Otherwise we use `override: condition: append` with `and not oss_platform_system_namespace`
+  (plus, if a node process is the source, a narrow evidenced macro). Only use this for rules whose
+  condition is a plain chain of `and` clauses, because appended text binds to the last `or`
+  clause. As built there is no combined `oss_platform_exempt` macro: the 1.5 capture needed no
+  stable-rule tuning, and Falco warns about an unused macro.
+- **Host-level processes are not exempted wholesale.** Spike 1.3 showed that the processes k3s
+  and containerd start resolve with the node container's Docker ID and no namespace (not `host`),
+  so the platform rules already skip them through `oss_platform_pod_container`. Stable WARNING+
+  alerts from node or host processes are accepted: they are shown by `show-alerts … all`, and
+  they are outside the noise budget, which counts only the listed namespaces. The 1.5 capture
+  (14 minutes idle and a sample component deploy, 2026-12-02) showed no stable alert at all, so
+  task 3.3 added no tuning.
+- **runc's exec helper (live evidence, 2026-12-02).** For every `kubectl exec` into a root
+  container, runc re-executes itself inside the container before it starts the requested command:
+  `proc.name` `6`, command line `6 init`, parent `runc`, UID 0, with the pod's namespace. The root
+  rule reported it beside the real command, two alerts per exec. `oss_platform_runc_exec_init`
+  (`proc.pname = runc and proc.args = init`) exempts exactly that shape; the blind spot is a
+  process run as `<anything> init` by a parent named `runc`, which itself raises the root alert.
 - We disable a rule through `falco.rules` only as a last resort, with the reason recorded in
   `docs/runtime-security.md`.
 - The offline lint (D13) fails when a name that starts with `oss_platform_` is used in a
@@ -454,10 +484,12 @@ Alternatives considered:
 is already in the chart's default socket list, and the chart mounts its directory. Its `create`
 hook fetches metadata before a container's first process starts.
 
-Because the k3d node's cgroup layout differs from the kind lab (Context), spike 1.2 requires exact
+Because the k3d node's cgroup layout differs from the kind lab (Context), spike 1.2 required exact
 values, not just present fields: `k8s.ns.name` and `k8s.pod.name` equal to the scratch pod's, and
 `container.id` equal to the first 12 characters of its `status.containerStatuses[0].containerID`.
-It records `container.type`.
+All three held on 2026-12-02 with chart 9.2.2 and `disableIterators` left at its default
+(`container.type` `containerd`), so no fallback was taken. The live test also matches every
+alert to the probe's container ID.
 
 - **Alternative: `k8s-metacollector` with the `k8smeta` plugin.** Rejected: an extra Deployment and
   gRPC stream, only to get Deployment-level fields the rules do not use. It is the fallback if
@@ -481,10 +513,11 @@ We configure no outputs; the Prometheus endpoint is always served.
     `operator.prometheus.io/name: openchoreo-observability`) in `openchoreo-observability-plane`.
 
   API-server-proxy traffic and kubelet probes come from the node itself, which k3s's embedded
-  kube-router accepts. add-observability's spike 1.4 proves this for its own policy; this change
-  proves it again in task 4.4, because it lands first. **Fallback:** add an `ipBlock` for the
-  node's InternalIP `/32`. The live check `sidekick-isolated` shows that a pod in `falco-test`
-  cannot reach port 2801.
+  kube-router accepts. Task 4.4 proved it on 2026-12-02: `/ping` through the proxy answered `pong`
+  and the pod stayed Ready with the policy in place, so the `ipBlock` fallback was not needed. The
+  live check `sidekick-isolated` shows that a pod in `falco-test` cannot reach port 2801 (kube-router
+  rejects the connection, so it fails in about one second); with the policy deleted the same
+  request answered `pong`. The policy also carries `app.kubernetes.io/managed-by: oss-platform`.
 - `helm test` is never run, and its hook is not rendered (D13).
 - The foundation's port registry has no row for a Falcosidekick UI (its contract C5). The UI stays
   off and there is no `open-falcosidekick-ui` recipe. `no-exposure` asserts that no Service in
@@ -589,6 +622,9 @@ check IDs are a stable interface: add-capstone-demo's layer registry declares th
 | `exempt-node-process` | `docker exec <node> sh -c 'true oss-platform-selftest-<run id>-d'` in the k3d server node (labels `k3d.cluster=oss-platform`, `k3d.role=server`). Pass only if the self-test alert arrives with the `container.id` that spike 1.3 recorded for node execs, and neither platform rule fires for its PID. |
 | `forwarding` | `SKIP` when forwarding is off or no Prometheus exists; otherwise the D11 query. |
 
+The chart names its ConfigMaps after the release (task 4.1): `falco` holds `falco.yaml`, and
+`falco-rules` holds the custom rules under the key `oss-platform-rules.yaml`.
+
 The noise-budget check reads the system-namespace list from the rules file with
 `yq -o=json`, so there is no second copy of the list. A unit test runs the same reader on the
 committed rules file and checks that it returns the list the macro uses.
@@ -597,12 +633,14 @@ committed rules file and checks that it returns the list the macro uses.
 confirms the exact format and whether it has a skip status). A unit test compares the Python
 output with `report.sh` output for the same results. When `VERIFY_ROWS` is set, each check also
 appends a v1 row to that file:
-`{"v":1,"check":"<id>","status":"pass|fail|skip","seconds":<float>,"detail":"…"}`. So
+`{"v":1,"check":"<id>","status":"pass|fail|skip","seconds":<integer>,"detail":"…"}`, byte for byte
+as `report.sh` writes it (an empty detail for a pass; a pass's detail goes to stderr). So
 add-capstone-demo can register the layer as `rows` without editing this layer's code.
 
-**Positive-control fallback.** If spike 1.3 shows that `docker exec` processes in the node resolve
-as `host`, the self-test rule gains a clause `or (not container and proc.pname = <the exec parent
-recorded in 1.3>)`, and `exempt-node-process` expects `container.id` `host`.
+**Positive control in the node.** Spike 1.3 showed that `docker exec` processes in the node resolve
+with the node container's Docker ID (not `host`), so the self-test rule needs no extra clause, and
+`exempt-node-process` expects the first 12 characters of `docker inspect -f '{{.Id}}'` of the
+node container.
 
 `start-falco-demo` creates a pod named `falco-demo-<run id>` the same way. It then runs
 `kubectl exec -it … -- sh` attached to the operator's terminal. When the shell exits, it prints
@@ -640,6 +678,9 @@ edits no constraint, no scope and no `Config` entry.
 - `app.kubernetes.io/part-of: oss-platform`
 - `app.kubernetes.io/component: runtime-security`
 - `pod-security.kubernetes.io/enforce: privileged`, plus the matching `audit` and `warn` labels
+- `app.kubernetes.io/managed-by: oss-platform`, the mark the foundation's `ensure_namespace` puts on
+  every platform namespace (added as built; `falco-system` is in the Falco list, so the live
+  coverage check expects it)
 
 Checks:
 
@@ -682,11 +723,12 @@ environment variable, because bootstrap's delegation passes only arguments to th
     of the sidecar's target-directory annotation.
 - With `on` and a missing CRD, the install fails before Helm and names the CRD.
 - With `auto` and missing CRDs, the install prints a note.
-- **Bring-up order.** This change appends `install-falco` to `create-platform` after
-  `apply-policies`. add-observability appends `install-observability` and then `install-falco`
-  again (its D16), so on a fresh bring-up the second run's `auto` mode finds the CRDs. On a
-  cluster where Falco was installed before the observability layer, `install-falco` is re-run
-  once after `install-observability` (add-observability task 10.1).
+- **Bring-up order.** add-observability and add-progressive-delivery merged first, so this change
+  inserts both Falco steps itself: `install-falco` after `apply-policies`, and again after
+  `install-observability`, before `install-progressive-delivery`. On a fresh bring-up the second
+  run's `auto` mode finds the CRDs. On a cluster where Falco was installed before the observability
+  layer, `install-falco` is re-run once after `install-observability`. Switching forwarding on or
+  off changes only Falcosidekick's objects, never the Falco pod.
 - **The `forwarding` check** queries
   `sum(falcosecurity_falcosidekick_falco_events_total{k8s_pod_name="<this run's pod>"})` and needs a
   value above zero within 120 seconds. It uses `scripts/observability/promql.sh query --via apiserver`
@@ -727,46 +769,49 @@ that point, so log rotation cannot hide the line. `verify` does not depend on st
 
 The layout follows bootstrap's contract and the sibling layers:
 
-- server recipes are thin: each has an executable `scripts/<recipe>.sh` that `exec`s the layer's
-  implementation;
+- each recipe's implementation is `scripts/runtime-security/<recipe>.sh` itself, which
+  `on-server.sh` resolves as the single `scripts/*/<recipe>.sh` (task 1.1; every sibling layer does
+  the same, so there are no thin `scripts/<recipe>.sh` entry scripts);
 - manifests and values under `platform/runtime-security/`;
 - bash and standard-library Python under `scripts/runtime-security/`, reusing `scripts/lib/`;
 - bats and `unittest` suites under `tests/runtime-security/`, run by `check-runtime-security`;
 - nothing under `tools/`, which is bootstrap's uv project for check tooling.
 
 ```text
-just/runtime-security.just            recipes, imported by the root justfile (task 1.1 confirms)
+just/runtime-security.just            recipes, imported by the root justfile
 platform/runtime-security/
   namespace.yaml                      falco-system with labels (D10)
   networkpolicy-falcosidekick.yaml    D7
   falco/values.yaml                   non-version settings (below)
   falco/values-forwarding.yaml        D11 overlay
   falco/rules/oss-platform-rules.yaml D5
-scripts/
-  install-falco.sh  uninstall-falco.sh  show-alerts.sh            entry scripts: exec the layer script
-  test-runtime-detection.sh  verify-runtime-security.sh  start-falco-demo.sh
-  lint-falco-rules.sh                 entry for the lint
-  check-runtime-security.sh           lint-rules.sh, bats tests/runtime-security, unittest
 scripts/runtime-security/
   lib.sh                              pinned helm arguments from versions.env, chart fetch and sha256,
-                                      node container lookup (shared by install and render)
-  install.sh                          set -euo pipefail, sources scripts/lib: preflight (BTF, chart
-                                      sha256, helm version), forwarding mode, namespace, NetworkPolicy,
-                                      helm upgrade --install, rollout wait, rules-loaded wait
-  uninstall.sh                        helm uninstall --wait, delete the namespace
+                                      node container lookup, BTF and helm checks
+  install-falco.sh                    set -euo pipefail, sources scripts/lib: preflight (BTF, helm
+                                      version, chart sha256), forwarding mode, namespace,
+                                      NetworkPolicy, helm upgrade --install, rollout wait, rules wait
+  uninstall-falco.sh                  helm uninstall --wait, delete falco-test and falco-system
   show-alerts.sh                      D8
+  test-runtime-detection.sh           require_cluster, export versions.env, exec runtime_check.py test
+  verify-runtime-security.sh          the same for verify
+  start-falco-demo.sh                 the same for demo, after the terminal check
   render.sh                           helm template from the cached, verified chart (tests and review)
-  lint-rules.sh                       offline rules validation (below)
+  lint-falco-rules.sh                 offline rules validation (below)
+  check-runtime-security.sh           pins, lint, unittest and bats checks (report.sh lines)
   falco_alerts.py                     D8 formatter (module + CLI)
   runtime_check.py                    D9 test | verify | demo
 tests/runtime-security/
-  entry-scripts.bats                  each entry script execs its target with the arguments unchanged
+  fixture.bash                        shared set-up: real chart and rules caches, fake pins
+  check-runtime-security.bats         the pins check, failing unittest and bats cases
+  entry-scripts.bats                  the entry scripts hand over with the pins exported; show-alerts
+                                      and uninstall against fakes; the demo without a terminal
   install.bats                        stubbed docker/helm/kubectl: checksum mismatch, missing BTF and
                                       wrong helm stop before any cluster call; --forwarding on without
-                                      CRDs stops before helm
-  render.bats                         rendered manifests (task 4.1)
+                                      CRDs stops before helm; auto and off decide the overlay
+  render.bats                         rendered manifests (task 4.1, 7.1)
   namespaces.bats                     no environment label; guardrails Config entries; namespace
-                                      coverage against config.yaml and namespaces.yaml
+                                      coverage against config.yaml and namespaces.yaml; the docs
   lint.bats                           broken fixtures fail with the expected message
   pins.bats                           pins appear only in versions.env (openspec/ and docs/ excluded)
   test_falco_alerts.py                parsing, filtering, ordering, formatting
@@ -782,9 +827,8 @@ docs/runtime-security.md              how it works, exemptions, course mapping, 
                                       troubleshooting, forwarding
 docs/runtime-security.drawio          alert path and exemption boundary (D14)
 docs/runtime-security-alert-path.png  exported by just export-diagrams
-docs/adr/NNN-detect-runtime-threats-with-falco-modern-ebpf.md
+docs/adr/012-detect-runtime-threats-with-falco-modern-ebpf.md
 ```
-
 The Python test modules insert `scripts/runtime-security` into `sys.path` and run with
 `python3 -m unittest discover -s tests/runtime-security -p 'test_*.py'`, as the capstone suites
 do. No `__init__.py` is needed because the start directory is the top level.
@@ -794,17 +838,20 @@ do. No `__init__.py` is needed because the start directory is the top level.
 and bootstrap pins `yq` 4.54.3, which add-openchoreo-core also puts in `TOOLS_SERVER`. The server
 scripts call `yq` (the noise-budget reader); task 2.2 confirms it is in `TOOLS_SERVER` (adding it
 only if it is missing), reusing bootstrap's `YQ_VERSION` and
-`YQ_SHA256_LINUX_AMD64`. This change adds no tool pin of its own. `install.sh` fails unless
-`helm version` reports `HELM_VERSION`, with "run just setup-server".
+`YQ_SHA256_LINUX_AMD64`. Task 2.2 found both `helm` and `yq` already in both groups, so this
+change adds no tool pin of its own. `install-falco.sh` fails unless `helm version` reports
+`HELM_VERSION`, with "run just setup-server".
 
-**Offline lint** (`scripts/runtime-security/lint-rules.sh [file]`, default our rules file):
+**Offline lint** (`scripts/runtime-security/lint-falco-rules.sh [file]`, default our rules file):
 
 1. Download the pinned stable rules file to `~/.cache/oss-platform/falco/` and check its sha256
    against `FALCO_RULES_FILE_SHA256`.
-2. Run `falco -V <stable> -V <ours>` in the pinned Falco image, with the image's bundled container
-   plugin loaded (method confirmed by spike 1.6).
-3. Fail when an identifier starting with `oss_platform_` appears in a condition but is not defined
+2. Fail when an identifier starting with `oss_platform_` appears in a condition but is not defined
    as a list or macro in the file (yq plus grep).
+3. Run `falco -V <stable> -V <ours>` in the pinned Falco image (`docker run --network none`). Spike
+   1.6 confirmed that the image's config already loads its bundled container plugin 0.7.6, so the
+   `container.*` and `k8s.*` fields resolve and an undefined macro fails with `LOAD_ERR_VALIDATE`
+   naming the file; no in-pod validation is needed.
 
 **Render** (`scripts/runtime-security/render.sh [--forwarding]`) passes `--skip-tests` to every
 render, so the untagged Helm test hook never appears. With `--forwarding` it also passes
@@ -837,25 +884,27 @@ render, so the untagged Helm test hook never appears. With `--forwarding` it als
 - `--set-string falcoctl.image.tag=$FALCOCTL_VERSION@$FALCOCTL_IMAGE_DIGEST`
 - `--set-string falcosidekick.image.tag=$FALCOSIDEKICK_VERSION@$FALCOSIDEKICK_IMAGE_DIGEST`
 - `--set-json falcoctl.config.artifact.install.refs=["$FALCO_RULES_REF"]`
+- `--set-json falcoctl.config.artifact.follow.refs=["$FALCO_RULES_REF"]` (unused, pinned anyway)
 - `--set-string collectors.containerEngine.pluginRef=$FALCO_CONTAINER_PLUGIN_REF`
 - `--set-file customRules.oss-platform-rules\.yaml=…`
 
 The authoritative wait is `kubectl rollout status`, because Helm 4.3 changed how `--wait` works.
 
 **Recipes.** Every server recipe has `[group('server')]`, `[positional-arguments]`, the signature
-`<name> *args:` and the body `@scripts/on-server.sh {{ recipe_name() }} "$@"`. A second
-`runtime-security` group is added only if task 1.1 finds that `check-justfile` allows it.
+`<name> *args:` and the body `@scripts/on-server.sh {{ recipe_name() }} "$@"`. Task 1.1 found that
+`check-justfile` allows a second group, so every recipe of the layer but `check-runtime-security`
+also carries `[group('runtime-security')]`.
 
-| Recipe | Group | Entry script runs | Purpose |
+| Recipe | Group | Implementation | Purpose |
 |---|---|---|---|
-| `install-falco *args` | server | `scripts/runtime-security/install.sh "$@"` | Install or upgrade (idempotent). `--forwarding auto\|on\|off`. |
-| `uninstall-falco *args` | server | `scripts/runtime-security/uninstall.sh` | Remove the release and the namespace. |
+| `install-falco *args` | server | `scripts/runtime-security/install-falco.sh "$@"` | Install or upgrade (idempotent). `--forwarding auto\|on\|off`. |
+| `uninstall-falco *args` | server | `scripts/runtime-security/uninstall-falco.sh` | Remove the release and the namespace. |
 | `show-alerts *args` | server | `scripts/runtime-security/show-alerts.sh "$@"` | D8; positional `[since] [namespace] [scope]`. |
-| `test-runtime-detection *args` | server | `python3 scripts/runtime-security/runtime_check.py test` | D9 `test` |
-| `verify-runtime-security *args` | server | `python3 scripts/runtime-security/runtime_check.py verify` | D9 `verify` |
-| `start-falco-demo *args` | server, needs a TTY | `python3 scripts/runtime-security/runtime_check.py demo` | D9 `demo` |
-| `lint-falco-rules *args` | check | `scripts/runtime-security/lint-rules.sh "$@"` | Offline lint; needs Docker. |
-| `check-runtime-security` | check | `lint-rules.sh`, `bats tests/runtime-security`, the unittest command | Added to `check`'s dependencies. |
+| `test-runtime-detection *args` | server | `scripts/runtime-security/test-runtime-detection.sh`, then `runtime_check.py test` | D9 `test` |
+| `verify-runtime-security *args` | server | `scripts/runtime-security/verify-runtime-security.sh`, then `runtime_check.py verify` | D9 `verify` |
+| `start-falco-demo *args` | server, needs a TTY | `scripts/runtime-security/start-falco-demo.sh`, then `runtime_check.py demo` | D9 `demo` |
+| `lint-falco-rules *args` | check | `scripts/runtime-security/lint-falco-rules.sh "$@"` | Offline lint; needs Docker. |
+| `check-runtime-security` | check | `scripts/runtime-security/check-runtime-security.sh`: pins, the lint, the unittest command, `bats tests/runtime-security` | Added to `check`'s dependencies. |
 
 This change does not edit `check-lint` or `check-tests`. Caches live under `~/.cache/oss-platform/`,
 outside the synced tree, so a sync never deletes them.
@@ -874,8 +923,8 @@ outside the synced tree, so a sync never deletes them.
   | Terminal shell in container | Interactive shell in workload container | NOTICE upstream (below the floor) and not scoped to team namespaces |
   | Container Running as Root | Root process in workload container | Not scoped to team namespaces; its CRITICAL sibling was shadowed under `first` matching |
 
-- **ADR.** One decision, per bootstrap D15: `NNN-detect-runtime-threats-with-falco-modern-ebpf.md`,
-  "ADR NNN: Detect runtime threats with Falco on the modern eBPF probe". A single alternatives
+- **ADR.** One decision, per bootstrap D15: `012-detect-runtime-threats-with-falco-modern-ebpf.md`,
+  "ADR 012: Detect runtime threats with Falco on the modern eBPF probe". A single alternatives
   table covers kmod, `auto`, the operator chart and no runtime detection. Owner and Deciders are
   `u-ways`, and every claim links a public source. The floor, matching and exemption choices stay
   in `docs/runtime-security.md`.
@@ -938,15 +987,21 @@ outside the synced tree, so a sync never deletes them.
   Falcosidekick restart clears its copy.
 - **Event drops under load.** On a 16-vCPU host with one node this is unlikely. The Falco pod has
   no CPU limit. `docs/runtime-security.md` shows how to find drop messages in the log.
+- **Falcosidekick down blocks every Falco output** (found live, 2026-12-02). Falco's outputs share
+  one queue: with Falcosidekick scaled to 0, Falco logged `"http" output timeout, all output
+  channels are blocked` and stopped writing alerts to stdout too, until Falcosidekick was back.
+  Mitigation: one Falcosidekick replica whose rolling update surges a new pod before the old one
+  stops; `sidekick-ping` and `sidekick-counted` fail while it is down, and the docs show how to
+  restart it. A second replica or an asynchronous output is a later option.
 
 ## Migration Plan
 
 1. This change runs after add-policy-guardrails. On an existing cluster, run `just install-falco`
    and then `just verify-runtime-security`. No guardrail change is needed (D10).
-2. The platform bring-up recipe `create-platform` calls `install-falco` after `apply-policies`;
-   add-observability later appends `install-observability` and a second `install-falco`, so
-   `auto` forwarding finds the CRDs. If Falco was installed before the observability layer,
-   re-run `just install-falco` once after it.
+2. The platform bring-up recipe `create-platform` calls `install-falco` after `apply-policies`
+   and again after `install-observability` (both inserted by this change), so `auto` forwarding
+   finds the CRDs. If Falco was installed before the observability layer, re-run
+   `just install-falco` once after it.
 3. Rollback:
    - To undo a bad upgrade, run `helm rollback falco -n falco-system`.
    - To remove the layer, run `just uninstall-falco`.
