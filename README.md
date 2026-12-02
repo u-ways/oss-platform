@@ -121,7 +121,7 @@ Done once its change is archived.
 | `add-runtime-security` | Falco on the modern eBPF probe with Falcosidekick, namespace-scoped platform rules, alert retrieval, an unattended live detection test and forwarding to observability | Done |
 | `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Done |
 | `add-progressive-delivery` | Argo Rollouts canaries through the `rollout-service` component type, Prometheus analysis with automatic and fail-safe rollback, releases recorded in git, the canary drill | Done |
-| `add-team-tenancy` | Teams as code, reconciled by a small level-triggered controller into OpenChoreo namespaces, projects, cells with quotas and default-deny ingress, access bindings and ThunderID groups, with guarded removal | Planned |
+| `add-team-tenancy` | Teams as code, reconciled by a small level-triggered controller into OpenChoreo namespaces, projects, cells with quotas and default-deny ingress, access bindings and ThunderID groups, with guarded removal | Done |
 | `add-osp-cli` | The `osp` developer CLI: create, own and register apps | Planned |
 | `add-capstone-demo` | End-to-end capstone proof, demo script and retrospective | Planned |
 
