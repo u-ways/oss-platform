@@ -106,6 +106,7 @@ ALERT_WAIT = 60
 COUNT_WAIT = 60
 FORWARD_WAIT = 120
 DEMO_WAIT = 30
+DEMO_POD_SECONDS = 3600  # the demo shell's pod outlives a long walkthrough
 POLL = 2
 
 POLICED_MESSAGE = "runtime test needs an unpoliced namespace"
@@ -717,8 +718,8 @@ class Session:
         if result.returncode != 0:
             raise Fail(f"{POLICED_MESSAGE}: {first_line(result.stderr or result.stdout)}")
 
-    def start_pod(self, name: str) -> dict[str, Any]:
-        manifest = pod_manifest(name, self.test_image)
+    def start_pod(self, name: str, sleep_seconds: int = 600) -> dict[str, Any]:
+        manifest = pod_manifest(name, self.test_image, sleep_seconds)
         self.admission_preflight(manifest)
         self.shell.kubectl("create", "-f", "-", input=json.dumps(manifest))
         self.shell.kubectl("-n", TEST_NS, "wait", "--for=condition=Ready", f"pod/{name}", "--timeout=120s", timeout=150)
@@ -936,7 +937,7 @@ def run_demo(session: Session, stdin: TextIO, out: TextIO, err: TextIO,
     try:
         session.falco_ready()
         session.create_test_namespace()
-        session.start_pod(session.pod)
+        session.start_pod(session.pod, DEMO_POD_SECONDS)
         t0 = session.shell.now() - timedelta(seconds=1)
         out.write(f"A root shell in {TEST_NS}/{session.pod} (Falco is watching). Try whoami, then exit.\n")
         out.flush()
