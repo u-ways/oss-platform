@@ -15,6 +15,8 @@
 #   RS_NS, RS_RELEASE        falco-system, falco
 #   RS_DAEMONSET             falco; RS_SIDEKICK, the Falcosidekick Deployment and Service
 #   RS_FALCO_SELECTOR        the label of the Falco pods
+#   RS_ARTIFACTS_ANNOTATION  oss-platform.dev/artifacts: the pod annotation that carries a hash of
+#                            the ruleset and container plugin references (design D12)
 #   RS_CHART_CACHE           verified chart archives (OSS_CHART_CACHE; ~/.cache/oss-platform/charts)
 #   RS_FALCO_CACHE           the stable rules file of the offline lint (OSS_FALCO_CACHE;
 #                            ~/.cache/oss-platform/falco)
@@ -30,7 +32,11 @@
 #                            image, the ruleset and the container plugin from versions.env, and
 #                            load the rules file (default RS_RULES_FILE) as RS_RULES_KEY. The
 #                            follow refs are pinned too, although the follow sidecar is off, so
-#                            the rendered falcoctl config holds no floating reference
+#                            the rendered falcoctl config holds no floating reference. The chart
+#                            puts both references only in the falcoctl ConfigMap, which no pod
+#                            annotation checksums, so RS_ARTIFACTS_ANNOTATION carries their hash:
+#                            a new reference changes the pod template and replaces the pods
+#   rs_artifacts_hash        print the sha256 of FALCO_RULES_REF and FALCO_CONTAINER_PLUGIN_REF
 #   rs_node_container        print the name of the k3d server node container (labels
 #                            k3d.cluster=oss-platform and k3d.role=server); die unless there is
 #                            exactly one
@@ -52,6 +58,7 @@
   RS_DAEMONSET=falco
   RS_SIDEKICK=falco-falcosidekick
   RS_FALCO_SELECTOR=app.kubernetes.io/name=falco,app.kubernetes.io/instance=falco
+  RS_ARTIFACTS_ANNOTATION=oss-platform.dev/artifacts
   RS_CHART_CACHE="${OSS_CHART_CACHE:-$HOME/.cache/oss-platform/charts}"
   RS_FALCO_CACHE="${OSS_FALCO_CACHE:-$HOME/.cache/oss-platform/falco}"
   RS_KEYS=(FALCO_CHART_REPO FALCO_CHART_VERSION FALCO_CHART_SHA256 FALCO_VERSION FALCO_IMAGE_DIGEST
@@ -86,9 +93,14 @@ rs_chart_archive() {
   printf '%s\n' "$archive"
 }
 
+rs_artifacts_hash() {
+  printf '%s\n' "$FALCO_RULES_REF" "$FALCO_CONTAINER_PLUGIN_REF" | sha256sum | cut -c1-64
+}
+
 rs_helm_args() {
-  local rules="${1:-$RS_RULES_FILE}"
+  local rules="${1:-$RS_RULES_FILE}" artifacts
   [[ -f "$rules" ]] || die "rules file not found: $rules"
+  artifacts="$(rs_artifacts_hash)"
   # shellcheck disable=SC2034 # read by the caller
   RS_HELM_ARGS=(
     --set-string "image.tag=$FALCO_VERSION@$FALCO_IMAGE_DIGEST"
@@ -98,6 +110,7 @@ rs_helm_args() {
     --set-json "falcoctl.config.artifact.follow.refs=[\"$FALCO_RULES_REF\"]"
     --set-string "collectors.containerEngine.pluginRef=$FALCO_CONTAINER_PLUGIN_REF"
     --set-file "customRules.${RS_RULES_KEY//./\\.}=$rules"
+    --set-string "podAnnotations.${RS_ARTIFACTS_ANNOTATION//./\\.}=$artifacts"
   )
 }
 

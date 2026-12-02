@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 # Tests for scripts/runtime-security/render.sh and lib.sh (tasks 4.1 and 7.1): the release as
-# `just install-falco` installs it, rendered from the verified chart with the pinned arguments.
+# `just install-falco` installs it, rendered from the verified chart with the pinned arguments, and
+# the manifests installed beside it (both NetworkPolicies) and kept out of it (no port).
 # covers: scripts/runtime-security/lib.sh
 
 load ../helpers
@@ -103,6 +104,30 @@ falco_yaml() {
   [ "$before" != "$after" ]
 }
 
+@test "the artefacts pod annotation changes when the ruleset reference changes" {
+  versions="$BATS_TEST_TMPDIR/versions.env"
+  sed 's|^FALCO_RULES_REF=\(.*\):\([^:@]*\)@sha256:.*$|FALCO_RULES_REF=\1:9.9.9@sha256:'"$(rs_hex 9)"'|' \
+    "$REPO_ROOT/versions.env" >"$versions"
+  [ "$(grep -c "^FALCO_RULES_REF=.*:9.9.9@sha256:$(rs_hex 9)\$" "$versions")" -eq 1 ]
+  annotations() { yq -o=json -I=0 'select(.kind == "DaemonSet") | .spec.template.metadata.annotations' "$1"; }
+  before="$(annotations "$BASE")"
+  after="$(OSS_PLATFORM_VERSIONS_FILE="$versions" "$REPO_ROOT/scripts/runtime-security/render.sh" >"$BATS_TEST_TMPDIR/new.yaml" &&
+    annotations "$BATS_TEST_TMPDIR/new.yaml")"
+  old="$(jq -r '.["oss-platform.dev/artifacts"]' <<<"$before")" new="$(jq -r '.["oss-platform.dev/artifacts"]' <<<"$after")"
+  [[ "$old" =~ ^[0-9a-f]{64}$ && "$new" =~ ^[0-9a-f]{64}$ ]]
+  [ "$old" != "$new" ]
+  # the chart's own checksums do not see the reference: only the annotation rolls the pods
+  [ "$(jq -c 'del(.["oss-platform.dev/artifacts"])' <<<"$before")" = "$(jq -c 'del(.["oss-platform.dev/artifacts"])' <<<"$after")" ]
+}
+
+@test "Falcosidekick runs non-root, read-only, without capabilities or privilege escalation" {
+  spec="$(yq -o=json -I=0 'select(.kind == "Deployment" and .metadata.name == "falco-falcosidekick") | .spec.template.spec' "$BASE")"
+  jq -e '.securityContext | .runAsNonRoot == true and .runAsUser == 1234 and .fsGroup == 1234
+    and .seccompProfile.type == "RuntimeDefault"' <<<"$spec"
+  jq -e '.containers[0].securityContext | .allowPrivilegeEscalation == false and .readOnlyRootFilesystem == true
+    and .capabilities.drop == ["ALL"]' <<<"$spec"
+}
+
 @test "Falco has requests, a 1Gi memory limit and no CPU limit; Falcosidekick has a memory limit" {
   resources="$(yq 'select(.kind == "DaemonSet") | .spec.template.spec.containers[0].resources' "$BASE")"
   [ "$(yq '.limits.memory' <<<"$resources")" = 1Gi ]
@@ -118,6 +143,20 @@ falco_yaml() {
   yq -o=json -I=0 '.spec.podSelector.matchLabels' "$policy" | jq -e --argjson pod "$sidekick" 'to_entries | all($pod[.key] == .value)'
   yq -o=json -I=0 '.spec.ingress[0].from[0].podSelector.matchLabels' "$policy" | jq -e --argjson pod "$falco" 'to_entries | all($pod[.key] == .value)'
   [ "$(yq '.spec.ingress[].ports[].port' "$policy" | sort -u)" = 2801 ]
+}
+
+@test "the Falco NetworkPolicy selects the rendered Falco pods and admits nothing" {
+  policy="$REPO_ROOT/platform/runtime-security/networkpolicy-falco.yaml"
+  falco="$(yq -o=json -I=0 'select(.kind == "DaemonSet") | .spec.template.metadata.labels' "$BASE")"
+  yq -o=json -I=0 '.spec.podSelector.matchLabels' "$policy" | jq -e --argjson pod "$falco" 'length > 0 and (to_entries | all($pod[.key] == .value))'
+  [ "$(yq -o=json -I=0 '.spec.policyTypes' "$policy")" = '["Ingress"]' ]
+  [ "$(yq '.spec.ingress' "$policy")" = null ]
+  [ "$(yq '.metadata.namespace' "$policy")" = falco-system ]
+}
+
+@test "the port registry has no Falco or Falcosidekick row" {
+  run grep -qiE 'falco|sidekick' "$REPO_ROOT/platform/foundation/ports.tsv"
+  [ "$status" -eq 1 ]
 }
 
 @test "with forwarding: a ServiceMonitor, a PrometheusRule and the dashboard in the Security folder" {
