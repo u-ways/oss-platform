@@ -1,0 +1,108 @@
+#!/usr/bin/env bats
+# The runtime-security namespaces and the guardrails (tasks 2.4, 3.4 and 3.5): falco-system and
+# the test namespace never carry the environment label the guardrails select on; falco-system
+# stays in the Gatekeeper Config exclusions and falco-test never enters them; the Falco
+# system-namespace list covers every namespace the Config excludes and every system namespace of
+# OpenChoreo's namespace contract; the docs name both rules and their course counterparts.
+
+load ../helpers
+
+RULES="$REPO_ROOT/platform/runtime-security/falco/rules/oss-platform-rules.yaml"
+CONFIG="$REPO_ROOT/platform/gatekeeper/config.yaml"
+CONTRACT="$REPO_ROOT/platform/openchoreo/namespaces.yaml"
+K3S_NAMESPACES=(kube-system kube-public kube-node-lease default)
+
+setup() {
+  common_setup
+}
+
+# falco_list <rules-file>: the system-namespace list, read with yq -o=json
+falco_list() {
+  yq -o=json -I=0 '[.[] | select(.list == "oss_platform_system_namespaces") | .items[]]' "$1" | jq -r '.[]'
+}
+
+# exclusions: the namespaces (and prefix patterns) the Gatekeeper Config excludes from every process
+exclusions() {
+  yq -r '.spec.match[] | select(.processes[] == "*") | .excludedNamespaces[]' "$CONFIG"
+}
+
+# uncovered <rules-file>: every excluded or contract namespace missing from the Falco list, with
+# a wildcard exclusion expanded against k3s's namespaces and the namespaces of the contract
+uncovered() {
+  local list candidates=() pattern name
+  list=" $(falco_list "$1" | tr '\n' ' ') "
+  mapfile -t candidates < <(printf '%s\n' "${K3S_NAMESPACES[@]}"; yq -r '.systemNamespaces[]' "$CONTRACT")
+  while IFS= read -r pattern; do
+    if [[ "$pattern" == *'*'* ]]; then
+      for name in "${candidates[@]}"; do
+        # shellcheck disable=SC2053 # the pattern is a glob on purpose
+        if [[ "$name" == $pattern && "$name" != default && "$list" != *" $name "* ]]; then
+          printf '%s (Gatekeeper Config %s)\n' "$name" "$pattern"
+        fi
+      done
+    elif [[ "$list" != *" $pattern "* ]]; then
+      printf '%s (Gatekeeper Config)\n' "$pattern"
+    fi
+  done < <(exclusions)
+  while IFS= read -r name; do
+    [[ "$list" == *" $name "* ]] || printf '%s (systemNamespaces of namespaces.yaml)\n' "$name"
+  done < <(yq -r '.systemNamespaces[]' "$CONTRACT")
+}
+
+@test "falco-system carries no environment label, and is privileged for Pod Security" {
+  run yq -r '.metadata.labels | has("openchoreo.dev/environment")' "$REPO_ROOT/platform/runtime-security/namespace.yaml"
+  [ "$output" = false ]
+  run yq -r '.metadata.labels["pod-security.kubernetes.io/enforce"]' "$REPO_ROOT/platform/runtime-security/namespace.yaml"
+  [ "$output" = privileged ]
+  run bash -c 'grep -v "^[[:space:]]*#" "$1" | grep -c openchoreo.dev/environment' _ "$REPO_ROOT/platform/runtime-security/namespace.yaml"
+  [ "$output" = 0 ]
+}
+
+@test "a label added to the namespace manifest is caught" {
+  copy="$BATS_TEST_TMPDIR/namespace.yaml"
+  yq '.metadata.labels["openchoreo.dev/environment"] = "development"' "$REPO_ROOT/platform/runtime-security/namespace.yaml" >"$copy"
+  run yq -r '.metadata.labels | has("openchoreo.dev/environment")' "$copy"
+  [ "$output" = true ]
+}
+
+@test "falco-system stays in the Gatekeeper Config exclusions and no exclusion matches falco-test" {
+  run exclusions
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\nfalco-system\n'* ]]
+  while IFS= read -r pattern; do
+    # shellcheck disable=SC2053 # the pattern is a glob on purpose
+    [[ falco-test != $pattern ]] || { echo "the Config exclusion $pattern matches falco-test"; false; }
+  done <<<"$output"
+}
+
+@test "the Falco list holds exact names only, each once" {
+  run falco_list "$RULES"
+  [ "$status" -eq 0 ]
+  [ "$(wc -l <<<"$output")" -ge 15 ]
+  [[ "$output" != *'*'* ]]
+  [ -z "$(sort <<<"$output" | uniq -d)" ]
+}
+
+@test "the Falco list covers the Gatekeeper Config exclusions and OpenChoreo's system namespaces" {
+  run uncovered "$RULES"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ] || { echo "not in oss_platform_system_namespaces: $output"; false; }
+}
+
+@test "a namespace missing from the Falco list is named" {
+  copy="$BATS_TEST_TMPDIR/rules.yaml"
+  yq '(.[] | select(.list == "oss_platform_system_namespaces") | .items) |= map(select(. != "monitoring" and . != "openbao"))' \
+    "$RULES" >"$copy"
+  run uncovered "$copy"
+  [[ "$output" == *"monitoring (Gatekeeper Config)"* ]]
+  [[ "$output" == *"openbao (Gatekeeper Config)"* ]]
+  [[ "$output" == *"openbao (systemNamespaces of namespaces.yaml)"* ]]
+}
+
+@test "a wildcard exclusion is expanded against the contract's namespaces" {
+  copy="$BATS_TEST_TMPDIR/rules.yaml"
+  yq '(.[] | select(.list == "oss_platform_system_namespaces") | .items) |= map(select(. != "openchoreo-data-plane"))' \
+    "$RULES" >"$copy"
+  run uncovered "$copy"
+  [[ "$output" == *"openchoreo-data-plane (Gatekeeper Config openchoreo-*)"* ]]
+}

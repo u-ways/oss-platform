@@ -1,0 +1,9 @@
+# A rules file whose condition references an undefined macro (tests/runtime-security/lint.bats).
+- required_engine_version: 0.57.0
+
+- rule: Fixture shell with an undefined macro
+  desc: Uses fixture_undefined_macro, which no rules file defines.
+  condition: spawned_process and container and fixture_undefined_macro
+  output: Fixture (pid=%proc.pid)
+  priority: WARNING
+  tags: [fixture]

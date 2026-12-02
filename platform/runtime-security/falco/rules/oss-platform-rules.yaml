@@ -1,0 +1,120 @@
+# The platform's Falco rules (design D5 of add-runtime-security). Falco loads this file after the
+# pinned stable ruleset (falco-rules, FALCO_RULES_REF in versions.env), so it can use the stable
+# macros spawned_process, container, shell_procs, container_entrypoint and never_true.
+# `just lint-falco-rules` validates it offline; docs/runtime-security.md explains every rule and
+# exemption.
+
+- required_engine_version: 0.57.0
+
+- required_plugin_versions:
+    - name: container
+      version: 0.4.0
+
+# Platform-owned namespaces: no team workload ever runs in them, so the platform rules ignore
+# them. Exact names only, never a prefix or pattern, so nobody can hide a workload by choosing a
+# namespace name. A layer that adds a platform namespace adds it here in the same change:
+# tests/runtime-security/namespaces.bats fails offline when a namespace in the guardrails'
+# Config exclusions (platform/gatekeeper/config.yaml) or OpenChoreo's systemNamespaces
+# (platform/openchoreo/namespaces.yaml) is missing, and `just verify-runtime-security`
+# (system-namespaces-covered) fails live. The blind spot: a process in one of these namespaces
+# raises no platform alert, so the namespaces stay platform-owned and outside team access.
+- list: oss_platform_system_namespaces
+  items:
+    # Kubernetes (k3s) and the guardrails
+    - kube-system
+    - kube-public
+    - kube-node-lease
+    - gatekeeper-system
+    # add-runtime-security: Falco's own exec probes and the operators' shells
+    - falco-system
+    # add-openchoreo-core: systemNamespaces of platform/openchoreo/namespaces.yaml
+    - oss-platform-system
+    - cert-manager
+    - external-secrets
+    - openbao
+    - thunder
+    - openchoreo-control-plane
+    - openchoreo-data-plane
+    - openchoreo-observability-plane
+    # add-platform-foundation: the probe
+    - oss-platform-probe
+    # add-team-tenancy: the teams controller
+    - oss-platform-teams
+    # add-observability: Grafana
+    - monitoring
+    # add-progressive-delivery: the Argo Rollouts controller and dashboard
+    - argo-rollouts
+
+- macro: oss_platform_system_namespace
+  condition: (k8s.ns.name in (oss_platform_system_namespaces))
+
+# Reserved for a future build plane. add-openchoreo-core installs no workflow plane, so no
+# namespace is exempt for builds today; extend it with override: condition: replace.
+- macro: oss_platform_build_namespace
+  condition: (never_true)
+
+# A pod container: its namespace comes from the pod's CRI labels, which the container plugin
+# reads through k3s's containerd socket. Measured in the k3d node (spikes 1.2 and 1.3): pod
+# processes resolve with container.type containerd and the pod's namespace and name, while
+# processes that k3s and containerd start themselves (runc, containerd-shim, CNI calls) and
+# `docker exec` processes in the node container resolve with the node container's Docker ID and
+# no Kubernetes metadata. Host processes outside any container resolve as container.id host.
+- macro: oss_platform_pod_container
+  condition: (container and k8s.ns.name exists)
+
+# A team workload: a pod container outside the platform namespaces.
+- macro: oss_platform_workload
+  condition: (oss_platform_pod_container and not oss_platform_system_namespace)
+
+# Hook for future, reviewed exceptions to the root rule (extend with override: condition:
+# replace, and say why in docs/runtime-security.md). Empty today.
+- macro: oss_platform_expected_root_process
+  condition: (never_true)
+
+- rule: Interactive shell in workload container
+  desc: >
+    A shell started directly in a team workload container through the container runtime (for
+    example kubectl exec -it) with a terminal attached.
+  condition: >
+    spawned_process and oss_platform_workload and shell_procs
+    and proc.tty != 0 and container_entrypoint
+  output: >
+    Interactive shell in workload container (ns=%k8s.ns.name pod=%k8s.pod.name
+    container=%container.name id=%container.id image=%container.image.repository:%container.image.tag
+    user=%user.name uid=%user.uid shell=%proc.name pid=%proc.pid parent=%proc.pname
+    cmdline=%proc.cmdline terminal=%proc.tty)
+  priority: WARNING
+  tags: [oss_platform, container, shell, mitre_execution, T1059]
+
+- rule: Root process in workload container
+  desc: >
+    A process started as UID 0 in a team workload container. The guardrails deny root
+    containers in staging and production; this catches them everywhere else, and at runtime.
+  condition: >
+    spawned_process and oss_platform_workload and user.uid = 0
+    and not oss_platform_build_namespace and not oss_platform_expected_root_process
+  output: >
+    Root process in workload container (ns=%k8s.ns.name pod=%k8s.pod.name
+    container=%container.name id=%container.id image=%container.image.repository:%container.image.tag
+    user=%user.name uid=%user.uid proc=%proc.name pid=%proc.pid cmdline=%proc.cmdline parent=%proc.pname)
+  priority: WARNING
+  tags: [oss_platform, container, users, mitre_privilege_escalation]
+
+# Positive control for the live checks (design D9). Not namespace-scoped on purpose: it proves
+# that Falco saw an exec and resolved its metadata, so "no platform alert" means "exempt", not
+# "missed". Only commands carrying the marker match. Host processes (the kubectl and script that
+# launch a marker) are not containers and never match.
+- rule: Platform self-test marker
+  desc: A command carrying the oss-platform self-test marker, run by the runtime-security checks.
+  condition: >
+    spawned_process and container and proc.cmdline contains "oss-platform-selftest-"
+  output: >
+    Platform self-test marker (ns=%k8s.ns.name pod=%k8s.pod.name id=%container.id
+    type=%container.type user=%user.name uid=%user.uid proc=%proc.name pid=%proc.pid
+    cmdline=%proc.cmdline terminal=%proc.tty)
+  priority: WARNING
+  tags: [oss_platform, selftest]
+
+# Tuning of stable WARNING+ rules goes below. Add an entry only for an alert seen in a noise
+# capture, and cite it in a comment (rule, namespace, process). The capture of 2026-12-02 (see
+# "Tuning evidence" in docs/runtime-security.md) found none, so there is none.

@@ -1,0 +1,17 @@
+# The runtime-security namespace (design D10 of add-runtime-security). `just install-falco`
+# applies it before Helm, so Helm never creates it. It never carries openchoreo.dev/environment,
+# the label the guardrails select on, and the guardrails' Gatekeeper Config also excludes it:
+# Falco's pod is privileged and runs as root, because the eBPF probe needs it, so the namespace
+# stays platform-owned (a compromise of falco-system equals root on the server).
+# tests/runtime-security/namespaces.bats keeps the label out.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: falco-system
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/component: runtime-security
+    app.kubernetes.io/managed-by: oss-platform
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged
