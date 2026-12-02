@@ -20,7 +20,7 @@ XML
   # a PATH with only what the script needs, so drawio and xvfb-run are absent unless faked
   SYS="$BATS_TEST_TMPDIR/sys"
   mkdir -p "$SYS"
-  for cmd in bash env dirname basename grep sed tr cat; do
+  for cmd in bash env dirname basename grep sed tr cat sha256sum; do
     ln -s "$(command -v "$cmd")" "$SYS/$cmd"
   done
 }
@@ -70,4 +70,24 @@ export_diagrams() {
   run export_diagrams
   [ "$status" -eq 1 ]
   [[ "$output" == *"drawio did not write docs/plan-1-golden-path.png"* ]]
+}
+
+@test "the masterplan gets a stamp of its source and images, in page order" {
+  fake drawio 'out=""; while (($#)); do if [[ "$1" == --output ]]; then out=$2; fi; shift; done; printf "png %s" "$out" >"$out"'
+  mv "$CO/docs/plan.drawio" "$CO/docs/masterplan.drawio"
+  run export_diagrams
+  [ "$status" -eq 0 ]
+  [ "${lines[3]}" = "docs/masterplan.drawio.sha256" ]
+  run cat "$CO/docs/masterplan.drawio.sha256"
+  [ "${#lines[@]}" -eq 4 ]
+  [[ "${lines[0]}" == *"  masterplan.drawio" ]]
+  [[ "${lines[3]}" == *"  masterplan-3-build-roadmap.png" ]]
+  (cd "$CO/docs" && sha256sum -c masterplan.drawio.sha256 >/dev/null)
+}
+
+@test "other diagrams get no stamp" {
+  fake drawio 'out=""; while (($#)); do if [[ "$1" == --output ]]; then out=$2; fi; shift; done; printf "png" >"$out"'
+  run export_diagrams
+  [ "$status" -eq 0 ]
+  [ ! -e "$CO/docs/plan.drawio.sha256" ]
 }
