@@ -39,6 +39,7 @@ class Team:
     display_name: str
     codeowners: tuple[str, ...]
     description: str = ""
+    members: tuple[str, ...] = ()  # identity-provider usernames; read only to explain missing access
 
 
 def namespace(team: str) -> str:
@@ -150,7 +151,14 @@ def parse_team(path: Path, display: str) -> tuple[Team | None, list[Diagnostic]]
             else:
                 handles.append(text)
     description = data.get("description")
-    team = Team(name=name, display_name=display_name, codeowners=tuple(handles), description=str(description or ""))
+    members = data.get("members")
+    team = Team(
+        name=name,
+        display_name=display_name,
+        codeowners=tuple(handles),
+        description=str(description or ""),
+        members=tuple(str(m) for m in members) if isinstance(members, list) else (),
+    )
     return team, problems
 
 

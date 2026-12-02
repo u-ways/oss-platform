@@ -80,6 +80,16 @@ def test_no_write_access_warns(world: World) -> None:
         world.oc.revoke(f"team-{team}")
     rows = _rows(world)
     assert {rows[f"team {t}"]["status"] for t in ("catalogue", "payments", "platform")} == {"warn"}
+    assert "just apply-teams" in rows["team catalogue"]["hint"] and "just login-occ" in rows["team catalogue"]["hint"]
+
+
+def test_unpublished_team_of_a_listed_member_warns(world: World) -> None:
+    world.oc.remove_team("payments")
+    rows = _rows(world)
+    payments = rows["team payments"]
+    assert payments["status"] == "warn" and payments["detail"].startswith("access none")
+    assert "just apply-teams" in payments["hint"] and "just show-team-status" in payments["hint"]
+    assert "just login-occ" in payments["hint"]
 
 
 def test_version_drift_only_warns(world: World) -> None:

@@ -12,7 +12,7 @@ from osp.errors import Conflict, OspError
 from osp.ghcr import Ghcr, settings_url
 from osp.github import Commit, GitHub, Repo, RepoExists
 from osp.logs import event
-from osp.openchoreo import Authz, OpenChoreo
+from osp.openchoreo import Authz, OpenChoreo, denied_hint
 from osp.settings import (
     APP_TOPIC,
     BINDING_FALLBACK_AFTER,
@@ -29,6 +29,7 @@ from osp.settings import (
     IMAGE_REF,
     IMAGE_TIMEOUT,
     IMAGE_WORKFLOW,
+    LOGIN_RECIPE,
     MANAGED_BY_LABEL,
     MANAGED_BY_VALUE,
     OWNER_ANNOTATION,
@@ -183,14 +184,23 @@ def permission_check(oc: OpenChoreo, scopes: Scopes) -> Obs | None:
     if not denied:
         return None
     (namespace, project), actions = next(iter(denied.items()))
+    hint = denied_hint(actions, namespace)
+    wanted = next(list(a) for ns, p, a in scopes if (ns, p) == (namespace, project))
+    if len(actions) == len(wanted):
+        # Nothing at all is allowed there: the usual cause is a team that is not published yet, because its
+        # access binding and group exist only once `just apply-teams` has run.
+        team = teams.team_from_namespace(namespace) or namespace
+        hint += (
+            f"; if team {team} was added recently, publish it with `{TEAMS_APPLY_RECIPE}`, check "
+            f"`{TEAMS_STATUS_RECIPE}`, then run `{LOGIN_RECIPE}` again so the token carries the new group"
+        )
+    if len(scopes) > 1:
+        hint += "; a transfer between teams needs both teams, or a platform-engineer login"
     return Obs(
         False,
         f"{namespace}/{project}",
         blocking=f"permission denied in {namespace} (project {project}): {', '.join(actions)}",
-        hint=(
-            f"the identity needs membership of the group {namespace} (the developer role there); "
-            "a transfer between teams needs both teams, or a platform-engineer login"
-        ),
+        hint=hint,
     )
 
 

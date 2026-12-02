@@ -86,6 +86,7 @@ def test_transfer_denied_by_permissions(world: World) -> None:
     result = world.run("app", "owner", "set", "orders-api", "--team", "catalogue")
     assert result.code == 1
     assert "component:create" in result.last()["message"] and "team-catalogue" in result.last()["message"]
+    assert "component:create" in result.last()["hint"] and "in team-catalogue" in result.last()["hint"]
     assert (len(world.github.mutations), len(world.oc.mutations)) == before
 
 

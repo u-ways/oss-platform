@@ -278,6 +278,8 @@ def test_caller_lacks_rights_in_the_team_namespace(world: World) -> None:
     result = world.run("app", "create", "orders-api", "--team", "payments")
     assert result.code == 1
     assert "team-payments" in result.last()["message"] and "component:create" in result.last()["message"]
+    assert "component:create in team-payments" in result.last()["hint"]
+    assert "just apply-teams" not in result.last()["hint"]
     assert world.github.mutations == [] and world.oc.mutations == []
 
 
@@ -295,7 +297,7 @@ def test_denied_during_a_step(world: World) -> None:
     world.oc.forbid_once.add(("workload:update", "team-payments"))
     result = world.create_app()
     assert result.code == 1
-    assert "workload:update" in result.last()["message"] and "team-payments" in result.last()["message"]
+    assert "workload:update" in result.last()["hint"] and "team-payments" in result.last()["hint"]
     assert result.last()["step"] == "workload"
 
 
@@ -320,6 +322,15 @@ def test_port_parameter_for_a_type_that_declares_one(world: World) -> None:
 
 
 def test_missing_team_namespace_or_project(world: World) -> None:
+    world.oc.remove_team("payments")  # not published: no namespace, no project and no access binding
+    result = world.run("app", "create", "orders-api", "--team", "payments")
+    assert result.code == 1
+    hint = result.last()["hint"]
+    assert "just apply-teams" in hint and "just show-team-status" in hint and "just login-occ" in hint
+    assert world.oc.mutations == [] and world.github.mutations == []
+
+
+def test_missing_team_project_with_access(world: World) -> None:
     del world.oc.store[("team-payments", "projects", "payments")]
     result = world.run("app", "create", "orders-api", "--team", "payments")
     assert result.code == 1

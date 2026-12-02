@@ -190,6 +190,14 @@ def action_for(method: str, path: str) -> tuple[str, str]:
     return f"{kind}:{VERBS.get(method, method.lower())}", namespace
 
 
+def denied_hint(actions: Sequence[str], namespace: str) -> str:
+    """The fix for denied actions, naming them and the namespace (design D14)."""
+    where = namespace or "the cluster"
+    group = namespace or "team-<team>"
+    verb = "needs" if len(actions) == 1 else "need"
+    return f"{', '.join(actions)} in {where} {verb} membership of the group {group} (the developer role there)"
+
+
 class HttpOpenChoreo:
     def __init__(
         self,
@@ -263,9 +271,7 @@ class HttpOpenChoreo:
         if reply.status_code == 403:
             action, namespace = action_for(method, path)
             raise OspError(
-                f"permission denied: {action} in {namespace or 'the cluster'}",
-                hint=f"the identity needs membership of the group {namespace or 'team-<team>'} "
-                "(the developer role there)",
+                f"permission denied: {action} in {namespace or 'the cluster'}", hint=denied_hint([action], namespace)
             )
         if reply.status_code == 404:
             raise NotFound(f"{method} {path}: {message}")

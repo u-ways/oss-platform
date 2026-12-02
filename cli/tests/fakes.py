@@ -15,7 +15,7 @@ from typing import Any
 from osp.errors import Conflict, NotFound, OspError
 from osp.ghcr import PullCheck
 from osp.github import Check, Commit, Completed, Job, PullRequest, Repo, RepoExists, Run
-from osp.openchoreo import Authz, action_for
+from osp.openchoreo import Authz, action_for, denied_hint
 
 FIXTURES = Path(__file__).parent / "fixtures"
 OWNER = "u-ways"
@@ -375,12 +375,16 @@ class FakeOpenChoreo:
         self.forbid_once: set[tuple[str, str]] = set()
         self.subject = "payments-dev@example.org"
         self.schema: dict[str, Any] = {"properties": {"commitSha": {"type": "string"}}}
+        self.present: set[str] = set()  # namespaces that exist; every action elsewhere is denied, as for real
+        self.generations: dict[tuple[str, str, str], int] = {}
+        self.stale_ready = False  # keep a binding's old Ready condition until the controller reconciles a move
         for team in teams:
             self.add_team(team)
             self.grant(f"team-{team}")
 
     def add_team(self, team: str) -> None:
         ns = f"team-{team}"
+        self.present.add(ns)
         self.store[(ns, "projects", team)] = {
             "metadata": {"name": team, "namespace": ns},
             "spec": {"type": {"kind": "ClusterProjectType", "name": "team-project"}},
@@ -391,6 +395,17 @@ class FakeOpenChoreo:
                 "spec": {"environment": env, "owner": {"projectName": team}},
             }
 
+    def remove_team(self, team: str) -> None:
+        """A team that is not published: no namespace, no project, no access binding."""
+        ns = f"team-{team}"
+        self.present.discard(ns)
+        self.revoke(ns)
+        for key in [k for k in self.store if k[0] == ns]:
+            del self.store[key]
+
+    def permitted(self, action: str, namespace: str) -> bool:
+        return not self.security or ((action, namespace) in self.allowed and namespace in self.present)
+
     def grant(self, namespace: str, actions: Sequence[str] = DEVELOPER_ACTIONS) -> None:
         self.allowed.update((action, namespace) for action in actions)
 
@@ -400,17 +415,10 @@ class FakeOpenChoreo:
         }
 
     def _require(self, action: str, namespace: str) -> None:
-        if (action, namespace) in self.forbid_once:
-            self.forbid_once.discard((action, namespace))
-            raise OspError(
-                f"permission denied: {action} in {namespace}",
-                hint=f"the identity needs membership of the group {namespace}",
-            )
-        if self.security and (action, namespace) not in self.allowed:
-            raise OspError(
-                f"permission denied: {action} in {namespace}",
-                hint=f"the identity needs membership of the group {namespace}",
-            )
+        forced = (action, namespace) in self.forbid_once
+        self.forbid_once.discard((action, namespace))
+        if forced or not self.permitted(action, namespace):
+            raise OspError(f"permission denied: {action} in {namespace}", hint=denied_hint([action], namespace))
 
     # the OpenChoreo port
     def verify(self) -> Mapping[str, Any]:
@@ -435,7 +443,7 @@ class FakeOpenChoreo:
 
     def evaluate(self, requests: Sequence[Authz]) -> list[bool]:
         self.evaluations.append(list(requests))
-        return [not self.security or (r.action, r.namespace) in self.allowed for r in requests]
+        return [self.permitted(r.action, r.namespace) for r in requests]
 
     def get(self, namespace: str, kind: str, name: str) -> dict[str, Any] | None:
         self.clock.fire()
@@ -448,7 +456,7 @@ class FakeOpenChoreo:
     ) -> list[dict[str, Any]]:
         self.clock.fire()
         action = action_for("GET", f"/api/v1/namespaces/{namespace}/{kind}")[0]
-        if self.security and (action, namespace) not in self.allowed:
+        if not self.permitted(action, namespace):
             return []  # the real API filters a list by authorisation instead of refusing it
         items = []
         for (ns, k, _), item in sorted(self.store.items()):

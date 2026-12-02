@@ -13,8 +13,10 @@ from osp.settings import (
     DESK_TOOLS_RECIPE,
     DOCTOR_BUDGET,
     DOCTOR_SSH_BUDGET,
+    LOGIN_RECIPE,
     MIN_GH_VERSION,
     TEAMS_APPLY_RECIPE,
+    TEAMS_STATUS_RECIPE,
     TUNNEL_RECIPE,
     Settings,
 )
@@ -48,6 +50,7 @@ class Doctor:
     def __init__(self, inv: Invocation) -> None:
         self.inv = inv
         self.rows: list[CheckRow] = []
+        self.subject = ""
 
     def add(self, name: str, status: str, detail: str, hint: str = "") -> bool:
         self.rows.append(CheckRow(name, status, detail, hint if status != "ok" else ""))
@@ -177,6 +180,7 @@ class Doctor:
     def _authentication(self, oc: OpenChoreo) -> tuple[str, str, str]:
         subject, expiry = oc.identity()
         oc.namespaces(1)
+        self.subject = subject
         return "ok", f"subject {subject}, expires {expiry}", ""
 
     def _teams(self, oc: OpenChoreo) -> None:
@@ -189,6 +193,10 @@ class Doctor:
             ns, project = teams.namespace(team.name), teams.project(team.name)
             requests += [Authz("component:create", ns, project), Authz("component:view", ns, project)]
         decisions = oc.evaluate(requests)
+        publish = (
+            f"publish the teams with `{TEAMS_APPLY_RECIPE}`, check `{TEAMS_STATUS_RECIPE}`, "
+            f"then run `{LOGIN_RECIPE}` again so the token carries the new group"
+        )
         rows = []
         for index, team in enumerate(known):
             write, read = decisions[2 * index], decisions[2 * index + 1]
@@ -205,13 +213,21 @@ class Doctor:
                     )
                 )
                 continue
+            member = self.subject.lower() in {m.lower() for m in team.members}
+            if access == "none" and member:
+                # Listed in the team file but without access: the team (or the membership) is not published yet,
+                # or the token predates it.
+                rows.append(
+                    CheckRow(f"team {team.name}", "warn", f"access none in {ns}, but teams/ lists you", publish)
+                )
+                continue
             rows.append(CheckRow(f"team {team.name}", "ok", f"access {access} in {ns}"))
         if rows and not any(r.detail.startswith("access write") for r in rows):
             for row in rows:
                 if row.status == "ok":
                     row.status, row.hint = (
                         "warn",
-                        "no team grants write access; join a team's group (teams/<team>.yaml members)",
+                        f"no team grants write access; add yourself to a team's members in teams/, then {publish}",
                     )
         self.rows.extend(rows)
 
