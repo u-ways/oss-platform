@@ -1,13 +1,49 @@
-"""A MockTransport that answers like the OpenChoreo API did in spike 1.2, from the recorded fixtures."""
+"""Recorded replies: a MockTransport that answers like the OpenChoreo API did in spike 1.2, and a runner that
+answers like `gh` did for the template repository, both from the fixtures."""
 
 import json
 from collections.abc import Callable
 from typing import Any
 
 import httpx
-from fakes import FIXTURES
+from fakes import FIXTURES, FakeRunner
+
+from osp.github import Completed
 
 OC = FIXTURES / "openchoreo"
+GH = FIXTURES / "github"
+GH_TOKEN = "gho_owner-test-token-0001"
+TEMPLATE_API = "repos/u-ways/fastapi-app-template"
+
+
+def recorded_gh(name: str) -> str:
+    return (GH / name).read_text()
+
+
+def github_runner() -> FakeRunner:
+    """`gh` as recorded for the owner and the template repository (spike 1.1)."""
+    return FakeRunner(
+        {
+            ("gh", "auth", "token", "--user", "u-ways"): Completed(0, GH_TOKEN + "\n", ""),
+            ("gh", "api", "user"): Completed(0, "u-ways\n", ""),
+            ("gh", "api", TEMPLATE_API): Completed(0, recorded_gh("repo-template.json"), ""),
+            ("gh", "api", f"{TEMPLATE_API}/contents/catalog-info.yaml?ref=main"): Completed(
+                0, recorded_gh("contents-catalog-info.json"), ""
+            ),
+            ("gh", "api", f"{TEMPLATE_API}/contents/absent.yaml?ref=main"): Completed(
+                1, "", "gh: Not Found (HTTP 404)"
+            ),
+            ("gh", "api", f"{TEMPLATE_API}/commits/main"): Completed(0, recorded_gh("commit-main.json"), ""),
+            ("gh", "api", f"{TEMPLATE_API}/rules/branches/main"): Completed(0, recorded_gh("rules-main.json"), ""),
+            ("gh", "api", "repos/u-ways/absent"): Completed(1, "", "gh: Not Found (HTTP 404)"),
+            ("gh", "repo", "create", "u-ways/fastapi-app-template"): Completed(
+                1, "", "GraphQL: Name already exists on this account (createRepository)"
+            ),
+            ("gh", "repo", "list"): Completed(0, recorded_gh("repo-list-topic.json"), ""),
+            ("gh", "pr", "checks"): Completed(0, recorded_gh("pr-checks.json"), ""),
+            ("gh", "api", "-X", "PUT"): Completed(0, "{}", ""),
+        }
+    )
 
 
 def load(name: str) -> Any:

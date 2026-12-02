@@ -5,18 +5,18 @@ import json
 from pathlib import Path
 
 import pytest
-from fakes import FIXTURES, FakeRunner
+from fakes import FakeRunner
+from recorded import GH_TOKEN, github_runner, recorded_gh
 
 from osp.errors import Conflict, OspError
 from osp.github import Completed, GhCli, RepoExists, repo_from_api, subprocess_runner
 from osp.logs import Masker
 
-GH = FIXTURES / "github"
-TOKEN = "gho_owner-test-token-0001"
+TOKEN = GH_TOKEN
 
 
 def recorded(name: str) -> str:
-    return (GH / name).read_text()
+    return recorded_gh(name)
 
 
 def cli(runner: FakeRunner, env: dict[str, str] | None = None) -> GhCli:
@@ -24,25 +24,7 @@ def cli(runner: FakeRunner, env: dict[str, str] | None = None) -> GhCli:
 
 
 def owner_runner() -> FakeRunner:
-    return FakeRunner(
-        {
-            ("gh", "auth", "token", "--user", "u-ways"): Completed(0, TOKEN + "\n", ""),
-            ("gh", "api", "user"): Completed(0, "u-ways\n", ""),
-            ("gh", "api", "repos/u-ways/fastapi-app-template"): Completed(0, recorded("repo-template.json"), ""),
-            ("gh", "api", "repos/u-ways/fastapi-app-template/contents/catalog-info.yaml?ref=main"): Completed(
-                0, recorded("contents-catalog-info.json"), ""
-            ),
-            ("gh", "api", "repos/u-ways/fastapi-app-template/commits/main"): Completed(
-                0, recorded("commit-main.json"), ""
-            ),
-            ("gh", "api", "repos/u-ways/fastapi-app-template/rules/branches/main"): Completed(
-                0, recorded("rules-main.json"), ""
-            ),
-            ("gh", "repo", "list"): Completed(0, recorded("repo-list-topic.json"), ""),
-            ("gh", "pr", "checks"): Completed(0, recorded("pr-checks.json"), ""),
-            ("gh", "api", "-X", "PUT"): Completed(0, "{}", ""),
-        }
-    )
+    return github_runner()
 
 
 def test_token_passed_by_environment() -> None:
