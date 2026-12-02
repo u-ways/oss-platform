@@ -56,7 +56,8 @@ def test_default_rule_problems() -> None:
 
 def test_team_owned_content_preserved() -> None:
     catalog = (FIXTURES / "app-repo" / "catalog-info.yaml").read_text().replace("fastapi-app-template", "orders-api")
-    catalog = "# The catalogue entity.\n" + catalog.replace("spec:\n", "spec:\n  # who runs it\n  system: shop\n")
+    catalog = "---\n# The catalogue entity.\n" + catalog.replace("spec:\n", "spec:\n  # who runs it\n  system: shop\n")
+    catalog = catalog.replace("  tags:", "  links:\n  - url: https://example.org/runbook\n    title: Runbook\n  tags:")
     edited = descriptors.edit_catalog(catalog, "orders-api", "group:default/payments", "u-ways/orders-api")
     before, after = catalog.splitlines(), edited.splitlines()
     changed = [(b, a) for b, a in zip(before, after, strict=True) if b != a]
@@ -75,6 +76,35 @@ def test_catalog_unchanged_when_already_right() -> None:
         )
         == catalog
     )
+
+
+def test_catalog_values_keep_their_quotes_and_comments() -> None:
+    catalog = (
+        "metadata:\n  name: orders-api\n  annotations:\n    github.com/project-slug: 'u-ways/old'  # slug\n"
+        'spec:\n  owner: "group:default/platform"   # owner\n'
+    )
+    edited = descriptors.edit_catalog(catalog, "orders-api", "group:default/payments", "u-ways/orders-api")
+    assert edited == catalog.replace("u-ways/old", "u-ways/orders-api").replace("platform", "payments")
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            "---\nmetadata:\n    name: orders-api\nspec:\n    links:\n        - url: x\n    owner: o\n",
+            "---\nmetadata:\n    name: orders-api\n    annotations:\n"
+            "        github.com/project-slug: u-ways/orders-api\n"
+            "spec:\n    links:\n        - url: x\n    owner: group:default/payments\n",
+        ),
+        (
+            "metadata:\n  name: orders-api\n  links:\n  - url: x\nspec:\n  type: service\n",
+            "metadata:\n  name: orders-api\n  links:\n  - url: x\n  annotations:\n"
+            "    github.com/project-slug: u-ways/orders-api\nspec:\n  type: service\n  owner: group:default/payments\n",
+        ),
+    ],
+)
+def test_missing_keys_are_added_in_the_files_own_layout(before: str, after: str) -> None:
+    assert descriptors.edit_catalog(before, "orders-api", "group:default/payments", "u-ways/orders-api") == after
 
 
 def test_catalog_slug_added_when_missing() -> None:

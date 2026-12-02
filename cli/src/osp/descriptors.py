@@ -171,7 +171,10 @@ def catalog_facts(text: str) -> tuple[str | None, str | None, str | None]:
 
 
 def edit_catalog(text: str, app: str, owner: str, slug: str) -> str:
-    """Set spec.owner and the project-slug annotation, changing nothing else. Unchanged text when already right."""
+    """Set spec.owner and the project-slug annotation, changing nothing else. Unchanged text when already right.
+
+    The two values are replaced where they stand, so every other byte (document markers, indentation, quoting,
+    comments) stays as the team wrote it; only a missing key makes osp re-emit the document."""
     name, current_owner, current_slug = catalog_facts(text)
     if name != app:
         raise DescriptorError(
@@ -180,8 +183,62 @@ def edit_catalog(text: str, app: str, owner: str, slug: str) -> str:
         )
     if current_owner == owner and current_slug == slug:
         return text
-    round_trip = _yaml()  # ruamel's round-trip loader builds only plain mappings, lists and scalars
-    doc = round_trip.load(text)
+    doc = load(text, "catalog-info.yaml")
+    wanted = []
+    if current_owner != owner:
+        wanted.append((doc.get("spec"), "owner", owner))
+    if current_slug != slug:
+        metadata = doc.get("metadata")
+        wanted.append((metadata.get("annotations") if isinstance(metadata, Mapping) else None, SLUG_ANNOTATION, slug))
+    edited = _edit_in_place(text, wanted)
+    expected = _with_values(doc, owner, slug)
+    if edited is not None and _plain(load(edited, "catalog-info.yaml")) == _plain(expected):
+        return edited
+    return _dump(text, expected)
+
+
+def _edit_in_place(text: str, wanted: list[tuple[Any, str, str]]) -> str | None:
+    """Replace existing scalar values at their recorded positions, or None when one cannot be edited that way."""
+    lines = text.splitlines(keepends=True)
+    edits = []
+    for node, key, value in wanted:
+        if not isinstance(node, Mapping) or not isinstance(node.get(key), str):
+            return None
+        try:
+            line, column = node.lc.value(key)  # type: ignore[attr-defined]
+        except AttributeError, KeyError, TypeError:
+            return None
+        edits.append((int(line), int(column), value))
+    for line, column, value in sorted(edits, reverse=True):
+        replaced = _replace_scalar(lines[line], column, value) if line < len(lines) else None
+        if replaced is None:
+            return None
+        lines[line] = replaced
+    return "".join(lines)
+
+
+def _replace_scalar(line: str, column: int, value: str) -> str | None:
+    """`line` with the single-line scalar at `column` replaced by `value`, keeping its quotes and what follows."""
+    rest = line[column:]
+    quote = rest[:1]
+    if quote in ("'", '"'):
+        end = rest.find(quote, 1)
+        if end < 0 or quote in value or "\\" in value:
+            return None
+        return line[:column] + quote + value + quote + rest[end + 1 :]
+    body = rest.rstrip("\r\n")
+    cut = len(body)
+    for marker in (" #", "\t#"):
+        if marker in body:
+            cut = min(cut, body.index(marker))
+    token = body[:cut].rstrip()
+    if not token or token[0] in "|>&*!{[":
+        return None
+    return line[:column] + value + rest[len(token) :]
+
+
+def _with_values(doc: Any, owner: str, slug: str) -> Any:
+    """The parsed document as it should read after the edit."""
     spec = doc.setdefault("spec", {})
     spec["owner"] = owner
     metadata = doc.setdefault("metadata", {})
@@ -190,6 +247,37 @@ def edit_catalog(text: str, app: str, owner: str, slug: str) -> str:
         metadata["annotations"] = {SLUG_ANNOTATION: slug}
     else:
         annotations[SLUG_ANNOTATION] = slug
+    return doc
+
+
+def _layout(text: str) -> tuple[int, int]:
+    """(mapping indent, dash offset of block sequences) as the source writes them; (2, 2) when it does not say."""
+    mapping = offset = None
+    previous = ""
+    for line in text.splitlines():
+        body = line.lstrip()
+        if not body or body.startswith("#"):
+            continue
+        indent = len(line) - len(body)
+        parent = len(previous) - len(previous.lstrip())
+        if previous.rstrip().endswith(":") and indent > parent:
+            if body.startswith("- "):
+                offset = indent - parent if offset is None else offset
+            elif mapping is None:
+                mapping = indent - parent
+        elif body.startswith("- ") and previous.rstrip().endswith(":") and indent == parent and offset is None:
+            offset = 0
+        previous = line
+    return mapping or 2, 2 if offset is None else offset
+
+
+def _dump(text: str, doc: Any) -> str:
+    """Re-emit the document in the source's own layout: its indentation and its `---` start marker."""
+    round_trip = _yaml()
+    mapping, offset = _layout(text)
+    round_trip.indent(mapping=mapping, sequence=offset + 2, offset=offset)
+    first = next((line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")), "")
+    round_trip.explicit_start = first == "---"
     out = io.StringIO()
     round_trip.dump(doc, out)
     return out.getvalue()
