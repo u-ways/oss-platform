@@ -10,7 +10,7 @@ from osp import descriptors, teams
 from osp.descriptors import DescriptorError, WorkloadParts
 from osp.errors import Conflict, OspError
 from osp.ghcr import Ghcr, settings_url
-from osp.github import Commit, GitHub, Repo, RepoExists
+from osp.github import Commit, GitHub, PullRequest, Repo, RepoExists
 from osp.logs import event
 from osp.openchoreo import Authz, OpenChoreo, denied_hint
 from osp.settings import (
@@ -41,14 +41,14 @@ from osp.settings import (
     WORKLOAD_FILE,
     Settings,
 )
-from osp.steps import BaseStep, Clock, Obs
+from osp.steps import BaseStep, Clock, Obs, duration
 from osp.teams import Team
 
 DISPLAY_ANNOTATION = "openchoreo.dev/display-name"
 DESCRIPTION_ANNOTATION = "openchoreo.dev/description"
 PULL_REQUEST_RULE = "pull_request"
+REQUIRED_CHECKS_RULE = "required_status_checks"
 FAILED_CONCLUSIONS = ("failure", "cancelled", "timed_out", "startup_failure")
-CHECK_PENDING_GRACE = 60.0
 
 CREATE_ACTIONS = (
     "project:view",
@@ -88,6 +88,7 @@ class AppCtx:
     dry_run: bool
     description: str = ""
     visibility: str = "public"
+    timeout_override: float | None = None  # --timeout: the limit of every wait in the run, also inside steps
     repo: Repo | None = None
     repo_planned: bool = False
     created_repo: bool = False
@@ -107,6 +108,9 @@ class AppCtx:
     @property
     def owner(self) -> str:
         return self.settings.github_owner
+
+    def limit(self, default: float) -> float:
+        return self.timeout_override if self.timeout_override is not None else default
 
     @property
     def full_name(self) -> str:
@@ -430,7 +434,7 @@ class OwnershipStep(BaseStep[AppCtx]):
     def apply(self, ctx: AppCtx, obs: Obs) -> str:
         rules = ctx.gh.branch_rules(ctx.app, ctx.branch)
         if PULL_REQUEST_RULE in rules:
-            self._through_pull_request(ctx)
+            self._through_pull_request(ctx, requires_checks=REQUIRED_CHECKS_RULE in rules)
             return "updated"
         try:
             ctx.gh.commit_files(ctx.app, ctx.branch, ctx.pending_base, ownership_message(ctx), ctx.pending_files)
@@ -443,17 +447,31 @@ class OwnershipStep(BaseStep[AppCtx]):
             ctx.gh.commit_files(ctx.app, ctx.branch, ctx.pending_base, ownership_message(ctx), ctx.pending_files)
         return "updated"
 
-    def _through_pull_request(self, ctx: AppCtx) -> None:
+    def _through_pull_request(self, ctx: AppCtx, *, requires_checks: bool) -> None:
+        """Commit to osp's own branch, open (or reuse) its pull request, wait for the required checks, merge.
+
+        Only a pull request from this repository's own branch is used, and it is merged only while its head is
+        the commit osp checked and it changes nothing but the ownership records (a fork can open a pull request
+        from a branch of the same name, and anyone with write access can push to the branch)."""
         branch = f"osp/ownership-{ctx.team.name}"
         message = ownership_message(ctx)
+        prs = ctx.gh.open_prs(ctx.app, branch)
+        foreign = [p for p in prs if p.cross_repository or p.head_owner.lower() != ctx.owner.lower()]
+        if foreign:
+            raise OspError(
+                f"an open pull request from another repository uses osp's branch name {branch}: "
+                f"{', '.join(p.url for p in foreign)}; osp merges only its own branch",
+                hint="close that pull request (osp did not open it), then re-run the same command",
+            )
         sha = ctx.gh.branch_sha(ctx.app, branch)
         if sha is None:
             ctx.gh.create_branch(ctx.app, branch, ctx.pending_base)
             sha = ctx.pending_base
-        files, _ = self._desired(ctx, sha)
-        if files:
-            ctx.gh.commit_files(ctx.app, branch, sha, message, files)
-        pr = ctx.gh.find_pr(ctx.app, branch)
+        # The records wanted are the ones computed from the default branch's head, whatever the branch holds.
+        stale = {path: text for path, text in ctx.pending_files.items() if ctx.gh.read_file(ctx.app, path, sha) != text}
+        if stale:
+            sha = ctx.gh.commit_files(ctx.app, branch, sha, message, stale)
+        pr = prs[0] if prs else None
         if pr is None:
             body = (
                 f"Assigns {ctx.app} to the team {ctx.team.name}: `spec.owner` in {CATALOG_FILE} and the default "
@@ -461,6 +479,20 @@ class OwnershipStep(BaseStep[AppCtx]):
             )
             pr = ctx.gh.create_pr(ctx.app, head=branch, base=ctx.branch, title=message, body=body)
         ctx.links["ownership pull request"] = pr.url
+        self._wait_for_checks(ctx, pr, requires_checks)
+        extra = sorted(set(ctx.gh.pr_files(ctx.app, pr.number)) - set(ctx.pending_files))
+        if extra:
+            raise OspError(
+                f"{pr.url} changes more than the ownership records ({', '.join(extra)}); osp will not merge it",
+                hint=f"remove those changes from {branch} or close the pull request, then re-run the same command",
+            )
+        # --match-head-commit: GitHub refuses the merge if anything was pushed after the commit osp checked.
+        ctx.gh.merge_pr(ctx.app, pr.number, sha)
+
+    def _wait_for_checks(self, ctx: AppCtx, pr: PullRequest, requires_checks: bool) -> None:
+        """Wait until every required check passed. With a required-checks rule, no reported check is not a pass:
+        osp's admin merge must skip only the review rule, never CI."""
+        limit = ctx.limit(IMAGE_TIMEOUT)
         started = ctx.clock.now()
         while True:
             checks = ctx.gh.pr_checks(ctx.app, pr.number)
@@ -470,14 +502,20 @@ class OwnershipStep(BaseStep[AppCtx]):
                     f"required check {failed[0].name} failed on {pr.url}; the pull request stays open",
                     hint="fix the check, then re-run the same command",
                 )
+            pending = [c.name for c in checks if c.bucket == "pending"]
+            if checks and not pending:
+                return
+            if not checks and not requires_checks:
+                return
             elapsed = ctx.clock.now() - started
-            pending = [c for c in checks if c.bucket == "pending"] or (not checks and elapsed < CHECK_PENDING_GRACE)
-            if not pending:
-                break
-            if elapsed >= IMAGE_TIMEOUT:
-                raise OspError(f"required checks still pending on {pr.url}", hint="re-running the same command resumes")
-            ctx.clock.sleep(IMAGE_INTERVAL)
-        ctx.gh.merge_pr(ctx.app, pr.number)
+            if elapsed >= limit:
+                waiting = ", ".join(pending) if pending else "no required check has reported yet"
+                raise OspError(
+                    f"the required checks of {pr.url} have not passed after {duration(elapsed)} ({waiting}); "
+                    "the pull request stays open and unmerged",
+                    hint="re-running the same command resumes (it reuses the branch and the pull request)",
+                )
+            ctx.clock.sleep(min(IMAGE_INTERVAL, max(limit - elapsed, 0.0)))
 
 
 # --- team project ------------------------------------------------------------------------------------------------

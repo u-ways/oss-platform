@@ -134,7 +134,8 @@ class FakeGitHub:
         self.ci_delay = 100.0
         self.ci_conclusion = "success"
         self.publish_conclusion = "success"
-        self.check_bucket = "pass"
+        self.check_bucket: str | None = "pass"  # None: no required check reports at all
+        self.on_checks: Callable[[], None] | None = None  # runs on every `pr_checks` call (a push meanwhile)
         self.create_error: OspError | None = None
         self.hidden: set[str] = set()
         self.run_ids = itertools.count(9000)
@@ -297,11 +298,37 @@ class FakeGitHub:
         self.mutations.append(("commit", self.full(name), branch, message, *sorted(files)))
         return self.add_commit(name, dict(files), message, branch).sha
 
-    def find_pr(self, name: str, head: str) -> PullRequest | None:
-        for pr in self.repo(name).prs:
-            if pr["head"] == head and pr["state"] == "open":
-                return PullRequest(pr["number"], pr["url"])
-        return None
+    def open_pr_from_fork(self, name: str, head: str, files: Sequence[str], fork_owner: str = "outsider") -> int:
+        """An outsider's pull request from a fork whose branch has the given name."""
+        repo = self.repo(name)
+        number = len(repo.prs) + 1
+        url = f"https://github.com/{self.full(name)}/pull/{number}"
+        repo.prs.append(
+            {
+                "number": number,
+                "url": url,
+                "head": head,
+                "base": "main",
+                "title": "chore(ownership): assign",
+                "state": "open",
+                "fork": fork_owner,
+                "files": list(files),
+                "head_oid": sha_of(fork_owner, head),
+            }
+        )
+        return number
+
+    def open_prs(self, name: str, head: str) -> list[PullRequest]:
+        repo = self.repo(name)
+        found = []
+        for pr in repo.prs:
+            if pr["head"] != head or pr["state"] != "open":
+                continue
+            if pr.get("fork"):
+                found.append(PullRequest(pr["number"], pr["url"], pr["head_oid"], True, pr["fork"]))
+            else:
+                found.append(PullRequest(pr["number"], pr["url"], repo.head(head).sha, False, OWNER))
+        return found
 
     def create_pr(self, name: str, *, head: str, base: str, title: str, body: str) -> PullRequest:
         repo = self.repo(name)
@@ -309,14 +336,29 @@ class FakeGitHub:
         url = f"https://github.com/{self.full(name)}/pull/{number}"
         repo.prs.append({"number": number, "url": url, "head": head, "base": base, "title": title, "state": "open"})
         self.mutations.append(("create_pr", self.full(name), head, title))
-        return PullRequest(number, url)
+        return PullRequest(number, url, repo.head(head).sha, False, OWNER)
 
     def pr_checks(self, name: str, number: int) -> list[Check]:
+        if self.on_checks is not None:
+            self.on_checks()
+        if self.check_bucket is None:
+            return []
         return [Check("Validate", self.check_bucket, "https://example.invalid/check")]
 
-    def merge_pr(self, name: str, number: int) -> None:
+    def pr_files(self, name: str, number: int) -> list[str]:
         repo = self.repo(name)
         pr = next(p for p in repo.prs if p["number"] == number)
+        if pr.get("fork"):
+            return list(pr["files"])
+        branch, main = repo.head(pr["head"]).files, repo.head().files
+        return sorted(path for path in set(branch) | set(main) if branch.get(path) != main.get(path))
+
+    def merge_pr(self, name: str, number: int, head_oid: str) -> None:
+        repo = self.repo(name)
+        pr = next(p for p in repo.prs if p["number"] == number)
+        head = pr["head_oid"] if pr.get("fork") else repo.head(pr["head"]).sha
+        if head != head_oid:
+            raise OspError(f"gh pr merge failed: Head branch was modified. Review and try the merge again. ({number})")
         files = repo.head(pr["head"]).files
         changed = {path: text for path, text in files.items() if repo.head().files.get(path) != text}
         pr["state"] = "merged"

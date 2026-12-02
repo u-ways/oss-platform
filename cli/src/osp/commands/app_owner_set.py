@@ -119,6 +119,7 @@ def run(inv: Invocation, options: Options) -> int:
         log=inv.log,
         clock=inv.deps.clock,
         dry_run=options.dry_run,
+        timeout_override=options.timeout,
     )
     engine: Engine[AppCtx] = Engine(inv.deps.clock, inv.log, "app.owner", options.timeout)
     plan = steps(known)

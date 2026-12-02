@@ -58,6 +58,7 @@ def run(inv: Invocation, options: Options) -> int:
         dry_run=options.dry_run,
         description=description,
         visibility=options.visibility,
+        timeout_override=options.timeout,
     )
     title = (
         f"Plan for {ctx.app} (team {team.name}, namespace {ctx.namespace}, project {ctx.project}):"

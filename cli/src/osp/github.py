@@ -90,6 +90,9 @@ class Job:
 class PullRequest:
     number: int
     url: str
+    head_oid: str = ""
+    cross_repository: bool = False  # opened from a fork
+    head_owner: str = ""  # login of the head repository's owner
 
 
 @dataclass(frozen=True)
@@ -118,10 +121,11 @@ class GitHub(Protocol):
     def commit_files(
         self, name: str, branch: str, expected_head: str, message: str, files: Mapping[str, str]
     ) -> str: ...
-    def find_pr(self, name: str, head: str) -> PullRequest | None: ...
+    def open_prs(self, name: str, head: str) -> list[PullRequest]: ...
     def create_pr(self, name: str, *, head: str, base: str, title: str, body: str) -> PullRequest: ...
     def pr_checks(self, name: str, number: int) -> list[Check]: ...
-    def merge_pr(self, name: str, number: int) -> None: ...
+    def pr_files(self, name: str, number: int) -> list[str]: ...
+    def merge_pr(self, name: str, number: int, head_oid: str) -> None: ...
     def set_topics(self, name: str, topics: Sequence[str]) -> None: ...
     def list_app_repos(self, topic: str) -> list[Repo]: ...
 
@@ -284,13 +288,23 @@ class GhCli:
         data = self._json(["api", "graphql", "--input", "-"], stdin=json.dumps(body))
         return str(data["data"]["createCommitOnBranch"]["commit"]["oid"])
 
-    def find_pr(self, name: str, head: str) -> PullRequest | None:
+    def open_prs(self, name: str, head: str) -> list[PullRequest]:
+        """Open pull requests whose head branch has this name, from this repository or from forks: gh's
+        `--head` filter matches the branch name only."""
+        fields = "number,url,headRefOid,isCrossRepository,headRepositoryOwner"
         data = self._json(
-            ["pr", "list", "--repo", self._repo(name), "--head", head, "--state", "open", "--json", "number,url"]
+            ["pr", "list", "--repo", self._repo(name), "--head", head, "--state", "open", "--json", fields]
         )
-        if not data:
-            return None
-        return PullRequest(int(data[0]["number"]), str(data[0]["url"]))
+        return [
+            PullRequest(
+                int(item["number"]),
+                str(item["url"]),
+                str(item.get("headRefOid") or ""),
+                bool(item.get("isCrossRepository")),
+                str((item.get("headRepositoryOwner") or {}).get("login") or ""),
+            )
+            for item in data or []
+        ]
 
     def create_pr(self, name: str, *, head: str, base: str, title: str, body: str) -> PullRequest:
         args = ["pr", "create", "--repo", self._repo(name), "--head", head, "--base", base, "--title", title]
@@ -317,8 +331,13 @@ class GhCli:
             return []
         return [Check(str(c["name"]), str(c["bucket"]), str(c.get("link") or "")) for c in json.loads(done.stdout)]
 
-    def merge_pr(self, name: str, number: int) -> None:
-        self._gh(["pr", "merge", str(number), "--repo", self._repo(name), "--squash", "--admin"])
+    def pr_files(self, name: str, number: int) -> list[str]:
+        data = self._json(["pr", "view", str(number), "--repo", self._repo(name), "--json", "files"])
+        return [str(item["path"]) for item in (data or {}).get("files") or []]
+
+    def merge_pr(self, name: str, number: int, head_oid: str) -> None:
+        args = ["pr", "merge", str(number), "--repo", self._repo(name), "--squash", "--admin"]
+        self._gh([*args, "--match-head-commit", head_oid])
 
     def set_topics(self, name: str, topics: Sequence[str]) -> None:
         body = json.dumps({"names": list(topics)})

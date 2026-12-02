@@ -190,6 +190,7 @@ def test_branches_and_pull_requests() -> None:
             ("gh", "pr", "list"): Completed(0, "[]", ""),
             ("gh", "pr", "create"): Completed(0, "https://github.com/u-ways/orders-api/pull/7\n", ""),
             ("gh", "pr", "merge"): Completed(0, "", ""),
+            ("gh", "pr", "view"): Completed(0, json.dumps({"files": [{"path": "catalog-info.yaml"}]}), ""),
             ("gh", "pr", "checks"): Completed(
                 8, json.dumps([{"name": "Validate", "bucket": "pending", "link": ""}]), ""
             ),
@@ -202,17 +203,39 @@ def test_branches_and_pull_requests() -> None:
     assert gh.branch_sha("orders-api", "main") == "b" * 40
     gh.create_branch("orders-api", "osp/ownership-payments", "b" * 40)
     assert json.loads(runner.calls[-1].stdin or "{}") == {"ref": "refs/heads/osp/ownership-payments", "sha": "b" * 40}
-    assert gh.find_pr("orders-api", "osp/ownership-payments") is None
+    assert gh.open_prs("orders-api", "osp/ownership-payments") == []
     pr = gh.create_pr("orders-api", head="osp/ownership-payments", base="main", title="t", body="the body")
     assert pr.number == 7 and runner.calls[-1].stdin == "the body"
     assert gh.pr_checks("orders-api", 7)[0].bucket == "pending"
-    gh.merge_pr("orders-api", 7)
-    assert runner.calls[-1].argv[-2:] == ["--squash", "--admin"]
+    assert gh.pr_files("orders-api", 7) == ["catalog-info.yaml"]
+    assert runner.calls[-1].argv[1:] == ["pr", "view", "7", "--repo", "u-ways/orders-api", "--json", "files"]
+    gh.merge_pr("orders-api", 7, "c" * 40)
+    assert runner.calls[-1].argv[-4:] == ["--squash", "--admin", "--match-head-commit", "c" * 40]
     gh.dispatch("orders-api", ".github/workflows/CI.yml", "main")
     assert runner.calls[-1].argv == ["gh", "workflow", "run", "CI.yml", "--repo", "u-ways/orders-api", "--ref", "main"]
     assert gh.branch_rules("orders-api", "main") == []
-    runner.answers[("gh", "pr", "list")] = Completed(0, json.dumps([{"number": 7, "url": "u"}]), "")
-    assert gh.find_pr("orders-api", "x") is not None
+    listed = [
+        {
+            "number": 7,
+            "url": "u7",
+            "headRefOid": "c" * 40,
+            "isCrossRepository": False,
+            "headRepositoryOwner": {"login": "u-ways"},
+        },
+        {
+            "number": 9,
+            "url": "u9",
+            "headRefOid": "d" * 40,
+            "isCrossRepository": True,
+            "headRepositoryOwner": {"login": "outsider"},
+        },
+    ]
+    runner.answers[("gh", "pr", "list")] = Completed(0, json.dumps(listed), "")
+    own, fork = gh.open_prs("orders-api", "osp/ownership-payments")
+    assert (own.number, own.head_oid, own.cross_repository, own.head_owner) == (7, "c" * 40, False, "u-ways")
+    assert (fork.number, fork.cross_repository, fork.head_owner) == (9, True, "outsider")
+    fields = runner.calls[-1].argv[runner.calls[-1].argv.index("--json") + 1].split(",")
+    assert {"isCrossRepository", "headRepositoryOwner", "headRefOid"} <= set(fields)
     runner.answers[("gh", "pr", "checks")] = Completed(4, "", "auth")
     with pytest.raises(OspError):
         gh.pr_checks("orders-api", 7)

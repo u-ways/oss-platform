@@ -273,6 +273,85 @@ def test_failed_check_stops_the_merge(world: World) -> None:
     assert pr["state"] == "open" and pr["url"] in result.last()["message"]
 
 
+def test_resume_reuses_the_ownership_branch_and_pull_request(world: World) -> None:
+    _created_with_rules(world)
+    world.github.check_bucket = "fail"
+    assert world.create_app().code == 1
+    world.github.check_bucket = "pass"
+    result = world.create_app()
+    assert result.code == 0, result.err
+    kinds = [m[0] for m in world.github.mutations]
+    assert kinds.count("create_branch") == 1 and kinds.count("create_pr") == 1 and kinds.count("merge_pr") == 1
+    assert len([m for m in world.github.mutations if m[0] == "commit"]) == 1
+
+
+def test_pull_request_from_a_fork_is_never_merged(world: World) -> None:
+    _created_with_rules(world)
+    world.github.open_pr_from_fork("orders-api", "osp/ownership-payments", ["catalog-info.yaml", "app/main.py"])
+    result = world.create_app()
+    assert result.code == 1
+    assert "another repository" in result.last()["message"] and "/pull/1" in result.last()["message"]
+    kinds = [m[0] for m in world.github.mutations]
+    assert "merge_pr" not in kinds and "create_branch" not in kinds
+    assert world.github.repo("orders-api").prs[0]["state"] == "open"
+
+
+def test_ownership_branch_moved_before_the_merge(world: World) -> None:
+    _created_with_rules(world)
+
+    def push() -> None:  # someone with write access pushes to the branch while the checks run
+        world.github.on_checks = None
+        world.github.add_commit("orders-api", {"catalog-info.yaml": "tampered\n"}, "chore: x", "osp/ownership-payments")
+
+    world.github.on_checks = push
+    result = world.create_app()
+    assert result.code == 1
+    assert "Head branch was modified" in result.last()["message"]
+    assert "merge_pr" not in [m[0] for m in world.github.mutations]
+    assert world.github.repo("orders-api").prs[0]["state"] == "open"
+    assert world.github.repo("orders-api").head().files["catalog-info.yaml"] != "tampered\n"
+
+
+def test_ownership_branch_with_other_changes_is_not_merged(world: World) -> None:
+    _created_with_rules(world)
+    repo = world.github.repo("orders-api")
+    world.github.create_branch("orders-api", "osp/ownership-payments", repo.head().sha)
+    world.github.add_commit("orders-api", {"app/main.py": "evil\n"}, "feat: more", "osp/ownership-payments")
+    result = world.create_app()
+    assert result.code == 1
+    assert "app/main.py" in result.last()["message"] and "will not merge" in result.last()["message"]
+    assert "merge_pr" not in [m[0] for m in world.github.mutations]
+
+
+def test_required_checks_must_report(world: World) -> None:
+    _created_with_rules(world)
+    world.github.check_bucket = None
+    result = world.run("app", "create", "orders-api", "--team", "payments", "--timeout", "120")
+    assert result.code == 1
+    assert "no required check has reported yet" in result.last()["message"]
+    assert "merge_pr" not in [m[0] for m in world.github.mutations]
+
+
+def test_pull_request_checks_wait_honours_the_timeout(world: World) -> None:
+    _created_with_rules(world)
+    world.github.check_bucket = "pending"
+    started = world.clock.now()
+    result = world.run("app", "create", "orders-api", "--team", "payments", "--timeout", "120")
+    assert result.code == 1
+    assert "Validate" in result.last()["message"] and "re-running the same command resumes" in result.last()["hint"]
+    assert world.clock.now() - started < 300
+
+
+def test_no_pull_request_checks_needed_without_a_required_checks_rule(world: World) -> None:
+    world.github.create_repo("orders-api", visibility="public", description="")
+    world.clock.sleep(30)
+    world.github.repo("orders-api").rules = ["pull_request"]
+    world.github.check_bucket = None
+    result = world.create_app()
+    assert result.code == 0, result.err
+    assert [m[0] for m in world.github.mutations].count("merge_pr") == 1
+
+
 def test_caller_lacks_rights_in_the_team_namespace(world: World) -> None:
     world.oc.revoke("team-payments", ["component:create"])
     result = world.run("app", "create", "orders-api", "--team", "payments")
