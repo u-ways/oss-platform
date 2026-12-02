@@ -6,7 +6,7 @@
 #
 # Usage: scripts/foundation/open-tunnels.sh [--print | --check [--strict]] [name…]
 #   name      registry rows to forward (default: the rows whose default column is "yes")
-#   --print   print the ssh command and exit (tests)
+#   --print   print the ssh command without checking for active listeners
 #   --check   open the tunnels in the background, fetch each row's health-check URL through
 #             them and close them again: PASS for HTTP 2xx or 3xx, FAIL for any other status,
 #             "not installed" when the connection closes without a response (nothing listens
@@ -65,7 +65,7 @@ for name in "${names[@]}"; do
   if [[ " ${reserved[*]} " == *" $ws "* ]]; then
     die "workstation port $ws ($name) is reserved on this workstation (OSS_WORKSTATION_RESERVED_PORTS)"
   fi
-  if (exec 3<>"/dev/tcp/127.0.0.1/$ws") 2>/dev/null; then
+  if [[ "$mode" != print ]] && (exec 3<>"/dev/tcp/127.0.0.1/$ws") 2>/dev/null; then
     die "workstation port $ws ($name) is already in use; stop what listens there, or open other names"
   fi
   forwards+=(-L "127.0.0.1:$ws:127.0.0.1:$server")

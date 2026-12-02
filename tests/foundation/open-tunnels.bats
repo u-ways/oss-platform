@@ -113,6 +113,9 @@ open_tunnels() {
   python3 -c "import socket, time; s = socket.socket(); s.bind(('127.0.0.1', $P1)); s.listen(); time.sleep(60)" &
   LISTENER=$!
   for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$P1") 2>/dev/null && break; sleep 0.1; done
+  run open_tunnels --print ui-a
+  [ "$status" -eq 0 ]
+  [[ "$output" == *" -L 127.0.0.1:$P1:127.0.0.1:$P1 "* ]]
   run open_tunnels ui-a
   [ "$status" -eq 1 ]
   [[ "$output" == *"workstation port $P1 (ui-a) is already in use"* ]]
