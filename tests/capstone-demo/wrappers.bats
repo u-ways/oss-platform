@@ -40,11 +40,11 @@ wrapper_runs() {
 
 @test "verify-image-admission.sh passes the image and commit" {
   wrapper_runs verify-image-admission.sh verify-image-admission \
-    ghcr.io/u-ways/osp-smoke-api:$SHA $SHA
+    "ghcr.io/u-ways/osp-smoke-api:$SHA" "$SHA"
 }
 
 @test "import-image.sh passes the image reference" {
-  wrapper_runs import-image.sh import-image ghcr.io/u-ways/osp-smoke-api:$SHA
+  wrapper_runs import-image.sh import-image "ghcr.io/u-ways/osp-smoke-api:$SHA"
 }
 
 @test "run-demo-step.sh passes the step" {
