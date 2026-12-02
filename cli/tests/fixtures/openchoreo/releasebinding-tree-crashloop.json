@@ -16,7 +16,7 @@
             "kind": "Deployment",
             "metadata": {
               "annotations": {
-                "commit-sha": "cb1d7520c8507d7639235e5588cb225e1903b1a1",
+                "commit-sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
                 "deployment.kubernetes.io/revision": "3"
               },
               "name": "osp-spike-development-68888789"
@@ -142,7 +142,7 @@
             "kind": "ReplicaSet",
             "metadata": {
               "annotations": {
-                "commit-sha": "d92e7c73b2c1d5f75922e63dd54664056790a268",
+                "commit-sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
                 "deployment.kubernetes.io/desired-replicas": "1",
                 "deployment.kubernetes.io/max-replicas": "2",
                 "deployment.kubernetes.io/revision": "1"
@@ -178,7 +178,7 @@
             "kind": "ReplicaSet",
             "metadata": {
               "annotations": {
-                "commit-sha": "cb1d7520c8507d7639235e5588cb225e1903b1a1",
+                "commit-sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
                 "deployment.kubernetes.io/desired-replicas": "1",
                 "deployment.kubernetes.io/max-replicas": "2",
                 "deployment.kubernetes.io/revision": "3"
@@ -214,7 +214,7 @@
             "kind": "ReplicaSet",
             "metadata": {
               "annotations": {
-                "commit-sha": "cb1d7520c8507d7639235e5588cb225e1903b1a1",
+                "commit-sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
                 "deployment.kubernetes.io/desired-replicas": "1",
                 "deployment.kubernetes.io/max-replicas": "2",
                 "deployment.kubernetes.io/revision": "2"
@@ -302,7 +302,7 @@
                     "memory": "256Mi"
                   },
                   "containerID": "containerd://d9eef02ba05893a6aecf17a794e185555751bd45e8b1f768f54a5d73f27c5e7d",
-                  "image": "ghcr.io/u-ways/fastapi-app-template:cb1d7520c8507d7639235e5588cb225e1903b1a1",
+                  "image": "ghcr.io/u-ways/fastapi-app-template:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
                   "imageID": "ghcr.io/u-ways/fastapi-app-template@sha256:919de6c87d9bc39f45ef6f29aa4505682afce0152e09ab23a873431f321f5295",
                   "lastState": {
                     "terminated": {
@@ -428,7 +428,7 @@
                     "memory": "256Mi"
                   },
                   "containerID": "containerd://a8677fba339e6c854c4204a49948c713e02bdfb9ba1d531d58fe537264975f97",
-                  "image": "ghcr.io/u-ways/fastapi-app-template:cb1d7520c8507d7639235e5588cb225e1903b1a1",
+                  "image": "ghcr.io/u-ways/fastapi-app-template:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
                   "imageID": "ghcr.io/u-ways/fastapi-app-template@sha256:919de6c87d9bc39f45ef6f29aa4505682afce0152e09ab23a873431f321f5295",
                   "lastState": {},
                   "name": "main",

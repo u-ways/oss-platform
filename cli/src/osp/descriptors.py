@@ -180,8 +180,8 @@ def edit_catalog(text: str, app: str, owner: str, slug: str) -> str:
         )
     if current_owner == owner and current_slug == slug:
         return text
-    yaml = _yaml()
-    doc = yaml.load(text)
+    round_trip = _yaml()  # ruamel's round-trip loader builds only plain mappings, lists and scalars
+    doc = round_trip.load(text)
     spec = doc.setdefault("spec", {})
     spec["owner"] = owner
     metadata = doc.setdefault("metadata", {})
@@ -191,7 +191,7 @@ def edit_catalog(text: str, app: str, owner: str, slug: str) -> str:
     else:
         annotations[SLUG_ANNOTATION] = slug
     out = io.StringIO()
-    yaml.dump(doc, out)
+    round_trip.dump(doc, out)
     return out.getvalue()
 
 

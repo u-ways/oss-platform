@@ -36,7 +36,7 @@
           "value": "http://thunder.openchoreo.localhost:8180/oauth2/jwks"
         }
       ],
-      "image": "ghcr.io/u-ways/fastapi-app-template:d92e7c73b2c1d5f75922e63dd54664056790a268"
+      "image": "ghcr.io/u-ways/fastapi-app-template:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
     },
     "endpoints": {
       "http": {
@@ -55,7 +55,7 @@
     "source": {
       "authoredAt": "2026-12-01T12:00:00Z",
       "branch": "main",
-      "commit": "d92e7c73b2c1d5f75922e63dd54664056790a268",
+      "commit": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
       "repository": "https://github.com/u-ways/fastapi-app-template"
     }
   },

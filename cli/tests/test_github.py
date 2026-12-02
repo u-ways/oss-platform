@@ -68,10 +68,11 @@ def test_active_gh_account_untouched() -> None:
 
 def test_explicit_gh_token_is_used() -> None:
     runner = owner_runner()
-    gh = cli(runner, {"GH_TOKEN": "gho_explicit-0001"})
+    explicit = "gho_" + "x" * 16
+    gh = cli(runner, {"GH_TOKEN": explicit})
     gh.login()
     assert [c.argv[:3] for c in runner.calls] == [["gh", "api", "user"]]
-    assert runner.calls[0].env["GH_TOKEN"] == "gho_explicit-0001"
+    assert runner.calls[0].env["GH_TOKEN"] == explicit
 
 
 def test_no_owner_login() -> None:

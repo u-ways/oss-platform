@@ -12,7 +12,7 @@
       "count": 4,
       "firstTimestamp": "2026-12-02T08:34:04Z",
       "lastTimestamp": "2026-12-02T08:34:53Z",
-      "message": "Container image \"ghcr.io/u-ways/fastapi-app-template:cb1d7520c8507d7639235e5588cb225e1903b1a1\" already present on machine and can be accessed by the pod",
+      "message": "Container image \"ghcr.io/u-ways/fastapi-app-template:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2\" already present on machine and can be accessed by the pod",
       "reason": "Pulled",
       "source": "kubelet",
       "type": "Normal"
