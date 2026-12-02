@@ -4,7 +4,10 @@ prove-capstone runs, into one report: the platform verify layers (registry `plat
 nothing about the demo app can fail before it exists), the golden path, the team lifecycle proof,
 the drill, and a full verify. A failing proof phase stops the later proof phases; the final verify
 always runs. With --rebuild=yes --confirm=yes it first tears the platform down and brings it up
-again (D16's order). record-evidence turns the newest complete proof into the sanitised snapshot
+again (D16's order), then logs in with the new automation credentials: the rebuild generated a new
+client secret and new signing keys, so the operator's own occ token no longer works. The token is
+exported as OSP_OPENCHOREO_TOKEN to every later layer (osp reads it before the occ context) and
+fetched again before each phase, since tokens last an hour. record-evidence turns the newest complete proof into the sanitised snapshot
 docs/evidence/capstone-proof.{md,json}, which the owner commits.
 """
 
@@ -12,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import pathlib
 import re
 import time
@@ -23,7 +27,7 @@ import catalogue
 import registry
 import report
 import runner
-from caplib import ROOT, Row, UsageError, log
+from caplib import ROOT, CheckFailed, Row, UsageError, log
 
 PROOF_PHASES = ("golden-path-run", "team-lifecycle", "drill")
 REBUILD = (
@@ -32,6 +36,7 @@ REBUILD = (
     ("apply-drill",),
     ("apply-releases",),
 )
+TOKEN_ENV = "OSP_OPENCHOREO_TOKEN"
 EVIDENCE_MD = ROOT / "docs" / "evidence" / "capstone-proof.md"
 EVIDENCE_JSON = ROOT / "docs" / "evidence" / "capstone-proof.json"
 VERSION_KEYS = (
@@ -71,6 +76,7 @@ class Prover:
         recipe: Callable[[Sequence[str]], caplib.Result],
         repo_exists: Callable[[], bool],
         clock: Callable[[], float] = time.monotonic,
+        login: Callable[[], str] | None = None,
     ) -> None:
         self.reg = reg
         self.rebuild = rebuild
@@ -79,6 +85,8 @@ class Prover:
         self.recipe = recipe
         self.repo_exists = repo_exists
         self.clock = clock
+        self.login = login
+        self.logged_in = False
         self.phases: list[Phase] = []
         self.rows: list[Row] = []
         self.runs: list[runner.LayerRun] = []
@@ -89,8 +97,27 @@ class Prover:
         if not self.confirm and not self.repo_exists():
             raise UsageError("the demo repository does not exist; the golden path would create it: add --confirm=yes")
 
+    def fresh_login(self, name: str, record_pass: bool = True) -> bool:
+        """A client-credentials token of the automation client in OSP_OPENCHOREO_TOKEN (design D16);
+        a refresh before a phase is recorded only when it fails."""
+        if self.login is None:
+            raise UsageError("prove-capstone needs a login to rebuild")
+        start = self.clock()
+        try:
+            os.environ[TOKEN_ENV] = self.login()
+        except CheckFailed as exc:
+            self.phases.append(Phase(name, "fail", self.clock() - start, str(exc)))
+            log(f"error: the automation login failed: {exc}")
+            return False
+        self.logged_in = True
+        if record_pass:
+            self.phases.append(Phase(name, "pass", self.clock() - start, f"{TOKEN_ENV} from the new automation client secret"))
+        return True
+
     def phase(self, name: str, layers: Sequence[registry.Layer]) -> bool:
         log(f"=== phase {name}: {' '.join(layer.id for layer in layers)}")
+        if self.logged_in:
+            self.fresh_login(f"login:{name}", record_pass=False)
         start = self.clock()
         rows, runs = self.run_layers(layers)
         failed = [r.check for r in rows if r.status == "fail"]
@@ -113,6 +140,8 @@ class Prover:
                 if not done.ok:
                     log(f"error: just {step[0]} failed; the proof stops before its phases")
                     return 1
+            if not self.fresh_login("rebuild:login"):
+                return 1
         verify_layers = self.reg.select([], "verify")
         platform = [layer for layer in verify_layers if layer.platform]
         stop = not self.phase("platform-verify", platform)
@@ -156,7 +185,13 @@ def main(args: Sequence[str]) -> int:
     def repo_exists() -> bool:
         return caplib.run(["gh", "api", f"repos/{settings.repository}"], timeout=60, env=caplib.gh_env(settings.owner)).ok
 
-    prover = Prover(reg, rebuild, confirm, run_layers, recipe, repo_exists)
+    def login() -> str:
+        import cluster
+
+        log(f"=== login: a client-credentials token of {cluster.AUTOMATION_CLIENT}")
+        return cluster.client_token(cluster.automation_secret(cluster.Kube(False)))
+
+    prover = Prover(reg, rebuild, confirm, run_layers, recipe, repo_exists, login=login)
     start = time.monotonic()
     interrupted = False
     try:

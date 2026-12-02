@@ -520,8 +520,10 @@ Instead:
   `just import-rollout-probe` only under progressive delivery's fallback F-B); `just
   apply-releases`, which skips the demo app's record with a warning because its Component does not
   exist yet (`add-progressive-delivery`'s existing behaviour); a fresh
-  automation login (D7), because the rebuild generated new client secrets and signing keys; then the
-  phases. The golden path re-registers the app through `osp`, which restores the Component, and its
+  automation login (D7), because the rebuild generated new client secrets and signing keys: a
+  client-credentials token exported as `OSP_OPENCHOREO_TOKEN` to every later layer, so `osp doctor`
+  and `osp app list` never fall back to the operator's stale occ token, and fetched again before each
+  phase; then the phases. The golden path re-registers the app through `osp`, which restores the Component, and its
   policy data comes back with `apply-policies` because it is in the working tree.
 
 Alternatives: run the golden path and the drill inside `just verify` (40 minutes, side effects in a
@@ -667,7 +669,7 @@ The `docs` layer runs the same functions as `check-capstone`: `docs.matrix-curre
 
 | # | stage | where | how | passes when | timeout |
 |---|---|---|---|---|---|
-| 0 | `preflight` | ws | `osp doctor`; owner token scopes (`repo`, `workflow`; `read:packages` with `--relay=yes`); ssh batch reachability; tunnels `openchoreo` and `apps` answer; automation login (D7); `OSP_COMPONENT_TYPE` unset or `deployment/rollout-service`; one read call for the repository, and if it is missing without `--confirm=yes`, exit 2 | all ok | 120 s |
+| 0 | `preflight` | ws | `osp doctor` with the automation token; owner token scopes (`repo`, `workflow`; `read:packages` with `--relay=yes`); ssh batch reachability; tunnels `openchoreo` and `apps` answer; automation login (D7); `OSP_COMPONENT_TYPE` unset or `deployment/rollout-service`; one read call for the repository, and if it is missing without `--confirm=yes`, exit 2 | all ok | 120 s |
 | 1 | `create` | ws | `osp app create osp-smoke-api --team payments --description … --format json` (bootstrap, CI, `package`, Workload, development wait) | exit 0, or failed step `package` (stage 2 decides) | 2400 s |
 | 2 | `image` | ws → server | anonymous token and manifest `HEAD` from the server; if private: remedies, or the relay and an `osp` re-run (D9) | pullable, or imported and `osp` exit 0 | 900 s |
 | 3 | `ci-green` | ws | `CI.yml` run for the head commit and its jobs | success, including `Security / Result` and `Publish` | 60 s |

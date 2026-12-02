@@ -258,9 +258,10 @@ class GoldenPath:
 
     # --- stages -------------------------------------------------------------------------------
 
-    def preflight(self) -> str:
-        notes = []
-        doctor = self.runner(["osp", "doctor", "--format", "json"], timeout=120)
+    def doctor(self) -> None:
+        """`osp doctor` with the automation token, as every `osp app create` of the run sees it: the
+        operator's own occ login may be stale (after a rebuild its keys no longer exist)."""
+        doctor = self.runner(["osp", "doctor", "--format", "json"], env=self.osp_env(), timeout=120)
         try:
             report = json.loads(doctor.stdout)
         except json.JSONDecodeError:
@@ -269,6 +270,9 @@ class GoldenPath:
             failing = [f"{c.get('name')}: {c.get('detail')} ({c.get('hint')})"
                        for c in report.get("checks", []) if c.get("status") == "fail"]
             raise CheckFailed("osp doctor: " + ("; ".join(failing) or doctor.why()))
+
+    def preflight(self) -> str:
+        notes = []
         scopes_out = self.gh("api", "-i", "user")
         header = re.search(r"(?im)^x-oauth-scopes:\s*(.*)$", scopes_out.stdout)
         scopes = {s.strip() for s in (header.group(1) if header else "").split(",") if s.strip()}
@@ -293,6 +297,7 @@ class GoldenPath:
         if component_type_env not in ("", OSP_TYPE):
             raise CheckFailed(f"OSP_COMPONENT_TYPE is {component_type_env}; unset it or set {OSP_TYPE}")
         self.token()
+        self.doctor()
         self.occ_home = tempfile.mkdtemp(prefix="capstone-occ-")
         env = dict(os.environ, HOME=self.occ_home, OCC_CLIENT_ID=cluster.AUTOMATION_CLIENT, OCC_CLIENT_SECRET=self.secret)
         for argv in (["occ", "config", "controlplane", "update", "default", "--url", f"http://{cluster.API_HOST}"],

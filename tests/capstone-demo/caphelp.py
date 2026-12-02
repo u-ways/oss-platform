@@ -31,10 +31,12 @@ class FakeRunner:
         self.default = default
         self.calls: list[list[str]] = []
         self.inputs: list[str | None] = []
+        self.envs: list[Mapping[str, str] | None] = []
 
     def __call__(self, argv: Sequence[str], **kwargs: Any) -> caplib.Result:
         self.calls.append(list(argv))
         self.inputs.append(kwargs.get("input"))
+        self.envs.append(kwargs.get("env"))
         joined = " ".join(argv)
         for prefix, code, out in self.answers:
             if joined.startswith(prefix):

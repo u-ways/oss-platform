@@ -149,6 +149,15 @@ class PreflightTest(unittest.TestCase):
         # occ ran only with HOME pointing at the run-private directory, which was then removed
         self.assertEqual([c for c in runner.calls if c[0] == "occ"][1], ["occ", "login", "--client-credentials"])
 
+    def test_osp_doctor_runs_with_the_automation_token(self) -> None:
+        # after a rebuild the operator's own occ token is signed by keys that no longer exist
+        runner = self.runner(0)
+        self.run_preflight(runner, confirm=True)
+        index = next(i for i, c in enumerate(runner.calls) if c[:2] == ["osp", "doctor"])
+        env = runner.envs[index] or {}
+        self.assertEqual(env.get("OSP_OPENCHOREO_TOKEN"), "token-value")
+        self.assertNotIn("GH_TOKEN", env)
+
     def test_wrong_component_type_is_refused(self) -> None:
         with mock.patch.dict(os.environ, {"OSP_COMPONENT_TYPE": "deployment/service"}):
             path = GoldenPath(SETTINGS, True, False, runner=self.runner(0), kube=caphelp.FakeKube())

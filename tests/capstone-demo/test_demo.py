@@ -194,12 +194,14 @@ class LatestVerifyTest(unittest.TestCase):
         self.assertEqual(found[0].parent.name, "20261202T090000Z-verify")
 
 
-def fake_run_layers(fail: str = "") -> Any:
+def fake_run_layers(fail: str = "", tokens: list[str] | None = None) -> Any:
     order: list[str] = []
 
     def run(layers: Any) -> tuple[list[Row], list[Any]]:
         ids = [layer.id for layer in layers]
         order.append(",".join(ids))
+        if tokens is not None:
+            tokens.append(os.environ.get(prove.TOKEN_ENV, ""))
         rows = [Row(layer.id, check, "fail" if layer.id == fail else "pass") for layer in layers for check in layer.declared]
         return rows, []
 
@@ -242,9 +244,51 @@ class ProveTest(unittest.TestCase):
             self.prover(confirm=False, repo=False)[0].run()
 
     def test_rebuild_order(self) -> None:
-        prover, _, recipes = self.prover(rebuild=True)
-        prover.run()
-        self.assertEqual(recipes, ["delete-cluster", "create-platform", "apply-drill", "apply-releases"])
+        tokens: list[str] = []
+        run, order = fake_run_layers(tokens=tokens)
+        events: list[str] = []
+        counter = iter(range(1, 100))
+
+        def login() -> str:
+            events.append("login")
+            return f"token-{next(counter)}"
+
+        prover = prove.Prover(
+            REG, True, True, run, lambda step: events.append(step[0]) or caplib.Result(list(step), 0, "", ""), lambda: True,
+            login=login,
+        )
+        with mock.patch.dict(os.environ, {prove.TOKEN_ENV: "the operator's stale token"}):
+            self.assertEqual(prover.run(), 0)
+        self.assertEqual(events[:5], ["delete-cluster", "create-platform", "apply-drill", "apply-releases", "login"])
+        self.assertEqual([p.name for p in prover.phases][:5],
+                         ["rebuild:delete-cluster", "rebuild:create-platform", "rebuild:apply-drill", "rebuild:apply-releases",
+                          "rebuild:login"])
+        # every phase, the platform verify first, runs with a token fetched for it from the new secret
+        self.assertEqual(len(tokens), len(order))
+        self.assertTrue(all(t.startswith("token-") for t in tokens), tokens)
+        self.assertEqual(len(set(tokens)), len(tokens))
+
+    def test_a_failed_login_after_the_rebuild_stops_before_the_phases(self) -> None:
+        run, order = fake_run_layers()
+
+        def login() -> str:
+            raise caplib.CheckFailed("ThunderID gave no token")
+
+        prover = prove.Prover(REG, True, True, run, lambda step: caplib.Result(list(step), 0, "", ""), lambda: True, login=login)
+        with mock.patch.dict(os.environ, {}):
+            self.assertEqual(prover.run(), 1)
+        self.assertEqual(order, [])
+        self.assertEqual((prover.phases[-1].name, prover.phases[-1].status), ("rebuild:login", "fail"))
+
+    def test_no_rebuild_keeps_the_operators_own_login(self) -> None:
+        tokens: list[str] = []
+        run, _ = fake_run_layers(tokens=tokens)
+        prover = prove.Prover(REG, False, True, run, lambda step: caplib.Result(list(step), 0, "", ""), lambda: True,
+                              login=lambda: "never")
+        with mock.patch.dict(os.environ, {}):
+            os.environ.pop(prove.TOKEN_ENV, None)
+            prover.run()
+        self.assertEqual(set(tokens), {""})
 
 
 def report(result: str = "PASS", partial: bool = False, detail: str = "ok") -> dict[str, Any]:

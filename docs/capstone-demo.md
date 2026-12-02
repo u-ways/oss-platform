@@ -155,7 +155,7 @@ Every stage is one row of the layer `golden-path-run`, with its duration:
 
 | Stage | What it does | Passes when |
 | --- | --- | --- |
-| `golden-path-run.preflight` | `osp doctor`, the gh scopes, ssh, the `openchoreo` and `apps` tunnels, an automation login in a run-private home, `OSP_COMPONENT_TYPE`, and one read of the repository | all hold |
+| `golden-path-run.preflight` | `osp doctor` with the automation token, the gh scopes, ssh, the `openchoreo` and `apps` tunnels, an automation login in a run-private home, `OSP_COMPONENT_TYPE`, and one read of the repository | all hold |
 | `golden-path-run.create` | `osp app create osp-smoke-api --team payments --format json`: claim, ownership commit, registration, CI, package, Workload, development | exit 0, or a stop at `package` |
 | `golden-path-run.image` | The image of the head commit pulls anonymously (or the relay) | pullable, and `osp` resumed |
 | `golden-path-run.ci-green` | The head commit's `CI.yml` run | success, with `Security / Result` and `Publish` |
@@ -234,8 +234,10 @@ verify layers (`platform = true`), the golden path, the team lifecycle proof
 (`just test-team-tenancy`), the drill, and a full verify. A failing proof phase stops the later
 proof phases; the final verify always runs. With `--rebuild=yes --confirm=yes` it first runs
 `just delete-cluster`, `just create-platform`, `just apply-drill` and `just apply-releases` (which
-skips the demo app's record until the golden path registers it again), and the golden path logs in
-with the new automation secret.
+skips the demo app's record until the golden path registers it again), then logs in with the new
+automation secret: the rebuild made new client secrets and signing keys, so the operator's own occ
+token no longer works. The client-credentials token is exported as `OSP_OPENCHOREO_TOKEN` to every
+later layer (`osp` reads it before the occ context) and fetched again before each phase.
 
 `record-evidence` writes `docs/evidence/capstone-proof.md` and `.json` from the newest complete,
 passing proof (date, commit, versions, phases, stage durations, rubric and every check), refuses a
