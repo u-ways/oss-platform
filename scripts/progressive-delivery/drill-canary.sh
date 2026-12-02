@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the canary drill (design D12 of add-progressive-delivery) on the platform cluster: the Python
 # drill in scripts/progressive-delivery/drill.py, started with the dedicated kubeconfig that
-# scripts/lib/kube.sh exports. It takes about 20 minutes and writes its evidence summary to
+# scripts/lib/kube.sh exports. It takes about 10 minutes and writes its evidence summary to
 # .evidence/progressive-delivery/<UTC timestamp>.md.
 #
 # Usage: scripts/progressive-delivery/drill-canary.sh [component] [namespace]

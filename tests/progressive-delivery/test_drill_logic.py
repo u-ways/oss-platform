@@ -14,7 +14,7 @@ BINDING = {
     "apiVersion": "openchoreo.dev/v1alpha1", "kind": "ReleaseBinding",
     "metadata": {"name": "rollout-drill-production", "namespace": "default", "uid": "x", "resourceVersion": "9"},
     "spec": {"owner": {"projectName": "rollout-drill", "componentName": "rollout-drill"}, "environment": "production",
-             "releaseName": "rollout-drill-6475cf4bb6", "componentTypeEnvironmentConfigs": {"replicas": 4},
+             "releaseName": "rollout-drill-5fc65fb7c9", "componentTypeEnvironmentConfigs": {"replicas": 4},
              "workloadOverrides": {"container": {"env": [{"key": "OLD", "value": "1"}]}}},
     "status": {"conditions": []},
 }
@@ -39,19 +39,47 @@ def rollout(phase, step=None, current="c", stable="s", abort=False, available=4)
 
 
 class OverrideTest(unittest.TestCase):
-    def test_env_override_replaces_any_earlier_one(self):
+    def test_drill_env_is_merged_into_the_record_overrides(self):
         out = drill.build_override(BINDING, {"APP_VERSION": "1.1.0", "FAULT_EVERY": 2})
         self.assertEqual(out["spec"]["workloadOverrides"], {"container": {"env": [
-            {"key": "APP_VERSION", "value": "1.1.0"}, {"key": "FAULT_EVERY", "value": "2"}]}})
-        self.assertEqual(out["spec"]["releaseName"], "rollout-drill-6475cf4bb6")
+            {"key": "OLD", "value": "1"}, {"key": "APP_VERSION", "value": "1.1.0"}, {"key": "FAULT_EVERY", "value": "2"}]}})
+        self.assertEqual(out["spec"]["releaseName"], "rollout-drill-5fc65fb7c9")
         self.assertNotIn("status", out)
         self.assertNotIn("uid", out["metadata"])
-        self.assertEqual(BINDING["spec"]["workloadOverrides"]["container"]["env"][0]["key"], "OLD", "input untouched")
+        self.assertEqual(BINDING["spec"]["workloadOverrides"]["container"]["env"], [{"key": "OLD", "value": "1"}],
+                         "input untouched")
 
-    def test_no_env_removes_the_overrides(self):
+    def test_a_drill_key_replaces_the_record_value_in_place(self):
+        binding = json.loads(json.dumps(BINDING))
+        binding["spec"]["workloadOverrides"] = {
+            "container": {"env": [{"key": "APP_VERSION", "value": "9"}, {"key": "TOKEN", "valueFrom": {"secretKeyRef": {"name": "s"}}}],
+                          "files": [{"key": "f", "mountPath": "/etc/f", "value": "x"}]}}
+        out = drill.build_override(binding, {"APP_VERSION": "1.2.0"})
+        self.assertEqual(out["spec"]["workloadOverrides"]["container"], {
+            "env": [{"key": "APP_VERSION", "value": "1.2.0"}, {"key": "TOKEN", "valueFrom": {"secretKeyRef": {"name": "s"}}}],
+            "files": [{"key": "f", "mountPath": "/etc/f", "value": "x"}]})
+
+    def test_no_env_returns_the_record_with_its_own_overrides(self):
         out = drill.build_override(BINDING, {})
-        self.assertNotIn("workloadOverrides", out["spec"])
-        self.assertEqual(out["spec"]["componentTypeEnvironmentConfigs"], {"replicas": 4})
+        self.assertEqual(out["spec"], BINDING["spec"])
+        self.assertEqual(set(out["metadata"]), {"name", "namespace"})
+
+    def test_a_record_without_overrides_gets_only_the_drill_env(self):
+        binding = json.loads(json.dumps(BINDING))
+        del binding["spec"]["workloadOverrides"]
+        self.assertNotIn("workloadOverrides", drill.build_override(binding, {})["spec"])
+        self.assertEqual(drill.build_override(binding, {"A": "1"})["spec"]["workloadOverrides"],
+                         {"container": {"env": [{"key": "A", "value": "1"}]}})
+
+    def test_expected_env_layers_release_record_and_drill(self):
+        release = [{"key": "APP_VERSION", "value": "1.0.0"}, {"key": "FAULT_EVERY", "value": "0"},
+                   {"key": "DB_PASSWORD", "valueFrom": {"secretKeyRef": {"name": "db"}}}]
+        record = [{"key": "FAULT_EVERY", "value": "5"}, {"key": "LOG", "value": "debug"},
+                  {"key": "APP_VERSION", "valueFrom": {"secretKeyRef": {"name": "v"}}}]
+        self.assertEqual(drill.expected_env(release, record, {}), {"FAULT_EVERY": "5", "LOG": "debug"})
+        self.assertEqual(drill.expected_env(release, record, {"APP_VERSION": "1.1.0"}),
+                         {"APP_VERSION": "1.1.0", "FAULT_EVERY": "5", "LOG": "debug"})
+        self.assertEqual(drill.expected_env(release, [], {}), {"APP_VERSION": "1.0.0", "FAULT_EVERY": "0"})
 
 
 class LoadTest(unittest.TestCase):

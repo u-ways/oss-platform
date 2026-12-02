@@ -6,7 +6,9 @@ promotion, a manual abort and its recovery, an automatic abort through the analy
 fail-safe aborts, the read-only dashboard and the Rollouts metrics. Every canary is a
 workloadOverrides env change on the live production ReleaseBinding, built in memory from the
 committed releases/<ns>/<component>/production.yaml; the drill never edits a file. Whatever
-happens, it re-applies the committed record (which removes the overrides) and waits for Healthy.
+happens, it re-applies the committed record (which removes the overrides) and waits for Healthy:
+a SIGHUP or SIGTERM sent to the drill is turned into a failed check, so the restore still runs,
+and the next run takes a Rollout left mid-canary by a killed run back to Healthy.
 
 Each check prints a PASS or FAIL line in report.sh's format and, with VERIFY_ROWS set, appends a
 JSON row. The evidence summary goes to .evidence/progressive-delivery/<UTC timestamp>.md.
@@ -15,7 +17,8 @@ Usage: drill.py [component] [namespace]   (defaults: rollout-drill, default)
 Environment: DRILL_PATH (request path, default /), DRILL_VERSION_KEY (the env var that carries the
   version, default APP_VERSION), VERIFY_ROWS, OSS_PD_ROOT (the repository), DRILL_SKIP_PRECHECKS=1
   (skip the policy and verify runs of step 0, for quick local iterations only)
-Exit codes: 0 every check passed; 1 a check failed (named on stderr); 2 usage.
+Exit codes: 0 every check passed; 1 a check failed or the run was interrupted (named on stderr);
+  2 usage.
 """
 
 import datetime
@@ -23,6 +26,7 @@ import json
 import os
 import pathlib
 import secrets
+import signal
 import sys
 import time
 import urllib.error
@@ -39,10 +43,43 @@ SHARE_BOUNDS = (0.10, 0.40)
 POLL = float(os.environ.get("DRILL_POLL_SECONDS", "3"))
 
 
+# The signals that end a run early: a terminal that goes away hangs up its foreground processes
+# (SIGHUP), and `kill` or a supervisor sends SIGTERM. Python's default for both ends the process
+# without running `finally`, so the drill raises Interrupted instead and the restore still runs.
+# (Through `just drill-canary` a dropped ssh session does not reach the drill: just, the session's
+# leader, takes the hang-up, and the drill runs on and restores at its end.)
+INTERRUPTS = (signal.SIGHUP, signal.SIGTERM)
+
+
 class CheckFailed(Exception):
     def __init__(self, check, detail):
         super().__init__(f"{check}: {detail}")
         self.check, self.detail = check, detail
+
+
+class Interrupted(CheckFailed):
+    """A signal asked the drill to stop: the current check fails and the restore runs."""
+
+
+def raise_on_interrupts(signums=INTERRUPTS):
+    def handler(signum, _frame):
+        raise Interrupted("interrupted", f"received {signal.Signals(signum).name}")
+    for signum in signums:
+        signal.signal(signum, handler)
+
+
+def ignore_interrupts(signums=INTERRUPTS):
+    """While the restore runs, a second hang-up or SIGTERM must not cut it short."""
+    for signum in signums:
+        signal.signal(signum, signal.SIG_IGN)
+
+
+def say(*args, **kwargs):
+    """print(), except that a terminal gone with a dropped ssh session does not stop the run."""
+    try:
+        print(*args, **kwargs, flush=True)
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------------------------------------
@@ -50,12 +87,26 @@ class CheckFailed(Exception):
 # ---------------------------------------------------------------------------------------------
 
 def build_override(binding, env):
-    """The committed production binding with spec.workloadOverrides.container.env set to env."""
+    """The committed production binding with env merged into its own workload overrides.
+
+    The record's spec.workloadOverrides stay as committed (its other fields too): an entry whose
+    key is in env takes the drill's value in place, and the other keys of env are appended. With
+    no env the record comes back unchanged apart from the server-set fields.
+    """
     out = json.loads(json.dumps(binding))
     spec = out.setdefault("spec", {})
-    spec.pop("workloadOverrides", None)
     if env:
-        spec["workloadOverrides"] = {"container": {"env": [{"key": k, "value": str(v)} for k, v in env.items()]}}
+        container = spec.setdefault("workloadOverrides", {}).setdefault("container", {})
+        entries, seen = [], set()
+        for entry in container.get("env") or []:
+            key = entry.get("key")
+            if key in env:
+                entries.append({"key": key, "value": str(env[key])})
+                seen.add(key)
+            else:
+                entries.append(entry)
+        entries += [{"key": k, "value": str(v)} for k, v in env.items() if k not in seen]
+        container["env"] = entries
     meta = out.setdefault("metadata", {})
     for field in ("uid", "resourceVersion", "generation", "creationTimestamp", "managedFields"):
         meta.pop(field, None)
@@ -179,6 +230,21 @@ def restore_actions(s):
     return actions
 
 
+def plain_env(entries):
+    """{key: value} of the entries that carry a plain value; a secret reference maps to None."""
+    return {e["key"]: (str(e["value"]) if "value" in e else None) for e in entries or [] if "key" in e}
+
+
+def expected_env(release_env, record_overrides, overrides):
+    """The plain env the parked Deployment renders: the release's, then the record's own
+    workload overrides (merged by key, as OpenChoreo does), then the drill's. A key whose final
+    entry is a secret reference has no inline value to wait for, so it is left out."""
+    env = dict(plain_env(release_env))
+    env.update(plain_env(record_overrides))
+    env.update({k: str(v) for k, v in overrides.items()})
+    return {k: v for k, v in env.items() if v is not None}
+
+
 def selector(labels):
     return ",".join(f"{k}={v}" for k, v in sorted(labels.items()))
 
@@ -196,7 +262,7 @@ class Rows:
         line = f"PASS {check}" if ok else f"FAIL {check}: {detail}"
         if ok and detail:
             line += f" ({detail})"
-        print(line, file=self.out, flush=True)
+        say(line, file=self.out)
         if self.path:
             with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps({"v": 1, "check": check, "status": status, "seconds": int(seconds),
@@ -229,13 +295,15 @@ def render_evidence(meta, rows):
 # ---------------------------------------------------------------------------------------------
 
 class Drill:
-    def __init__(self, k, component, namespace, rows, env=None, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, k, component, namespace, rows, env=None, clock=time.monotonic, sleep=time.sleep,
+                 shield=lambda: None, record_dir=None, evidence_dir=None):
         self.k, self.component, self.ns, self.rows = k, component, namespace, rows
         self.env = dict(os.environ if env is None else env)
-        self.clock, self.sleep = clock, sleep
+        self.clock, self.sleep, self.shield = clock, sleep, shield
         self.path = self.env.get("DRILL_PATH", "/")
         self.key = self.env.get("DRILL_VERSION_KEY", "APP_VERSION")
-        self.record_dir = ROOT / "releases" / namespace / component
+        self.record_dir = record_dir or ROOT / "releases" / namespace / component
+        self.evidence_dir = evidence_dir or ROOT / ".evidence" / "progressive-delivery"
         self.binding = None
         self.first_run = False
         self.rollout_ns = self.rollout_name = None
@@ -300,7 +368,8 @@ class Drill:
             items = self.k.json("get", "rollouts.argoproj.io", "-A", "-l", sel)["items"]
             if len(items) == 1:
                 return True, items
-            return False, f"production Rollouts found: {[i['metadata']['namespace'] + '/' + i['metadata']['name'] for i in items] or 'none'}"
+            found = [i["metadata"]["namespace"] + "/" + i["metadata"]["name"] for i in items]
+            return False, f"production Rollouts found: {found or 'none'}"
 
         items = self.wait("baseline-healthy", probe, timeout)
         self.rollout_ns, self.rollout_name = items[0]["metadata"]["namespace"], items[0]["metadata"]["name"]
@@ -325,14 +394,13 @@ class Drill:
             self.wait_rendered(check, env)
 
     def expected_env(self, overrides):
-        """The plain env the Deployment renders for the bound release plus these overrides."""
+        """The plain env the Deployment renders for the bound release, the record's own
+        overrides and these overrides."""
         if self._release_env is None:
             rel = self.k.json("-n", self.ns, "get", "componentreleases.openchoreo.dev", self.binding["spec"]["releaseName"])
-            self._release_env = {e["key"]: e["value"] for e in rel["spec"]["workload"]["container"].get("env", [])
-                                 if "value" in e}
-        env = dict(self._release_env)
-        env.update({k: str(v) for k, v in overrides.items()})
-        return env
+            self._release_env = rel["spec"]["workload"]["container"].get("env", [])
+        record = ((self.binding.get("spec", {}).get("workloadOverrides") or {}).get("container") or {}).get("env", [])
+        return expected_env(self._release_env, record, overrides)
 
     def wait_rendered(self, check, overrides, timeout=120):
         """OpenChoreo re-renders asynchronously: wait until the parked Deployment carries the
@@ -403,7 +471,12 @@ class Drill:
 
     def step0(self):
         if self.env.get("DRILL_SKIP_PRECHECKS") != "1":
-            self.timed("preconditions-verify", lambda: self._script_ok("scripts/progressive-delivery/verify-progressive-delivery.sh"))
+            # The layer must work before the drill changes anything. production-rollouts-healthy
+            # is left out: baseline-healthy judges the drill's own Rollout (and takes one that a
+            # killed run left mid-canary back to Healthy), and another component's canary paused
+            # for its team is no reason to refuse the drill.
+            self.timed("preconditions-verify", lambda: self._script_ok(
+                "scripts/progressive-delivery/verify-progressive-delivery.sh", "--skip", "production-rollouts-healthy"))
             self.timed("preconditions-policies", lambda: self._script_ok("scripts/policies/verify-policies.sh", "--require-rollouts"))
         if self.component == "rollout-drill" and self.ns == "default":
             self.timed("apply-drill", lambda: self._script_ok("scripts/progressive-delivery/apply-drill.sh"))
@@ -438,8 +511,8 @@ class Drill:
         self.first_run = True
         self.apply_binding({})
         self.meta["baseline_release"] = release
-        print(f"first run: no record at {record.relative_to(ROOT)}; bound {release} in memory. Record it from the "
-              f"workstation with: just release-canary {self.component} {release} {self.ns}", flush=True)
+        say(f"first run: no record at releases/{self.ns}/{self.component}/production.yaml; bound {release} in memory. "
+            f"Record it from the workstation with: just release-canary {self.component} {release} {self.ns}")
         return f"first run, in-memory baseline {release}"
 
     def _baseline_healthy(self):
@@ -691,7 +764,8 @@ class Drill:
             info = json.load(resp)
         mine = [r for r in info.get("rollouts", []) if r.get("objectMeta", {}).get("name") == self.rollout_name]
         if not mine or mine[0].get("status") != "Healthy" or mine[0].get("strategy") != "Canary":
-            raise CheckFailed("dashboard-api", f"the dashboard lists {[(r.get('objectMeta', {}).get('name'), r.get('status'), r.get('strategy')) for r in info.get('rollouts', [])]}")
+            listed = [(r.get("objectMeta", {}).get("name"), r.get("status"), r.get("strategy")) for r in info.get("rollouts", [])]
+            raise CheckFailed("dashboard-api", f"the dashboard lists {listed}")
         return f"{self.rollout_name} Healthy, strategy Canary"
 
     def _dashboard_promote(self):
@@ -723,7 +797,8 @@ class Drill:
         return f"one rollout_info series, 4 available, up seen for {len(self.hashes_seen)} hashes"
 
     def restore(self):
-        """Re-apply the committed record (or the in-memory baseline): no overrides left."""
+        """Re-apply the committed record (or the in-memory baseline): no drill overrides left."""
+        self.shield()
         start = self.clock()
         try:
             if self.failsafe_ns:
@@ -746,7 +821,7 @@ class Drill:
                     if self.clock() >= deadline:
                         raise CheckFailed("restore", f"the Rollout did not return to Healthy: {s}")
                     self.sleep(5)
-            self.rows.record("restore", True, self.clock() - start, "record re-applied, no overrides, Rollout Healthy")
+            self.rows.record("restore", True, self.clock() - start, "record re-applied, no drill overrides, Rollout Healthy")
             return True
         except (CheckFailed, kubemod.KubeError) as e:
             self.rows.record("restore", False, self.clock() - start, str(e))
@@ -764,24 +839,30 @@ class Drill:
             failed = e
             if not any(r["check"] == e.check for r in self.rows.rows):
                 self.rows.record(e.check, False, 0, e.detail)
+        except KeyboardInterrupt:
+            failed = CheckFailed("interrupted", "received SIGINT")
+            self.rows.record("interrupted", False, 0, failed.detail)
         except Exception as e:  # noqa: BLE001 - any surprise still restores, records and fails the run
             failed = CheckFailed("unexpected-error", f"{type(e).__name__}: {e}")
             self.rows.record("unexpected-error", False, 0, failed.detail)
         finally:
             restored = self.restore()
         self.meta["finished"] = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        evidence = ROOT / ".evidence" / "progressive-delivery" / f"{started.strftime('%Y%m%dT%H%M%SZ')}.md"
+        evidence = self.evidence_dir / f"{started.strftime('%Y%m%dT%H%M%SZ')}.md"
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(render_evidence(self.meta, self.rows.rows))
-        print(f"evidence: {evidence.relative_to(ROOT)}", flush=True)
+        say(f"evidence: {evidence.relative_to(ROOT) if evidence.is_relative_to(ROOT) else evidence}")
         if failed:
-            print(f"error: the drill failed at {failed.check}: {failed.detail}", file=sys.stderr)
+            say(f"error: the drill failed at {failed.check}: {failed.detail}", file=sys.stderr)
+            if not restored:
+                say(f"error: restoring the committed record failed too; run: just apply-release {self.component} {self.ns}, "
+                    f"then just promote-rollout {self.component} {self.ns} --full", file=sys.stderr)
             return 1
         if not restored:
-            print("error: the drill passed, but restoring the committed record failed", file=sys.stderr)
+            say("error: the drill passed, but restoring the committed record failed", file=sys.stderr)
             return 1
         if self.first_run:
-            print(f"record the baseline: just release-canary {self.component} {self.meta['baseline_release']} {self.ns}")
+            say(f"record the baseline: just release-canary {self.component} {self.meta['baseline_release']} {self.ns}")
         return 0
 
 
@@ -793,7 +874,8 @@ def main(argv):
     namespace = argv[1] if len(argv) > 1 else "default"
     k = kubemod.Kube()
     rows = Rows(os.environ.get("VERIFY_ROWS") or None)
-    return Drill(k, component, namespace, rows).run()
+    raise_on_interrupts()
+    return Drill(k, component, namespace, rows, shield=ignore_interrupts).run()
 
 
 if __name__ == "__main__":
