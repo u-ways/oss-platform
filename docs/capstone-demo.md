@@ -29,9 +29,10 @@ report: .evidence/capstone/20261202T150000Z-verify/report.md
 **Where layers run.** Each layer names its host. From the workstation, `just verify` first runs the
 workstation layers (the tunnels, `osp doctor`, the golden-path state) and the `any` layers, then
 every server layer in one delegated call, `just verify-layers <ids>`, bounded by the sum of their
-timeouts and grace periods plus 180 s. The server prints its rows as JSON between the lines
-`--- capstone-rows begin ---` and `--- capstone-rows end ---`, so nothing else the delegation prints
-can break the merge. Run on the server, `just verify` shows workstation layers as
+timeouts and grace periods plus 180 s. Without ids, `just verify-layers` runs the server's verify
+layers only; a proof phase (`team-lifecycle`, `drill`) runs only when it is named. The server
+prints its rows as JSON between the lines `--- capstone-rows begin ---` and
+`--- capstone-rows end ---`, so nothing else the delegation prints can break the merge. Run on the server, `just verify` shows workstation layers as
 `SKIP (workstation only)` and says the run is partial.
 
 **Statuses.** PASS; FAIL (the run exits 1); WARN (never fails the run); SKIP, allowed only for the

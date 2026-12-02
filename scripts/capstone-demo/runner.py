@@ -378,9 +378,18 @@ def run_layers(
     return rows, runner.runs
 
 
+def server_layers(ids: Sequence[str], registry: Registry) -> list[Layer]:
+    """The layers `just verify-layers` runs: those named (prove-capstone names its proof phases), or,
+    without ids, every verify layer that is not workstation-only. A proof phase changes production
+    or creates throwaway teams, so it never runs unless named."""
+    if ids:
+        return [registry.get(i) for i in ids]
+    return [layer for layer in registry.select([], "verify") if layer.host != "workstation"]
+
+
 def server_side(ids: Sequence[str], registry: Registry, out: Any = None) -> int:
     """`just verify-layers <ids>` on the server: run them and print the rows between the markers."""
-    layers = [registry.get(i) for i in ids] if ids else [layer for layer in registry.layers if layer.host != "workstation"]
+    layers = server_layers(ids, registry)
     for layer in layers:
         if layer.host == "workstation":
             raise UsageError(f"layer {layer.id} runs on the workstation only")

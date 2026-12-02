@@ -277,6 +277,18 @@ class HopTest(unittest.TestCase):
         drill = reg.get("drill")
         self.assertEqual(runner.hop_bound([drill]), drill.timeout + drill.grace + runner.HOP_ALLOWANCE)
 
+    def test_without_ids_the_server_runs_verify_layers_only(self) -> None:
+        reg = registry.load()
+        default = runner.server_layers([], reg)
+        self.assertTrue(default)
+        self.assertEqual([layer for layer in default if layer.mode == "proof"], [])
+        self.assertEqual([layer for layer in default if layer.host == "workstation"], [])
+        self.assertEqual(
+            [layer.id for layer in default], [layer.id for layer in reg.select([], "verify") if layer.host != "workstation"]
+        )
+        # prove-capstone names its proof phases explicitly
+        self.assertEqual([layer.id for layer in runner.server_layers(["team-lifecycle", "drill"], reg)], ["team-lifecycle", "drill"])
+
     def fake_popen(self, stdout: str, sleep: float = 0) -> Any:
         def popen(argv: list[str], **kwargs: Any) -> subprocess.Popen[str]:
             self.argv = argv

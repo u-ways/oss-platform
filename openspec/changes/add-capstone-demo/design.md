@@ -159,7 +159,9 @@ one at a time on the server and prints one JSON document on stdout between the m
 delegation itself prints cannot break parsing. The workstation bounds the call by the sum of the
 server layers' timeouts and grace periods (D6) plus 180 s for the sync, merges the rows, renders
 the table, writes the report and sets the exit status. On the server, `just verify` runs the
-`server` and `any` layers and shows workstation layers as `SKIP (workstation only)`.
+`server` and `any` layers and shows workstation layers as `SKIP (workstation only)`. Called with no
+ids, `just verify-layers` runs the server's verify layers only: a proof phase changes production
+or creates throwaway teams, so it runs only when `prove-capstone` names it.
 
 The runner asks `run_here` from `scripts/lib/common.sh` (one `bash -c` call) where it is, so the
 bootstrap rules are never re-implemented. An interrupted hop has no TTY, so the remote layers finish
