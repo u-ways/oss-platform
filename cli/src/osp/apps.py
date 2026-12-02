@@ -202,6 +202,7 @@ class Preflight(BaseStep[AppCtx]):
     name = "preflight"
     kind = "preflight"
     mode = "check"
+    stops_plan = True
 
     def __init__(
         self, scopes: Callable[[AppCtx], Scopes], prepare: Callable[[AppCtx], Obs | None] | None = None

@@ -45,6 +45,7 @@ class RunReport:
     rows: list[Row] = field(default_factory=list)
     waits: list[str] = field(default_factory=list)
     blocking: list[str] = field(default_factory=list)
+    hints: list[str] = field(default_factory=list)
     links: dict[str, str] = field(default_factory=dict)
     next_steps: list[str] = field(default_factory=list)
 

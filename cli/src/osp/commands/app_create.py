@@ -71,7 +71,9 @@ def run(inv: Invocation, options: Options) -> int:
         report.links = dict(ctx.links)
         emit(inv, report)
         if report.blocking:
-            raise OspError(report.blocking[0], step="plan", hint="the plan lists every blocking error")
+            raise OspError(
+                report.blocking[0], step="plan", hint=(report.hints or ["the plan lists every blocking error"])[0]
+            )
         return 0
     engine.run(ctx, steps(), report)
     report.links = {**ctx.links, "portal": portal_url(settings.portal_url, ctx.namespace, ctx.app)}

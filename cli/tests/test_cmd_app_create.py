@@ -273,6 +273,14 @@ def test_caller_lacks_rights_in_the_team_namespace(world: World) -> None:
     assert world.github.mutations == [] and world.oc.mutations == []
 
 
+def test_plan_for_a_team_the_caller_cannot_reach(world: World) -> None:
+    world.oc.revoke("team-catalogue")
+    result = world.run("app", "create", "orders-api", "--team", "catalogue", "--dry-run")
+    assert result.code == 1
+    assert "Blocked: permission denied in team-catalogue" in result.out and "component:create" in result.out
+    assert result.last()["step"] == "plan"
+
+
 def test_denied_during_a_step(world: World) -> None:
     assert world.create_app().code == 0
     world.github.add_commit("orders-api", {"README.md": "changed\n"}, "docs: change the readme")

@@ -37,6 +37,7 @@ class Step[C](Protocol):
     kind: str  # the plan's kind column
     mode: str  # "act", "wait" or "check"
     wait_label: str  # how a dry run lists the wait ("" for none)
+    stops_plan: bool  # a blocking error here makes later observations meaningless (the preflight)
     timeout: float
     interval: float
 
@@ -53,6 +54,7 @@ class BaseStep[C]:
     kind = ""
     mode = "act"
     wait_label = ""
+    stops_plan = False
     timeout = 0.0
     interval = 5.0
 
@@ -87,6 +89,10 @@ class Engine[C]:
             obs = self._observe(step, ctx)
             if obs.blocking:
                 report.blocking.append(obs.blocking)
+                if obs.hint:
+                    report.hints.append(obs.hint)
+                if step.stops_plan:
+                    return
             if step.mode == "wait":
                 if not obs.converged and not obs.blocking and step.wait_label:
                     report.waits.append(step.wait_label)
