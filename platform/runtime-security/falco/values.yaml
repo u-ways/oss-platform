@@ -38,6 +38,21 @@ falcosidekick:
       memory: 32Mi
     limits:
       memory: 128Mi
+  # Falcosidekick is the network-facing component (it accepts POSTs on 2801), and falco-system
+  # enforces Pod Security "privileged", so the baseline is set here, as every other platform
+  # component sets it: non-root, no privilege escalation, no capabilities, a read-only root file
+  # system and the runtime's seccomp profile. The chart's runAsUser and fsGroup are kept.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1234
+    fsGroup: 1234
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
 
 # No CPU limit: throttling the sensor makes it drop events.
 resources:
