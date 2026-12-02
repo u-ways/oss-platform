@@ -309,9 +309,8 @@ our own apps, which the capstone must show working).
 
 ### D9. Images are pulled anonymously; a relay is the opt-in fallback
 
-The foundation chose no local registry: apps are pulled anonymously from GHCR. A first package
-publish on a personal account is private, and a package linked to a repository inherits its
-permissions but not its visibility. `osp` already stops at its `package` step, before writing the
+The foundation chose no local registry: apps are pulled anonymously from GHCR. The demo package
+was anonymously pullable following its first publish. `osp` stops at its `package` step, before writing the
 Workload, when the image cannot be pulled anonymously, so no pod ever sits in `ImagePullBackOff`.
 The golden path reads `osp`'s `osp.failed` record and, when the failed step is `package`:
 

@@ -42,7 +42,7 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   never record consent in text the agent writes. Verify: either the owner's reply exists and the
   chosen app name is set in `verify/capstone.toml`, or the pull request lists the parked tasks with
   the reason "no go-ahead for the demo repository".
-  - Owner go-ahead given in the session on 2026-12-02 (relayed): reuse `u-ways/osp-smoke-api`, team `payments`; `verify/capstone.toml` names it. The owner made the package public by hand.
+  - Owner go-ahead given in the session on 2026-12-02: reuse `u-ways/osp-smoke-api`, team `payments`; `verify/capstone.toml` names it. The package was already publicly pullable after the first publish.
 - [x] 1.5 Park path (only without a go-ahead): run spikes S5, S6 and S7 read-only against the
   template repository's latest green `CI.yml` run (`gh run download` of the scan and `test-reports`
   artefacts) and against its published image run locally on the workstation with docker. Verify:
@@ -94,7 +94,7 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   repos/u-ways/<app>/commits/<sha> --jq .commit.verification.verified` prints `true`, the replies
   are saved under `cli/tests/fixtures/github/`, and a pull-request path not proven live is recorded
   as pending in the pull request.
-  - Partly: the bootstrap ran, `GET /repos` reports `template_repository`, the package is public, and osp's ownership commit landed; the replies were not saved under `cli/tests/fixtures/github/` and the pull-request path was not proven (no `configure-repository` on the demo repository).
+  - `cli/tests/fixtures/github/repo-smoke-app.json` records the template origin, the verified bootstrap commit removing `BOOTSTRAP.yml`, the dispatched CI and successful Publish job, the verified ownership commit, and the empty main rules. The first publish was publicly pullable. The private-to-public transition and the ownership pull-request path were not exercised on this repository.
 - [ ] 1.13 osp create and re-run (needs the demo app; moved from `add-osp-cli` tasks 13.2 and 13.3).
   With the tunnel open and `just login-occ` done as the `payments` demo user, run `osp app create
   <app> --team payments --dry-run`, then without `--dry-run`, then again with `--format json`.

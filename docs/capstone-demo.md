@@ -145,9 +145,9 @@ checks use, chosen by the owner so that no further public repository exists. Wit
 `--confirm=yes`, a run that finds no demo repository exits 2 after one read call and changes
 nothing on GitHub. The argument is a long option: `just run-golden-path confirm=yes` is rejected.
 
-**Package visibility.** A first GHCR package is private, and the cluster pulls anonymously. The
-primary path is to make the package public once in the GitHub UI (the source is public anyway);
-`osp` stops at its `package` step with the settings URL until then. The opt-in relay
+**Package visibility.** The cluster pulls anonymously. The demo package was already publicly
+pullable after its first publish. For a private package, `osp` stops at its `package` step with
+the settings URL where it can be made public. The opt-in relay
 (`--relay=yes`) pulls the image with a temporary docker login on the workstation, streams it to
 the server's Docker and imports it into the cluster; no GitHub credential reaches the server.
 
