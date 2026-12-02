@@ -8,7 +8,9 @@ import json
 import os
 import pathlib
 import shutil
+import signal
 import tempfile
+import time
 import unittest
 from typing import Any
 from unittest import mock
@@ -18,7 +20,10 @@ import caplib
 import golden_path
 from golden_path import GoldenPath
 
+SWEEP = golden_path.sweep_private_folders
 NO_NETWORK = [
+    # the preflight's sweep of stale run-private folders must never touch the real temp directory
+    mock.patch("golden_path.sweep_private_folders", lambda base=None: []),
     mock.patch("cluster.client_token", lambda secret, client_id="oss-platform-automation": "token-value"),
     mock.patch("cluster.request", lambda *a, **k: __import__("cluster").Response(200, "{}", {})),
     mock.patch("cluster.ghcr_pullable", lambda repository, tag: True),
@@ -164,6 +169,46 @@ class PreflightTest(unittest.TestCase):
             with FakeHTTP(), mock.patch.dict(os.environ, {"GH_TOKEN": "x"}), self.assertRaises(caplib.CheckFailed) as ctx:
                 path.preflight()
         self.assertIn("OSP_COMPONENT_TYPE", str(ctx.exception))
+
+
+class PrivateFoldersTest(unittest.TestCase):
+    def test_the_sweep_removes_only_the_run_private_folders(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            for name in ("capstone-occ-4lrr3w_k", "capstone-docker-ab12", "keep-me"):
+                (base / name / ".openchoreo").mkdir(parents=True)
+            (base / "capstone-occ-a-file").write_text("x", encoding="utf-8")
+            removed = SWEEP(tmp)
+            self.assertEqual(sorted(removed), ["capstone-docker-ab12", "capstone-occ-4lrr3w_k"])
+            self.assertEqual(sorted(p.name for p in base.iterdir()), ["capstone-occ-a-file", "keep-me"])
+
+    def test_sigterm_during_a_stage_removes_the_occ_home(self) -> None:
+        saved = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+        homes: list[str] = []
+
+        class Stopped(GoldenPath):
+            def run(self) -> int:
+                self.occ_home = tempfile.mkdtemp(prefix=golden_path.OCC_HOME_PREFIX)
+                pathlib.Path(self.occ_home, "config").write_text("clientSecret: s3cr3t\n", encoding="utf-8")
+                homes.append(self.occ_home)
+                os.kill(os.getpid(), signal.SIGTERM)  # prove-capstone's runner after a timeout
+                time.sleep(5)
+                raise AssertionError("SIGTERM did not stop the stage")
+
+        try:
+            with (
+                mock.patch.object(golden_path, "GoldenPath", Stopped),
+                mock.patch("caplib.run_here", lambda: False),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                golden_path.main(["--confirm=yes"])
+            self.assertTrue(homes)
+            self.assertFalse(os.path.exists(homes[0]), "the occ home with the client secret was left behind")
+        finally:
+            for signum, handler in saved.items():
+                signal.signal(signum, handler)
+            for home in homes:
+                shutil.rmtree(home, ignore_errors=True)
 
 
 class CreateTest(unittest.TestCase):

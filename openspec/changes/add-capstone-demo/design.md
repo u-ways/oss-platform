@@ -252,11 +252,15 @@ assumed; the settings only state what is expected.
 
 Authentication for unattended runs: the preflight reads the `oss-platform-automation` client secret
 from its Secret over the delegation (`just run-kubectl get secret … -o jsonpath=…`, decoded in
-memory, never written or logged), runs the same two commands as `just login-occ` plus `occ login
---client-credentials` with `HOME` set to a run-private `tempfile.mkdtemp()` directory (removed at
-the end, so the owner's own occ login is never touched), and passes a token to `osp` through
-`OSP_OPENCHOREO_TOKEN`. Tokens last 3600 s, so the run logs in again before each stage that follows
-a long wait.
+memory and redacted from every log), runs the same two commands as `just login-occ` plus `occ login
+--client-credentials` with `HOME` set to a run-private `tempfile.mkdtemp()` directory (mode 700, so
+the owner's own occ login is never touched), and passes a token to `osp` through
+`OSP_OPENCHOREO_TOKEN`. occ itself writes the client id, the secret and its token in plain text to
+`$HOME/.openchoreo/config`, so the secret is on disk in that directory while the run lasts. The run
+removes it when it ends, including on Ctrl+C, SIGTERM (a timeout of `prove-capstone`'s runner) and
+SIGHUP, which raise the same interrupt, and the preflight removes any `capstone-occ-*` or
+`capstone-docker-*` directory of the user that an earlier, killed run left behind. Tokens last
+3600 s, so the run logs in again before each stage that follows a long wait.
 
 ### D8. Lab policy data goes through the guardrails' own data files
 

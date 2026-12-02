@@ -151,11 +151,18 @@ primary path is to make the package public once in the GitHub UI (the source is 
 (`--relay=yes`) pulls the image with a temporary docker login on the workstation, streams it to
 the server's Docker and imports it into the cluster; no GitHub credential reaches the server.
 
+**Credentials on the workstation.** The run logs occ in as the admin-bound automation client with
+`HOME` set to a run-private folder (`capstone-occ-*` in the temporary directory), and occ keeps the
+client's secret and token in plain text in that folder's `.openchoreo/config` while the run lasts;
+the relay's temporary docker config (`capstone-docker-*`) holds the owner's GitHub token the same
+way. Both are removed when the run ends, also on Ctrl+C, SIGTERM and SIGHUP, and the next preflight
+removes any that a killed run left behind.
+
 Every stage is one row of the layer `golden-path-run`, with its duration:
 
 | Stage | What it does | Passes when |
 | --- | --- | --- |
-| `golden-path-run.preflight` | `osp doctor` with the automation token, the gh scopes, ssh, the `openchoreo` and `apps` tunnels, an automation login in a run-private home, `OSP_COMPONENT_TYPE`, and one read of the repository | all hold |
+| `golden-path-run.preflight` | Removes run-private folders an earlier run left behind; `osp doctor` with the automation token, the gh scopes, ssh, the `openchoreo` and `apps` tunnels, an automation login in a run-private home, `OSP_COMPONENT_TYPE`, and one read of the repository | all hold |
 | `golden-path-run.create` | `osp app create osp-smoke-api --team payments --format json`: claim, ownership commit, registration, CI, package, Workload, development | exit 0, or a stop at `package` |
 | `golden-path-run.image` | The image of the head commit pulls anonymously (or the relay) | pullable, and `osp` resumed |
 | `golden-path-run.ci-green` | The head commit's `CI.yml` run | success, with `Security / Result` and `Publish` |

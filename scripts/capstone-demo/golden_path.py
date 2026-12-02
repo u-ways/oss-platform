@@ -7,6 +7,12 @@ registers and deploys each new commit to development; `occ component deploy --to
 promotes; `just release-canary` records and applies production; `record-policy-data` feeds the
 guardrails' data files. Every call to a progressive-delivery recipe names the team namespace.
 Workstation only: the record files it writes belong in the git checkout.
+
+occ keeps the automation client's id, secret and token in plain text in its config under the
+run-private HOME, and the relay's temporary DOCKER_CONFIG holds the owner's GitHub token, so both
+folders are removed when the run ends, including on Ctrl+C, SIGTERM (a timeout of prove-capstone's
+runner) and SIGHUP (a closed terminal); the preflight also removes any such folder an earlier run
+left behind.
 """
 
 from __future__ import annotations
@@ -18,6 +24,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import tempfile
 import time
 from collections.abc import Callable, Sequence
@@ -38,6 +45,9 @@ STAGES = (
 )
 OSP_TYPE = "deployment/rollout-service"
 OPENAPI_FILE = "docs/api/openapi.json"
+# Run-private folders that hold credentials while a run lasts (occ's config, a docker login).
+OCC_HOME_PREFIX = "capstone-occ-"
+DOCKER_CONFIG_PREFIX = "capstone-docker-"
 
 
 class NeedsConfirmation(Exception):
@@ -94,6 +104,32 @@ def openapi_with_version(text: str, version: str) -> str:
         raise CheckFailed(f"{OPENAPI_FILE} is not JSON") from exc
     document.setdefault("info", {})["version"] = version
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def sweep_private_folders(base: str | None = None) -> list[str]:
+    """Remove the run-private folders (occ home, docker config) that an earlier run left behind,
+    for example when it was killed: they hold the automation client's secret or a GitHub token."""
+    root = pathlib.Path(base or tempfile.gettempdir())
+    removed = []
+    for prefix in (OCC_HOME_PREFIX, DOCKER_CONFIG_PREFIX):
+        for folder in root.glob(prefix + "*"):
+            try:
+                if folder.is_dir() and not folder.is_symlink() and folder.stat().st_uid == os.getuid():
+                    shutil.rmtree(folder, ignore_errors=True)
+                    removed.append(folder.name)
+            except OSError:
+                continue
+    return removed
+
+
+def stop_signals_interrupt() -> None:
+    """SIGTERM and SIGHUP raise KeyboardInterrupt, as Ctrl+C does, so every finally block runs."""
+
+    def handler(signum: int, frame: Any) -> None:
+        raise KeyboardInterrupt(signal.Signals(signum).name)
+
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, handler)
 
 
 def with_env_entry(spec: dict[str, Any], key: str, value: str) -> bool:
@@ -273,6 +309,9 @@ class GoldenPath:
 
     def preflight(self) -> str:
         notes = []
+        stale = sweep_private_folders()
+        if stale:
+            notes.append(f"removed {len(stale)} run-private folder(s) an earlier run left behind")
         scopes_out = self.gh("api", "-i", "user")
         header = re.search(r"(?im)^x-oauth-scopes:\s*(.*)$", scopes_out.stdout)
         scopes = {s.strip() for s in (header.group(1) if header else "").split(",") if s.strip()}
@@ -298,7 +337,7 @@ class GoldenPath:
             raise CheckFailed(f"OSP_COMPONENT_TYPE is {component_type_env}; unset it or set {OSP_TYPE}")
         self.token()
         self.doctor()
-        self.occ_home = tempfile.mkdtemp(prefix="capstone-occ-")
+        self.occ_home = tempfile.mkdtemp(prefix=OCC_HOME_PREFIX)
         env = dict(os.environ, HOME=self.occ_home, OCC_CLIENT_ID=cluster.AUTOMATION_CLIENT, OCC_CLIENT_SECRET=self.secret)
         for argv in (["occ", "config", "controlplane", "update", "default", "--url", f"http://{cluster.API_HOST}"],
                      ["occ", "login", "--client-credentials"]):
@@ -389,7 +428,7 @@ class GoldenPath:
         """The opt-in relay (design D9): pull with a temporary docker login, stream to the server's
         Docker, import into the cluster, then let osp resume with OSP_PULL_CHECK=warn."""
         ref = self.image(sha)
-        config = tempfile.mkdtemp(prefix="capstone-docker-")
+        config = tempfile.mkdtemp(prefix=DOCKER_CONFIG_PREFIX)
         env = dict(os.environ, DOCKER_CONFIG=config)
         try:
             token = caplib.gh_env(self.s.owner)["GH_TOKEN"]
@@ -758,11 +797,16 @@ class GoldenPath:
             self.marks[name + ":end"] = self.clock()
             self.results.append(StageResult(name, status, seconds, detail))
             self.writer.record(name, status, seconds, detail)
-        if self.occ_home:
-            shutil.rmtree(self.occ_home, ignore_errors=True)
+        self.cleanup()
         summary = self.summary(self.clock() - start_all)
         print(summary, flush=True)
         return 1 if failed else 0
+
+    def cleanup(self) -> None:
+        """Remove the run-private occ home: occ wrote the automation client's secret into it."""
+        if self.occ_home:
+            shutil.rmtree(self.occ_home, ignore_errors=True)
+            self.occ_home = ""
 
     def summary(self, total: float) -> str:
         def span(a: str, b: str) -> str:
@@ -780,6 +824,7 @@ def main(args: Sequence[str]) -> int:
         raise UsageError("run-golden-path writes the release record and policy data into the git checkout, so it runs on the "
                          "workstation, not where the platform lives")
     settings = caplib.load_settings()
+    stop_signals_interrupt()
     path = GoldenPath(settings, confirm, relay)
     try:
         return path.run()
@@ -787,8 +832,12 @@ def main(args: Sequence[str]) -> int:
         print(f"error: {exc}", flush=True)
         return 2
     finally:
-        if path.occ_home:
-            shutil.rmtree(path.occ_home, ignore_errors=True)
+        saved = {s: signal.signal(s, signal.SIG_IGN) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+        try:
+            path.cleanup()
+        finally:
+            for signum, handler in saved.items():
+                signal.signal(signum, handler)
 
 
 def import_main(args: Sequence[str]) -> int:
