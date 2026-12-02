@@ -525,10 +525,24 @@ def main(argv: list[str]) -> int:
     report = ttlib.Report()
     try:
         verify = Verify()
-        before = verify.fingerprint()
-    except Exception as err:  # noqa: BLE001 (report it as the first failure)
-        print(f"FAIL setup: {err}")
-        return 1
+    except Exception as err:  # noqa: BLE001 (every wanted check reports it, with a row each)
+        reason = f"setup failed: {str(err) or type(err).__name__}"
+
+        def setup_failed() -> str:
+            raise Fail(reason)
+
+        for check in wanted:
+            report.run(check, setup_failed)
+        return report.summary()
+    # the fingerprint reads ThunderID too, so it is taken only when `unchanged` is wanted, and a
+    # failure fails that check alone
+    before: dict[str, Any] | None = None
+    before_error = ""
+    if "unchanged" in wanted:
+        try:
+            before = verify.fingerprint()
+        except Exception as err:  # noqa: BLE001
+            before_error = str(err) or type(err).__name__
     for check in wanted:
         if check == "unchanged":
             continue
@@ -537,6 +551,8 @@ def main(argv: list[str]) -> int:
     if "unchanged" in wanted:
 
         def unchanged() -> str:
+            if before is None:
+                raise Fail(f"no fingerprint before the first check: {before_error}")
             after = verify.fingerprint()
             changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
             if changed:
