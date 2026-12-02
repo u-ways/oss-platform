@@ -59,6 +59,14 @@ never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERV
 `just show-ports --update-docs`, which regenerates the ports table in `docs/access.md`. Recipes in
 the `workstation` group, such as `just open-tunnels`, run only on the workstation.
 
+## Developer CLI
+
+`osp` is the developer's command line on the workstation: `osp app create orders-api --team payments`
+creates the repository from the template, records the owning team, registers the app with
+OpenChoreo in the team's project and waits until it runs in `development`. Install it with
+`just install-osp` (or `uv tool install` from this repository's `cli/` folder) and start with
+`osp doctor`; the guide is [`docs/osp-cli.md`](docs/osp-cli.md).
+
 ## Layout
 
 ```text
@@ -71,7 +79,8 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 │                      runtime-security.just (Falco install, alerts, live test, demo),
 │                      observability.just (metrics, Grafana, PromQL checks, verify),
 │                      progressive-delivery.just (Argo Rollouts, canaries, releases, drill),
-│                      team-tenancy.just (team files, controller, publishing, verify, live proof)
+│                      team-tenancy.just (team files, controller, publishing, verify, live proof),
+│                      osp-cli.just (the osp CLI's checks, install and run)
 ├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
@@ -102,6 +111,7 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/ (unittest modules for Python recipe logic),
 │                      with fixtures in tests/fixtures/
+├── cli/               the osp developer CLI (a uv project for Python 3.14): src/osp/, offline tests
 ├── tools/             Python tools the checks use, ruff's rules included (a uv project)
 ├── NOTICE             attribution of the Apache-2.0 material (OpenChoreo, Argo Rollouts)
 └── LICENSES/          licence texts of that material
@@ -122,7 +132,7 @@ Done once its change is archived.
 | `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Done |
 | `add-progressive-delivery` | Argo Rollouts canaries through the `rollout-service` component type, Prometheus analysis with automatic and fail-safe rollback, releases recorded in git, the canary drill | Done |
 | `add-team-tenancy` | Teams as code, reconciled by a small level-triggered controller into OpenChoreo namespaces, projects, cells with quotas and default-deny ingress, access bindings and ThunderID groups, with guarded removal | Done |
-| `add-osp-cli` | The `osp` developer CLI: create, own and register apps | Planned |
+| `add-osp-cli` | The `osp` developer CLI: create an app from the template, assign its team, register it with OpenChoreo and deploy it to development; list teams and apps, transfer ownership, validate, doctor | Done |
 | `add-capstone-demo` | End-to-end capstone proof, demo script and retrospective | Planned |
 
 ## Contributing

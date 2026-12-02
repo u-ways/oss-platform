@@ -1,0 +1,31 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "Component",
+  "metadata": {
+    "annotations": {
+      "backstage.io/owner": "group:default/team-payments",
+      "github.com/project-slug": "u-ways/fastapi-app-template",
+      "openchoreo.dev/description": "osp spike",
+      "openchoreo.dev/display-name": "osp-spike"
+    },
+    "creationTimestamp": "2026-12-02T08:31:48Z",
+    "labels": {
+      "app.kubernetes.io/managed-by": "osp",
+      "openchoreo.dev/project": "payments"
+    },
+    "name": "osp-spike",
+    "namespace": "team-payments",
+    "uid": "39235e86-48d0-4f06-9568-8fdf03cb8069"
+  },
+  "spec": {
+    "autoDeploy": true,
+    "componentType": {
+      "kind": "ClusterComponentType",
+      "name": "deployment/rollout-service"
+    },
+    "owner": {
+      "projectName": "payments"
+    }
+  },
+  "status": {}
+}

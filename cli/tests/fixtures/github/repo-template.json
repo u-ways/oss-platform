@@ -1,0 +1,23 @@
+{
+  "default_branch": "main",
+  "full_name": "u-ways/fastapi-app-template",
+  "html_url": "https://github.com/u-ways/fastapi-app-template",
+  "is_template": true,
+  "name": "fastapi-app-template",
+  "private": false,
+  "template_repository": null,
+  "topics": [
+    "black",
+    "cicd",
+    "docker",
+    "fastapi",
+    "flake8",
+    "makefile",
+    "openapi",
+    "poetry",
+    "python",
+    "python3",
+    "template"
+  ],
+  "visibility": "public"
+}

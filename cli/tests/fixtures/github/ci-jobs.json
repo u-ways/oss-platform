@@ -1,0 +1,95 @@
+{
+  "jobs": [
+    {
+      "conclusion": "success",
+      "id": 142811869358,
+      "name": "Build",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142811869949,
+      "name": "Validate",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812658313,
+      "name": "Coverage",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812691663,
+      "name": "Security / Plan",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812694512,
+      "name": "Docs",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812811844,
+      "name": "Security / SAST",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812811852,
+      "name": "Security / Workflow lint",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812811901,
+      "name": "Security / Container scan",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812811925,
+      "name": "Security / Secrets",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812811986,
+      "name": "Security / SCA",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142812812117,
+      "name": "Security / IaC",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "id": 142812814673,
+      "name": "Security / Scorecard",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "id": 142812815445,
+      "name": "Security / Dependency review",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142813946958,
+      "name": "Security / Result",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "id": 142814075535,
+      "name": "Publish",
+      "status": "completed"
+    }
+  ],
+  "total_count": 15
+}

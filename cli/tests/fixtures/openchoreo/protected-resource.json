@@ -1,0 +1,27 @@
+{
+  "authorization_servers": [
+    "http://thunder.openchoreo.localhost:8180"
+  ],
+  "bearer_methods_supported": [
+    "header"
+  ],
+  "openchoreo_clients": [
+    {
+      "client_id": "openchoreo-cli",
+      "name": "cli",
+      "scopes": [
+        "openid",
+        "profile",
+        "email"
+      ]
+    }
+  ],
+  "openchoreo_security_enabled": true,
+  "resource": "http://api.openchoreo.localhost:8180/mcp",
+  "resource_name": "OpenChoreo MCP Server",
+  "scopes_supported": [
+    "openid",
+    "profile",
+    "email"
+  ]
+}

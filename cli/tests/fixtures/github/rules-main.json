@@ -1,0 +1,37 @@
+[
+  {
+    "ruleset_source": "u-ways/fastapi-app-template",
+    "ruleset_source_type": "Repository",
+    "type": "deletion"
+  },
+  {
+    "ruleset_source": "u-ways/fastapi-app-template",
+    "ruleset_source_type": "Repository",
+    "type": "non_fast_forward"
+  },
+  {
+    "ruleset_source": "u-ways/fastapi-app-template",
+    "ruleset_source_type": "Repository",
+    "type": "required_linear_history"
+  },
+  {
+    "ruleset_source": "u-ways/fastapi-app-template",
+    "ruleset_source_type": "Repository",
+    "type": "required_signatures"
+  },
+  {
+    "ruleset_source": "u-ways/fastapi-app-template",
+    "ruleset_source_type": "Repository",
+    "type": "pull_request"
+  },
+  {
+    "ruleset_source": "u-ways/fastapi-app-template",
+    "ruleset_source_type": "Repository",
+    "type": "required_status_checks"
+  },
+  {
+    "ruleset_source": "u-ways/fastapi-app-template",
+    "ruleset_source_type": "Repository",
+    "type": "required_status_checks"
+  }
+]

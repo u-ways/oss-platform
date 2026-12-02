@@ -71,6 +71,40 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   documented login flow. Verify: either a working request sequence (no secrets) is recorded in the
   design, or `golden-path.portal-shows-app` is confirmed as MANUAL with the browser step in the prep
   list.
+- [ ] 1.12 osp GitHub path (needs the demo app; moved from `add-osp-cli` task 1.4 when that change was
+  archived without it). On the demo repository, created by `osp app create` from the template: watch
+  one whole bootstrap (one verified bootstrap commit, `BOOTSTRAP.yml` gone, `CI.yml` dispatched for
+  that commit with `Publish` succeeding); confirm `GET /repos` reports `template_repository`;
+  confirm the package is private after its first publish and the anonymous token request answers
+  403, then 200 once the owner has made it public; confirm `osp`'s `createCommitOnBranch` ownership
+  commit is verified; read `rules/branches/main`, and only if the owner agrees to run `just
+  configure-repository` on the demo repository, read it again and prove the ownership pull-request
+  path there (`gh pr merge --squash --admin --match-head-commit`). Verify: `gh api
+  repos/u-ways/<app>/commits/<sha> --jq .commit.verification.verified` prints `true`, the replies
+  are saved under `cli/tests/fixtures/github/`, and a pull-request path not proven live is recorded
+  as pending in the pull request.
+- [ ] 1.13 osp create and re-run (needs the demo app; moved from `add-osp-cli` tasks 13.2 and 13.3).
+  With the tunnel open and `just login-occ` done as the `payments` demo user, run `osp app create
+  <app> --team payments --dry-run`, then without `--dry-run`, then again with `--format json`.
+  Verify: the plan matches the real run; CI on the head commit is green; a private package stops the
+  run at the package step with the settings URL and the same command resumes once it is public; the
+  portal shows the component with owner `payments` within 60 s; `<app>-development` is Ready and
+  `/health` answers 200 through the `apps` forward; on the re-run every step is `unchanged` and `jq
+  -e '.steps | all(.result == "unchanged")'` succeeds.
+- [ ] 1.14 osp listing and a new commit (needs the demo app; moved from `add-osp-cli` tasks 13.4 and
+  13.5). Run `osp team list --format json` and `osp app list --format json`, then push a one-line
+  change to the demo repository's default branch and re-run `osp app create <app> --team
+  payments`. Verify: the three seeded teams are listed; the app shows team `payments`, project
+  `payments`, `registered: true` and `development` in `environments`; on the re-run only the image,
+  workload and development steps act, and the development binding is Ready on the new commit's
+  image.
+- [ ] 1.15 osp transfers (needs the demo app and an identity allowed in both `team-payments` and
+  `team-catalogue`; moved from `add-osp-cli` tasks 13.6 and 13.7). Transfer the app to `catalogue`
+  (dry run first) and back again, then, as the `payments` demo user, try the transfer to
+  `catalogue` once more. Verify: `catalog-info.yaml`, `CODEOWNERS`, topics, the Component's
+  namespace and the portal owner follow each transfer, the final dry run prints `No changes.`, the
+  demo user's attempt is refused before any change with `component:create` in `team-catalogue`
+  named, and the transcripts of 1.13 to 1.15 are in the pull request's Test section with no tokens.
 
 ## 2. Verify runner and layer registry
 

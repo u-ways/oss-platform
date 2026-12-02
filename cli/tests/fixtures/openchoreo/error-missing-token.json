@@ -1,0 +1,4 @@
+{
+  "error": "MISSING_TOKEN",
+  "message": "missing or invalid authentication token"
+}

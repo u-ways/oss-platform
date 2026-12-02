@@ -371,6 +371,22 @@ squash-merge it; otherwise it SHALL commit directly to the default branch.
 - **WHEN** a required check on that pull request fails
 - **THEN** the pull request stays open and unmerged, the error includes its URL and the exit code is 1
 
+### Requirement: Only osp's own ownership changes are merged
+
+`osp` SHALL merge only a pull request from the branch `osp/ownership-<team>` of the app repository itself, only
+while its head is the commit `osp` checked and it changes nothing but the ownership records, and, when the default
+branch requires status checks, only after they have reported and passed.
+
+#### Scenario: Pull request from a fork is never merged
+
+- **WHEN** an open pull request from another repository uses the branch name `osp/ownership-<team>`
+- **THEN** `osp` merges nothing, the error names that pull request, and the exit code is 1
+
+#### Scenario: Required checks must report
+
+- **WHEN** the default branch requires status checks and none has reported on the pull request when the wait ends
+- **THEN** the pull request stays open and unmerged and the exit code is 1
+
 ### Requirement: Permissions are checked before changes
 
 Before any GitHub or OpenChoreo change, `osp app create` and `osp app owner set` SHALL ask the OpenChoreo API whether

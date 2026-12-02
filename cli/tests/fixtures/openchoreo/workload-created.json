@@ -1,0 +1,63 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "Workload",
+  "metadata": {
+    "creationTimestamp": "2026-12-02T08:31:52Z",
+    "labels": {
+      "app.kubernetes.io/managed-by": "osp",
+      "openchoreo.dev/component": "osp-spike",
+      "openchoreo.dev/project": "payments"
+    },
+    "name": "osp-spike-workload",
+    "namespace": "team-payments",
+    "uid": "e1ee06ed-11b2-4e65-af04-aab357bcee35"
+  },
+  "spec": {
+    "container": {
+      "env": [
+        {
+          "key": "FAULT_EVERY",
+          "value": "0"
+        },
+        {
+          "key": "METRICS_ENABLED",
+          "value": "true"
+        },
+        {
+          "key": "OIDC_AUDIENCE",
+          "value": "osp-spike"
+        },
+        {
+          "key": "OIDC_ISSUER",
+          "value": "http://thunder.openchoreo.localhost:8180"
+        },
+        {
+          "key": "OIDC_JWKS_URL",
+          "value": "http://thunder.openchoreo.localhost:8180/oauth2/jwks"
+        }
+      ],
+      "image": "ghcr.io/u-ways/fastapi-app-template:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    },
+    "endpoints": {
+      "http": {
+        "displayName": "HTTP API",
+        "port": 8080,
+        "type": "HTTP",
+        "visibility": [
+          "external"
+        ]
+      }
+    },
+    "owner": {
+      "componentName": "osp-spike",
+      "projectName": "payments"
+    },
+    "source": {
+      "authoredAt": "2026-12-01T12:00:00Z",
+      "branch": "main",
+      "commit": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "repository": "https://github.com/u-ways/fastapi-app-template"
+    }
+  },
+  "status": {}
+}

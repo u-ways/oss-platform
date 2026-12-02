@@ -1,0 +1,25 @@
+{
+  "total_count": 2,
+  "workflow_runs": [
+    {
+      "conclusion": "skipped",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "d92e7c73b2c1d5f75922e63dd54664056790a268",
+      "html_url": "https://github.com/u-ways/fastapi-app-template/actions/runs/46694840145",
+      "id": 46694840145,
+      "name": "Bootstrap",
+      "status": "completed"
+    },
+    {
+      "conclusion": "skipped",
+      "event": "push",
+      "head_branch": "main",
+      "head_sha": "cb1d7520c8507d7639235e5588cb225e1903b1a1",
+      "html_url": "https://github.com/u-ways/fastapi-app-template/actions/runs/46613834464",
+      "id": 46613834464,
+      "name": "Bootstrap",
+      "status": "completed"
+    }
+  ]
+}

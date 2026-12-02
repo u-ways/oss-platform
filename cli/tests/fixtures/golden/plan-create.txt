@@ -1,0 +1,8 @@
+Plan for orders-api (team payments, namespace team-payments, project payments):
++ create  repository  u-ways/orders-api                  from u-ways/fastapi-app-template, public
++ set     topics      u-ways/orders-api                  oss-platform-app, team-payments
++ commit  ownership   u-ways/orders-api                  owner group:default/payments; CODEOWNERS * @u-ways
++ create  component   team-payments/orders-api           deployment/rollout-service, project payments, port 8080
+! check   package     ghcr.io/u-ways/orders-api          manual: make the package public after its first publish
++ create  workload    team-payments/orders-api-workload  ghcr.io/u-ways/orders-api:<sha built by CI>
+Plan: 5 to create, 1 to change, 0 to delete. Waits: bootstrap, CI image, development.

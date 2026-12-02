@@ -61,8 +61,8 @@ Facts that shape the approach (checked on 2026-12-01 unless marked otherwise):
 - **Golden-path component type** (`progressive-delivery`). `deployment/rollout-service` renders a Deployment outside
   production and a canary Rollout in production, and derives the `commit-sha` annotation from a 40-hex image tag
   (or its `commitSha` parameter). It has no `port` parameter: the container port is the Workload's single HTTP
-  endpoint's port. (The upstream `deployment/service` type, usable through `OSP_COMPONENT_TYPE`, has a `port`
-  parameter that defaults to 8000.)
+  endpoint's port. (Spike 1.2: the upstream `deployment/service` type of v1.3.3 declares no parameters either; `osp`
+  still reads the type's schema, so a type that declares `port` gets it.)
 - **Template** (`fastapi-app-template`, changes `rebuild-template` and `add-platform-integration`). The `BOOTSTRAP`
   workflow (`.github/workflows/BOOTSTRAP.yml`) runs on the first push of a generated repository, commits one
   verified commit `chore: bootstrap from fastapi-app-template` through the API, deletes itself and dispatches
@@ -121,7 +121,7 @@ opened by `just open-portal`); the portal and the API share the control-plane ga
 
 - **`occ` as a subprocess for everything** lost: the v1.3 reference documents no machine-readable output for
   `occ component list`, so listing would mean parsing text, and error mapping would depend on occ's wording. `occ`
-  stays the fallback for a call the REST API cannot make (spike 1.2).
+  stays the fallback for a call the REST API cannot make (spike 1.2 found none).
 - **kubectl over ssh** lost: it bypasses OpenChoreo's authorisation and audit, needs cluster-admin credentials on
   the server for a developer action, and turns every call into an ssh round trip.
 - **Applying CRs from the platform repository (GitOps)** lost for this change: apps are not declared in this
@@ -135,7 +135,8 @@ checkout's `platform/foundation/ports.tsv` (8180 when no checkout is found). One
 
 Before the first authenticated request of a run, `osp` fetches `/.well-known/oauth-protected-resource` without
 credentials. It sends a token only when the reply is JSON with `resource`, `authorization_servers` and
-`openchoreo_security_enabled`; a `resource` that differs from the URL in use is a warning. Anything else (404, HTML,
+`openchoreo_security_enabled`; a `resource` whose origin (scheme, host and port) differs from the URL in use is a
+warning (v1.3.3 names its MCP path, `http://api.openchoreo.localhost:8180/mcp`, so paths are not compared). Anything else (404, HTML,
 a refused connection) fails the run before a token leaves the process, so a service that happens to listen on a
 reserved port such as 8080 never sees it. When `openchoreo_security_enabled` is `false`, no token is needed.
 
@@ -176,7 +177,7 @@ stops and suggests unsetting `GH_TOKEN` or using `gh auth token --user <owner>`.
 | Bootstrap runs | `gh api "repos/{owner}/{name}/actions/workflows/BOOTSTRAP.yml/runs?per_page=5"` |
 | Branch rules | `gh api repos/{owner}/{name}/rules/branches/{branch}` (a `pull_request` rule selects the pull-request path) |
 | Ownership commit | `gh api graphql --input -` with `createCommitOnBranch`: both files in one commit, `expectedHeadOid`, message `chore(ownership): assign {name} to team {team}` |
-| Ownership pull request | `gh api -X POST repos/{owner}/{name}/git/refs --input -` (branch `osp/ownership-{team}` at the head), the commit above on that branch, `gh pr create --head osp/ownership-{team} --title <commit message> --body-file -`, `gh pr checks <n> --required --json name,bucket,link`, `gh pr merge <n> --squash --admin` |
+| Ownership pull request | `gh pr list --head osp/ownership-{team} --json number,url,headRefOid,isCrossRepository,headRepositoryOwner` (gh matches the branch name only, so forks match too), `gh api -X POST repos/{owner}/{name}/git/refs --input -` (branch `osp/ownership-{team}` at the head), the commit above on that branch, `gh pr create --head osp/ownership-{team} --title <commit message> --body-file -`, `gh pr checks <n> --required --json name,bucket,link`, `gh pr view <n> --json files`, `gh pr merge <n> --squash --admin --match-head-commit <sha>` |
 | Topics | `gh api -X PUT repos/{owner}/{name}/topics --input -` with the full `names` list |
 | CI runs and jobs | `gh api "repos/{owner}/{name}/actions/workflows/CI.yml/runs?head_sha={sha}&per_page=20"`, `gh api repos/{owner}/{name}/actions/runs/{id}/jobs` |
 | CI dispatch (fallback) | `gh workflow run CI.yml --repo {owner}/{name} --ref {branch}` |
@@ -205,6 +206,7 @@ the doctor and the team-project step say so and name `just apply-teams`.
 | display name | `displayName` | required |
 | code owners | `codeowners` | bare handles; `osp` writes `@<handle>` in file order |
 | description | `description` | optional |
+| members | `members` | optional; read only by `osp doctor`, to explain why a listed member has no access yet |
 
 Derived names, one function each in `osp.teams` and nowhere else: namespace `team-<name>`, project `<name>`, project
 type `team-project`, pipeline `default`, portal owner `group:default/team-<name>` (on the Component), catalogue
@@ -346,8 +348,14 @@ stored progress: re-running observes again, which is what makes resume work.
   `reason: message` (for example `CrashLoopBackOff`, `ImagePullBackOff`, `FailedCreate` with an admission denial).
 - Re-running after a new commit on the default branch: steps 1 to 6 report `unchanged`, step 7 waits for the new
   head's image, step 9 updates the Workload (`!`), and autoDeploy moves `development` to the new release, which step
-  10 confirms. If spike 1.2 shows that autoDeploy does not move an existing binding, step 10's apply updates
-  `<name>-development` to the Component's latest release (`releasebinding:update` is in the developer role).
+  10 confirms. Spike 1.2 showed that autoDeploy moves the existing binding; the fallback stays as a safety net:
+  when the binding is still on another image after 60 seconds, step 10 points `<name>-development` at the
+  Component's latest release of the expected image (`releasebinding:update` is in the developer role).
+- A Ready condition can outlive the spec it was computed for: right after autoDeploy moves `releaseName`, the
+  binding may still report the previous release's `Ready=True`. Before a run changes the Workload (or the binding)
+  so that the binding moves to another image, step 9 records the generation the binding's controller has observed
+  (`observedGeneration` of the Ready condition, else of the status; the API omits `metadata.generation`), and step
+  10 counts Ready only once it reports a newer one.
 
 `--timeout SECONDS` overrides the limit of every wait in the run.
 
@@ -366,9 +374,9 @@ stored progress: re-running observes again, which is what makes resume work.
 | 8 | old component | absent from the old namespace | delete (`-`) |
 
 The old registration is deleted only after the new binding is Ready. Deleting the Workload explicitly before the
-Component keeps the move inside the developer role even if the Component deletion does not cascade to it; whether
-the controller removes the old bindings and releases on Component deletion (the developer role has no
-`releasebinding:delete`) is confirmed in spike 1.2. Promoted apps are refused: moving them would drop their staging
+Component keeps the move inside the developer role even if the Component deletion does not cascade to it; spike 1.2
+confirmed that the controller removes the old bindings and releases with the Component, so the developer role's
+lack of `releasebinding:delete` does not matter. Promoted apps are refused: moving them would drop their staging
 and production deployments, which needs a platform migration (documented in `docs/osp-cli.md`).
 
 - **A records-only transfer** (change the repository records and owner annotation, leave the app in the old
@@ -450,7 +458,8 @@ an API `409` and a stale `expectedHeadOid` all lead to observing again.
 | OpenChoreo API | v1 paths of control plane 1.3.x | `osp doctor` warns on another minor |
 
 Runtime pins are exact in `pyproject.toml` because `uv tool install` resolves from the project metadata, not from
-`uv.lock`. `cli/pyproject.toml` and `cli/uv.lock` are therefore named in the `versions.env` header (bootstrap's
+`uv.lock`; `just install-osp` therefore passes the lockfile's versions as constraints, and the guide says that a
+remote install from git resolves the transitive dependencies fresh (use a tag or full SHA, or a checkout). `cli/pyproject.toml` and `cli/uv.lock` are therefore named in the `versions.env` header (bootstrap's
 `repository-workflow` exception for every uv project), Dependabot's `uv` ecosystem keeps both current through a `/cli` entry, and a
 packaging test asserts that the two agree. A direct `uv tool install` from git builds through the `uv_build` backend,
 so a workstation uv of 0.12.6 or later works; `required-version` only governs project commands, which run through
@@ -523,9 +532,17 @@ from `OPENCHOREO_VERSION` in the checkout's `versions.env` (1.3.3 when no checko
 - Commit path: when `rules/branches/{default}` contains a `pull_request` rule (the template's `Managed: Default
   Branch` after `just configure-repository`), the ownership commit goes to `osp/ownership-<team>` (created at the
   head, or reused if it exists), a pull request titled with the commit message is opened (or reused), `osp` waits
-  for its required checks (poll 15 s, the image timeout), stops with the pull request URL if one fails, and merges
-  with `gh pr merge --squash --admin` (the owner's bypass works only through a pull request). Otherwise the commit
-  goes straight to the default branch.
+  for its required checks (poll 15 s, the image timeout or `--timeout`), stops with the pull request URL if one
+  fails, and merges with `gh pr merge --squash --admin` (the owner's bypass works only through a pull request).
+  Otherwise the commit goes straight to the default branch.
+- The admin merge bypasses the review rule, so it is fenced. App repositories are public and the branch name is
+  predictable, and `gh pr list --head` matches a fork's branch of the same name, so `osp` stops when any open pull
+  request from another repository uses that name, and only uses its own. The records it commits to the branch
+  are the ones computed from the default branch's head, whatever the branch held before. It merges only when the
+  pull request changes nothing but those records (`gh pr view --json files`) and with `--match-head-commit` set to
+  the commit it checked, so a push after the checks makes GitHub refuse the merge. When the branch has a
+  `required_status_checks` rule, a pull request on which no required check has reported is still waiting, never
+  passed, and the wait ends in an error rather than a merge.
 - Rulesets: `osp app create` does not apply the template's rulesets. It ends with a `next:` line telling the owner
   to clone the repository and run `just configure-repository` (the template's documented step), and every later
   ownership change takes the pull-request path automatically.
@@ -549,9 +566,9 @@ from `OPENCHOREO_VERSION` in the checkout's `versions.env` (1.3.3 when no checko
   | `typecheck-cli` | `uv run --locked mypy` |
   | `test-cli *ARGS` | `uv run --locked pytest {{ARGS}}` (coverage floor 90%, branch coverage) |
   | `check-cli` | `lint-cli typecheck-cli test-cli`; `check` depends on it |
-  | `install-osp` | `uv tool install --force --python 3.14 --editable ./cli` (repository root) |
+  | `install-osp` | `uv export --project cli --locked --no-dev --no-emit-project` into a temporary constraints file, then `uv tool install --force --python 3.14 --editable ./cli --constraints <file>` (repository root), so the installed tool has exactly the locked versions |
   | `run-osp *ARGS` | `uv run --project cli --locked --python 3.14 osp {{ARGS}}` (repository root, so relative paths behave as typed) |
-  | `install-desk-tools` | `scripts/install-tools.sh desk`: the pinned, checksum-verified tools of the workstation group `TOOLS_DESK="occ"` |
+  | `install-desk-tools` | `scripts/install-tools.sh --link-user-bin desk`: the pinned, checksum-verified tools of the workstation group `TOOLS_DESK="occ"`, linked into `~/.local/bin` like `just login-occ` does, so an installed `osp` finds `occ` outside the recipes |
 
 - There is no `validate-teams` recipe here: `team-tenancy` owns that name and full team-file validation. Instead, a
   test in `test-cli` runs `osp validate` against the repository's own `teams/`, so a team file `osp` cannot read
@@ -578,7 +595,7 @@ Run in this order, read-only, results collected rather than stopping at the firs
 | API | `/health` and `/ready` return 200 | fail: show status |
 | API version | `/version` is 1.3.x | warn |
 | authentication | a token resolves, is not expired and `GET /api/v1/namespaces?limit=1` returns 200 | fail: `just login-occ`; the row shows the subject and expiry, never the token |
-| team `<name>` | namespace `team-<name>` and project `<name>` exist; `authz/evaluates` gives the access level `write` (`component:create`), `read` (`component:view`) or `none` | warn per missing namespace (`just apply-teams`); warn when no team is `write` |
+| team `<name>` | namespace `team-<name>` and project `<name>` exist; `authz/evaluates` gives the access level `write` (`component:create`), `read` (`component:view`) or `none` | warn per missing namespace (`just apply-teams`); warn when the signed-in subject is listed in the team's `members` but has access `none` (`just apply-teams`, `just show-team-status`, then `just login-occ`); warn when no team is `write` |
 
 ### D14. Permission preflight
 
@@ -595,9 +612,12 @@ Run in this order, read-only, results collected rather than stopping at the firs
 A denied action is a blocking error naming the action and the namespace, with the hint that the identity needs
 membership of the group `team-<team>` (or a platform-engineer login for transfers between teams the caller is not in
 both of). A `403` from any later call maps the method and path to its action (`PUT .../workloads/...` is
-`workload:update`) for the same hint. When security is disabled the preflight is skipped. If spike 1.2 finds the
-evaluate endpoint unavailable to developers, the fallback is a read of the target namespace's Components (proves
-`component:view` only) and a warning that write rights are checked when used.
+`workload:update`) for the same hint, which names the denied actions and the namespace. When every action in a
+scope is denied, the usual cause is a team that is not published yet (its access binding and group exist only once
+`just apply-teams` has run, and the evaluate endpoint denies everything before that), so the hint also names
+`just apply-teams`, `just show-team-status` and a fresh `just login-occ`. When security is disabled the preflight is
+skipped. Spike 1.2 found the evaluate endpoint open to developers, so the planned fallback (reading the target
+namespace's Components) was not built.
 
 ### D15. Testing
 
@@ -617,7 +637,29 @@ evaluate endpoint unavailable to developers, the fallback is a read of the targe
 - A packaging test asserts the exact runtime pins in `pyproject.toml` equal the versions in `uv.lock`.
 - An autouse fixture blocks sockets, so the suite cannot reach the network.
 - Live verification (task group 13) runs on the workstation against the real platform and a dedicated smoke app;
-  it is not part of `just check`.
+  it is not part of `just check`. The parts that need the app moved to `add-capstone-demo` (tasks 1.12 to 1.15).
+
+## Spike results (2026-12-02)
+
+Recorded on the platform (OpenChoreo v1.3.3, ThunderID chart 1.0.1) through the tunnel, as the seeded
+`payments-dev@example.org` (groups `[team-payments]`, signed in with the `openchoreo-cli` PKCE flow). Redacted replies
+are in `cli/tests/fixtures/openchoreo/` and `cli/tests/fixtures/github/`; the spike objects were deleted afterwards.
+
+| Spike | Finding | Effect |
+| --- | --- | --- |
+| 1.1 Template | The merged template specs match D10's constants: `BOOTSTRAP.yml` commits `chore: bootstrap from fastapi-app-template` and dispatches `CI.yml`; `Publish` runs on `main` after `Validate`, `Build` and `Security`; images are `ghcr.io/<owner>/<repo>:<40-hex sha>`; port 8080; `workload.yaml` has one `http` endpoint and already sets `OIDC_AUDIENCE` to the app name (platform-integration "Identity settings contract"), so for template apps `osp` adds only `OIDC_ISSUER` and `OIDC_JWKS_URL`; `catalog-info.yaml` starts with `group:default/platform`; `CODEOWNERS` starts with `* @u-ways`. The template's own `main` carries a `pull_request` rule (`rules/branches/main`), as generated repositories will after `configure-repository` | No change |
+| 1.2 Metadata | `/.well-known/oauth-protected-resource` answers without credentials with `resource: http://api.openchoreo.localhost:8180/mcp`, `authorization_servers`, `openchoreo_security_enabled: true` and the `openchoreo-cli` client | Origins are compared, not full URLs (D3) |
+| 1.2 Authorisation | `POST /api/v1/authz/evaluates` without `subject_context` works for a developer; resource types are the action prefixes (`component`, `workload`, `project`, ...); `component:create` allowed in `team-payments`, denied in `team-catalogue` ("no matching policies found"); `releasebinding:delete` denied | No fallback needed (D14) |
+| 1.2 Lists | A list in a namespace the caller may not read answers 200 with no items, not 403; `GET /api/v1/namespaces` lists only `team-payments`; reading one object there answers 403 `FORBIDDEN` | `osp app list` decides readability through `authz/evaluates`, never from a 403 |
+| 1.2 Registration | REST create, `PUT` (annotations kept) and delete of a Component of `deployment/rollout-service` without `parameters` and of its Workload succeed as the developer; the API adds the labels `openchoreo.dev/project` and `openchoreo.dev/component`; the `rollout-service` schema has no `port` (its pre-render rules require exactly one HTTP endpoint with `port` equal to `targetPort`) | No fallback; the D6 manifests are what the fixtures record |
+| 1.2 autoDeploy | A Workload creates `osp-spike-development` at once; changing the Workload image creates a new ComponentRelease and moves the existing development binding to it (Ready again in about 30 s) | The D8 fallback stays as a safety net only |
+| 1.2 Rendering | The rendered Deployment carries `commit-sha` equal to the 40-hex image tag; the template image starts with the D7 `OIDC_*` values and answers `/health` 200 through the `apps` forward; a token with another audience gets 401 `Invalid token` (not 503), so the JWKS is reachable from the team cell | No change |
+| 1.2 Diagnostics | Without `OIDC_ISSUER` the pod crash-loops: the binding stays `ResourcesProgressing`, `k8sresources/tree` shows the Pod's container `waiting.reason: CrashLoopBackOff`, and `k8sresources/events` (`kind`, `version`, `name`, optional `group`) returns `BackOff` and probe `Unhealthy` Warnings | D8's timeout diagnostics read exactly these |
+| 1.2 Deletion | Deleting the Workload, then the Component, removes the bindings and ComponentReleases with it | A transfer needs no `releasebinding:delete` |
+| 1.2 Portal | The portal catalogue lists `component:team-payments/osp-spike` with owner `group:default/team-payments` and system `payments`, about 2 s after the Component was created | No change (the Group entity itself stays unresolved while `portal-groups` is SKIP) |
+| 1.2 Login | `occ login` completes its PKCE flow through the tunnel (callback on `127.0.0.1`), and writes `~/.openchoreo/config`, which `osp` reads without changing it | No fallback |
+| 1.3 Teams | The archived `team-tenancy` spec and `teams/README.md` match D5 (flat fields, `team-<name>`, project `<name>` of `team-project`, owner `group:default/team-<name>`, apps as Components in the team project, no role bindings or Projects created by tools) | Fixtures copied to `cli/tests/fixtures/platform/` |
+| 1.4 GitHub | Not run: creating `u-ways/osp-smoke-api` was refused by the permission system of both implementing sessions, so the bootstrap, verified-commit, package-visibility and pull-request paths were not exercised on a live repository. GHCR behaves as the facts above say for the cases available: the anonymous token request answers 403 for the missing package and 200 (manifest `HEAD` 200) for the public template image | Moved to `add-capstone-demo` task 1.12 with the live runs of group 13 (its tasks 1.13 to 1.15); the fakes follow the template's specs |
 
 ## Contracts with other changes
 
@@ -639,24 +681,29 @@ platform owner (D7).
   constant in `settings.py`, and spike 1.1 re-checks them against the merged template specs.
 - [`team-tenancy` changes a derived name] → the names live in one module; spike 1.3 re-checks the archived spec and
   a test reads the repository's own `teams/`.
-- [The evaluate endpoint is not open to developers, or uses other resource type names] → spike 1.2; fallback in
-  D14.
-- [Deleting a Component does not remove its bindings, and the developer role cannot] → spike 1.2; the transfer
-  then reports the leftover bindings by name with a hint for a platform engineer, and `osp app list` ignores
-  bindings without a Component.
-- [autoDeploy does not move an existing development binding to a new release] → spike 1.2; fallback in D8 (update
-  the binding's `releaseName`).
-- [PKCE login cannot complete through the tunnel (issuer or callback mismatch)] → spike 1.2 together with
-  `platform-core`'s `login-occ`; fallback is `occ login --client-credentials` with a client provided by the platform.
-- [The REST API rejects a create or update that occ handles] → spike 1.2 records working payloads as fixtures;
-  fallback is writing the manifest to a 0600 temporary file and running `occ apply -f`.
+- [The evaluate endpoint is not open to developers, or uses other resource type names] → resolved by spike 1.2: it
+  is open to developers and its resource types are the action prefixes (D14); no fallback was needed.
+- [Deleting a Component does not remove its bindings, and the developer role cannot] → resolved by spike 1.2:
+  deleting the Workload, then the Component, removes the bindings and ComponentReleases with it, so a transfer
+  leaves nothing behind; `osp app list` lists Components, so an orphaned binding would not show anyway.
+- [autoDeploy does not move an existing development binding to a new release] → resolved by spike 1.2: it moves
+  it; the D8 fallback (update the binding's `releaseName`) stays as a safety net.
+- [A Ready condition left from the previous release is read as the new one] → the development wait counts Ready
+  only for a generation newer than the one the binding had before the run moved it (D8).
+- [PKCE login cannot complete through the tunnel (issuer or callback mismatch)] → resolved by spike 1.2: `occ
+  login` completes through the tunnel; `occ login --client-credentials` stays the automation path.
+- [The REST API rejects a create or update that occ handles] → resolved by spike 1.2: the D6 manifests create,
+  update and delete through REST, recorded as fixtures; `occ apply -f` was not needed.
 - [The service crash-loops because identity settings are wrong] → `osp` supplies the three variables (D7) and the
-  development wait prints the pod reason; spike 1.2 proves the template pod starts with them.
+  development wait prints the pod reason; spike 1.2 proved that the template pod starts with them.
 - [New GHCR packages are private, so the first image cannot be pulled] → the package step stops before the
   Workload with the one-time remedy and the settings URL; re-running resumes. `osp` never changes package
   visibility (the web UI is the only way).
-- [Ownership changes stop working once the owner applies the template's rulesets] → the pull-request path (D11);
-  spike 1.4 tests both paths on the smoke repository.
+- [Ownership changes stop working once the owner applies the template's rulesets] → the pull-request path (D11),
+  proven offline; its live proof on a real repository moved to `add-capstone-demo` (task 1.12).
+- [An outsider's fork opens a pull request from `osp/ownership-<team>` and osp admin-merges it] → osp refuses while
+  such a pull request is open, and merges only its own branch at the checked commit with nothing but the records
+  changed (D11).
 - [Moving a promoted app would drop its staging or production deployment] → refused; promoted apps need a platform
   migration, documented in `docs/osp-cli.md` and the capstone retrospective.
 - [A transfer needs rights in two team namespaces] → checked before any change; the guide names the identities that

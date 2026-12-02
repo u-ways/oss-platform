@@ -65,3 +65,9 @@ copied here.
 - Shared shell helpers live in `scripts/lib/`; extend them rather than redefining them.
 - The pinned Python tools that the checks use (yamllint, check-jsonschema, ruff and ruff's
   rules, and mypy with its strict configuration) live in the uv project `tools/`.
+- The developer CLI `osp` is its own uv project in `cli/` (Python 3.14, its own ruff and mypy
+  rules in `cli/pyproject.toml`), checked by `just check-cli`; `just check-lint python` leaves it
+  out. Agents may run the verbs that change nothing: `osp --help`, `osp validate`, `osp doctor`,
+  `osp team list`, `osp app list` and any command with `--dry-run`. `osp app create` and
+  `osp app owner set` without `--dry-run` change GitHub and the platform: run them only when asked
+  (guide: [`docs/osp-cli.md`](docs/osp-cli.md)).

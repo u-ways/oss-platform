@@ -44,3 +44,5 @@ The index is the only place where supersession is recorded.
 | [011](011-ship-production-as-a-canary-through-workloadref.md) | Ship production as a canary Rollout that references a parked Deployment | Accepted |
 | [012](012-detect-runtime-threats-with-falco-modern-ebpf.md) | Detect runtime threats with Falco on the modern eBPF probe | Accepted |
 | [013](013-reconcile-teams-with-a-small-in-cluster-controller.md) | Reconcile teams with a small in-cluster controller | Accepted |
+| [014](014-register-apps-through-the-openchoreo-api-with-the-callers-own-login.md) | Register apps through the OpenChoreo API with the caller's own login | Accepted |
+| [015](015-register-each-app-as-a-component-in-its-teams-project.md) | Register each app as a Component in its team's project | Accepted |

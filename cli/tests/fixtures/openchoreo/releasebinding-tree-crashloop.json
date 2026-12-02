@@ -1,0 +1,491 @@
+{
+  "renderedReleases": [
+    {
+      "name": "osp-spike-development",
+      "nodes": [
+        {
+          "createdAt": "2026-12-02T08:31:52Z",
+          "group": "apps",
+          "health": {
+            "status": "Progressing"
+          },
+          "kind": "Deployment",
+          "name": "osp-spike-development-68888789",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "Deployment",
+            "metadata": {
+              "annotations": {
+                "commit-sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+                "deployment.kubernetes.io/revision": "3"
+              },
+              "name": "osp-spike-development-68888789"
+            },
+            "status": {
+              "conditions": [
+                {
+                  "lastTransitionTime": "2026-12-02T08:32:25Z",
+                  "lastUpdateTime": "2026-12-02T08:32:25Z",
+                  "message": "Deployment has minimum availability.",
+                  "reason": "MinimumReplicasAvailable",
+                  "status": "True",
+                  "type": "Available"
+                },
+                {
+                  "lastTransitionTime": "2026-12-02T08:31:52Z",
+                  "lastUpdateTime": "2026-12-02T08:34:04Z",
+                  "message": "ReplicaSet \"osp-spike-development-68888789-5ff87c9d47\" is progressing.",
+                  "reason": "ReplicaSetUpdated",
+                  "status": "True",
+                  "type": "Progressing"
+                }
+              ]
+            }
+          },
+          "resourceVersion": "38279",
+          "uid": "a4245148-8a96-46ff-a5d5-3f092dc936e1",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:31:52Z",
+          "group": "gateway.networking.k8s.io",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "HTTPRoute",
+          "name": "osp-spike-http-763ae5ec",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "HTTPRoute",
+            "metadata": {
+              "annotations": {},
+              "name": "osp-spike-http-763ae5ec"
+            },
+            "status": {}
+          },
+          "resourceVersion": "37874",
+          "uid": "1242ab35-7589-418d-b6c3-c4658e2016ad",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:31:52Z",
+          "group": "networking.k8s.io",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "NetworkPolicy",
+          "name": "osp-spike-development-68888789-prometheus-scrape",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "NetworkPolicy",
+            "metadata": {
+              "annotations": {},
+              "name": "osp-spike-development-68888789-prometheus-scrape"
+            },
+            "status": {}
+          },
+          "resourceVersion": "37856",
+          "uid": "2b9a193b-e668-49c1-954c-5a019b2db399",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:31:52Z",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "Service",
+          "name": "osp-spike",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "Service",
+            "metadata": {
+              "annotations": {},
+              "name": "osp-spike"
+            },
+            "status": {}
+          },
+          "resourceVersion": "37866",
+          "uid": "c386e33d-717d-45b9-b3dc-4d47cd92f98d",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:31:52Z",
+          "group": "networking.k8s.io",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "NetworkPolicy",
+          "name": "openchoreo-osp-spike",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "NetworkPolicy",
+            "metadata": {
+              "annotations": {},
+              "name": "openchoreo-osp-spike"
+            },
+            "status": {}
+          },
+          "resourceVersion": "37871",
+          "uid": "20313271-c228-476a-abac-9156fa3c2696",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:31:52Z",
+          "group": "apps",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "ReplicaSet",
+          "name": "osp-spike-development-68888789-56d69cc8b",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "ReplicaSet",
+            "metadata": {
+              "annotations": {
+                "commit-sha": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "deployment.kubernetes.io/desired-replicas": "1",
+                "deployment.kubernetes.io/max-replicas": "2",
+                "deployment.kubernetes.io/revision": "1"
+              },
+              "name": "osp-spike-development-68888789-56d69cc8b"
+            },
+            "status": {}
+          },
+          "parentRefs": [
+            {
+              "group": "apps",
+              "kind": "Deployment",
+              "name": "osp-spike-development-68888789",
+              "namespace": "dp-team-payments-payments-development-8a8675d7",
+              "uid": "a4245148-8a96-46ff-a5d5-3f092dc936e1",
+              "version": "v1"
+            }
+          ],
+          "resourceVersion": "38226",
+          "uid": "341f6de4-5d4a-4585-81ee-b6bf0effe210",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:34:04Z",
+          "group": "apps",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "ReplicaSet",
+          "name": "osp-spike-development-68888789-5ff87c9d47",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "ReplicaSet",
+            "metadata": {
+              "annotations": {
+                "commit-sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+                "deployment.kubernetes.io/desired-replicas": "1",
+                "deployment.kubernetes.io/max-replicas": "2",
+                "deployment.kubernetes.io/revision": "3"
+              },
+              "name": "osp-spike-development-68888789-5ff87c9d47"
+            },
+            "status": {}
+          },
+          "parentRefs": [
+            {
+              "group": "apps",
+              "kind": "Deployment",
+              "name": "osp-spike-development-68888789",
+              "namespace": "dp-team-payments-payments-development-8a8675d7",
+              "uid": "a4245148-8a96-46ff-a5d5-3f092dc936e1",
+              "version": "v1"
+            }
+          ],
+          "resourceVersion": "38277",
+          "uid": "a0fa7b37-e972-4fee-8661-21c63f86b4b8",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:33:21Z",
+          "group": "apps",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "ReplicaSet",
+          "name": "osp-spike-development-68888789-6c74744865",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "ReplicaSet",
+            "metadata": {
+              "annotations": {
+                "commit-sha": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+                "deployment.kubernetes.io/desired-replicas": "1",
+                "deployment.kubernetes.io/max-replicas": "2",
+                "deployment.kubernetes.io/revision": "2"
+              },
+              "name": "osp-spike-development-68888789-6c74744865"
+            },
+            "status": {}
+          },
+          "parentRefs": [
+            {
+              "group": "apps",
+              "kind": "Deployment",
+              "name": "osp-spike-development-68888789",
+              "namespace": "dp-team-payments-payments-development-8a8675d7",
+              "uid": "a4245148-8a96-46ff-a5d5-3f092dc936e1",
+              "version": "v1"
+            }
+          ],
+          "resourceVersion": "38206",
+          "uid": "666d8101-bef6-4f8c-80f2-715e3a1ee577",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:34:04Z",
+          "health": {
+            "status": "Degraded"
+          },
+          "kind": "Pod",
+          "name": "osp-spike-development-68888789-5ff87c9d47-tsgw2",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "Pod",
+            "metadata": {
+              "annotations": {
+                "openchoreo.dev/dp-resource-hash": "7dffd85694"
+              },
+              "name": "osp-spike-development-68888789-5ff87c9d47-tsgw2"
+            },
+            "status": {
+              "conditions": [
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:34:04Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "PodReadyToStartContainers"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:34:04Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "Initialized"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:34:04Z",
+                  "message": "containers with unready status: [main]",
+                  "observedGeneration": 1,
+                  "reason": "ContainersNotReady",
+                  "status": "False",
+                  "type": "Ready"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:34:04Z",
+                  "message": "containers with unready status: [main]",
+                  "observedGeneration": 1,
+                  "reason": "ContainersNotReady",
+                  "status": "False",
+                  "type": "ContainersReady"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:34:04Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "PodScheduled"
+                }
+              ],
+              "containerStatuses": [
+                {
+                  "allocatedResources": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "containerID": "containerd://d9eef02ba05893a6aecf17a794e185555751bd45e8b1f768f54a5d73f27c5e7d",
+                  "image": "ghcr.io/u-ways/fastapi-app-template:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+                  "imageID": "ghcr.io/u-ways/fastapi-app-template@sha256:919de6c87d9bc39f45ef6f29aa4505682afce0152e09ab23a873431f321f5295",
+                  "lastState": {
+                    "terminated": {
+                      "containerID": "containerd://d9eef02ba05893a6aecf17a794e185555751bd45e8b1f768f54a5d73f27c5e7d",
+                      "exitCode": 2,
+                      "finishedAt": "2026-12-02T08:34:56Z",
+                      "reason": "Error",
+                      "startedAt": "2026-12-02T08:34:53Z"
+                    }
+                  },
+                  "name": "main",
+                  "ready": false,
+                  "resources": {
+                    "limits": {
+                      "cpu": "100m",
+                      "memory": "256Mi"
+                    },
+                    "requests": {
+                      "cpu": "100m",
+                      "memory": "256Mi"
+                    }
+                  },
+                  "restartCount": 3,
+                  "started": false,
+                  "state": {
+                    "waiting": {
+                      "message": "back-off 40s restarting failed container=main pod=osp-spike-development-68888789-5ff87c9d47-tsgw2_dp-team-payments-payments-development-8a8675d7(833eef23-25ca-44e9-9c49-c22384cbb2d7)",
+                      "reason": "CrashLoopBackOff"
+                    }
+                  },
+                  "user": {
+                    "linux": {
+                      "gid": 65534,
+                      "supplementalGroups": [
+                        65534
+                      ],
+                      "uid": 65534
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "mountPath": "/tmp",
+                      "name": "tmp"
+                    }
+                  ]
+                }
+              ],
+              "phase": "Running"
+            }
+          },
+          "parentRefs": [
+            {
+              "group": "apps",
+              "kind": "ReplicaSet",
+              "name": "osp-spike-development-68888789-5ff87c9d47",
+              "namespace": "dp-team-payments-payments-development-8a8675d7",
+              "uid": "a0fa7b37-e972-4fee-8661-21c63f86b4b8",
+              "version": "v1"
+            }
+          ],
+          "resourceVersion": "38461",
+          "uid": "833eef23-25ca-44e9-9c49-c22384cbb2d7",
+          "version": "v1"
+        },
+        {
+          "createdAt": "2026-12-02T08:33:21Z",
+          "health": {
+            "status": "Healthy"
+          },
+          "kind": "Pod",
+          "name": "osp-spike-development-68888789-6c74744865-wzmtf",
+          "namespace": "dp-team-payments-payments-development-8a8675d7",
+          "object": {
+            "kind": "Pod",
+            "metadata": {
+              "annotations": {
+                "openchoreo.dev/dp-resource-hash": "7dffd85694"
+              },
+              "name": "osp-spike-development-68888789-6c74744865-wzmtf"
+            },
+            "status": {
+              "conditions": [
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:33:21Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "PodReadyToStartContainers"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:33:21Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "Initialized"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:33:51Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "Ready"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:33:51Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "ContainersReady"
+                },
+                {
+                  "lastProbeTime": null,
+                  "lastTransitionTime": "2026-12-02T08:33:21Z",
+                  "observedGeneration": 1,
+                  "status": "True",
+                  "type": "PodScheduled"
+                }
+              ],
+              "containerStatuses": [
+                {
+                  "allocatedResources": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "containerID": "containerd://a8677fba339e6c854c4204a49948c713e02bdfb9ba1d531d58fe537264975f97",
+                  "image": "ghcr.io/u-ways/fastapi-app-template:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+                  "imageID": "ghcr.io/u-ways/fastapi-app-template@sha256:919de6c87d9bc39f45ef6f29aa4505682afce0152e09ab23a873431f321f5295",
+                  "lastState": {},
+                  "name": "main",
+                  "ready": true,
+                  "resources": {
+                    "limits": {
+                      "cpu": "100m",
+                      "memory": "256Mi"
+                    },
+                    "requests": {
+                      "cpu": "100m",
+                      "memory": "256Mi"
+                    }
+                  },
+                  "restartCount": 0,
+                  "started": true,
+                  "state": {
+                    "running": {
+                      "startedAt": "2026-12-02T08:33:40Z"
+                    }
+                  },
+                  "user": {
+                    "linux": {
+                      "gid": 65534,
+                      "supplementalGroups": [
+                        65534
+                      ],
+                      "uid": 65534
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "mountPath": "/tmp",
+                      "name": "tmp"
+                    }
+                  ]
+                }
+              ],
+              "phase": "Running"
+            }
+          },
+          "parentRefs": [
+            {
+              "group": "apps",
+              "kind": "ReplicaSet",
+              "name": "osp-spike-development-68888789-6c74744865",
+              "namespace": "dp-team-payments-payments-development-8a8675d7",
+              "uid": "666d8101-bef6-4f8c-80f2-715e3a1ee577",
+              "version": "v1"
+            }
+          ],
+          "resourceVersion": "38209",
+          "uid": "4f12b397-c42b-4485-a69e-019912a13610",
+          "version": "v1"
+        }
+      ],
+      "targetPlane": "dataplane"
+    }
+  ]
+}

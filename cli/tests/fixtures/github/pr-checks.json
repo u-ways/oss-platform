@@ -1,0 +1,27 @@
+[
+  {
+    "bucket": "pass",
+    "link": "https://github.com/u-ways/fastapi-app-template/actions/runs/46642554700/job/142625213685",
+    "name": "PR Title"
+  },
+  {
+    "bucket": "pass",
+    "link": "https://github.com/u-ways/fastapi-app-template/actions/runs/46641893487/job/142624640045",
+    "name": "Security / Result"
+  },
+  {
+    "bucket": "pass",
+    "link": "https://github.com/u-ways/fastapi-app-template/actions/runs/46641893487/job/142622914783",
+    "name": "Validate"
+  },
+  {
+    "bucket": "pass",
+    "link": "https://github.com/u-ways/fastapi-app-template/actions/runs/46641892676/job/142622909853",
+    "name": "Template Bootstrap"
+  },
+  {
+    "bucket": "pass",
+    "link": "https://github.com/u-ways/fastapi-app-template/actions/runs/46641893487/job/142622913927",
+    "name": "Build"
+  }
+]
