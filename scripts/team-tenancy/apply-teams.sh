@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Publish the team files (design D2 of add-team-tenancy): render and validate teams/ with the
 # controller's model only (the server has no check toolchain), refuse an empty set, publish the
-# snapshot as the ConfigMap oss-platform-teams/teams-source with its SHA-256 annotation (an
-# approval for an older snapshot is cleared), then wait up to 60 s until the controller reports
+# snapshot as the ConfigMap oss-platform-teams/teams-source with its SHA-256 annotation (a removal
+# approval is cleared whenever a different snapshot is published), then wait up to 60 s until the controller reports
 # that hash as observed and print each team's state; when removals are blocked, print the
 # approve-team-removal command. Publish from an up-to-date main after review.
 #
@@ -29,11 +29,14 @@ require_cluster
 kubectl -n "$TT_NS" get deployment teams-controller >/dev/null 2>&1 ||
   die "the teams controller is not installed, so nothing would apply the teams; run \`just install-team-tenancy\` (or \`just seed-teams\`)"
 
+# An approval binds to the snapshot that was published when it was given: publishing any other
+# snapshot clears it, even one whose hash equals an approval given long ago.
 approval="$(kubectl -n "$TT_NS" get configmap "$TT_SOURCE" \
   -o "go-template={{with .metadata.annotations}}{{index . \"$TT_APPROVAL_ANNOTATION\"}}{{end}}" 2>/dev/null || true)"
-if [[ -n "$approval" && "$approval" != "<no value>" && "$approval" != "$hash" ]]; then
+published="$(tt_published_hash)"
+if [[ -n "$approval" && "$approval" != "<no value>" && "$published" != "$hash" ]]; then
   kubectl -n "$TT_NS" annotate configmap "$TT_SOURCE" "$TT_APPROVAL_ANNOTATION-" >/dev/null
-  log "cleared the removal approval of an older snapshot"
+  log "cleared the removal approval given for the previously published snapshot"
 fi
 
 SNAPSHOT="$snapshot" HASH="$hash" tt_python -c '

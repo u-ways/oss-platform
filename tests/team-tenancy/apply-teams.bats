@@ -12,12 +12,13 @@ load fixture
 setup() {
   tt_setup
   tt_team payments
-  export TT_APPLY_WAIT=2 FAKE_APPROVAL="" FAKE_STATUS="" FAKE_NO_CONTROLLER=""
+  export TT_APPLY_WAIT=2 FAKE_APPROVAL="" FAKE_PUBLISHED="" FAKE_STATUS="" FAKE_NO_CONTROLLER=""
   fake check-jsonschema
   tt_fake_kubectl '
 case "$*" in
   *"get deployment teams-controller"*) [[ -z "$FAKE_NO_CONTROLLER" ]] || exit 1 ;;
-  *"get configmap teams-source -o go-template"*) printf "%s" "$FAKE_APPROVAL" ;;
+  *"get configmap teams-source -o go-template"*approve-mass-removal*) printf "%s" "$FAKE_APPROVAL" ;;
+  *"get configmap teams-source -o go-template"*source-sha256*) printf "%s" "$FAKE_PUBLISHED" ;;
   *"get configmap teams-status -o go-template"*) printf "%s" "$FAKE_STATUS" ;;
 esac
 exit 0'
@@ -41,9 +42,10 @@ exit 0'
   run ! grep -q 'apply --server-side' "$CALLS"
 }
 
-@test "the snapshot is published with its hash, an older approval is cleared, and the states are printed" {
+@test "the snapshot is published with its hash, an approval of the previous snapshot is cleared, and the states are printed" {
   FAKE_APPROVAL="$(printf '%064d' 7)"
-  export FAKE_APPROVAL
+  FAKE_PUBLISHED="$FAKE_APPROVAL"
+  export FAKE_APPROVAL FAKE_PUBLISHED
   FAKE_STATUS="$(tt_status_json "$HASH")"
   export FAKE_STATUS
   run scripts/team-tenancy/apply-teams.sh
@@ -55,8 +57,18 @@ exit 0'
   [[ "$output" == *"payments"*"ready"* ]]
 }
 
-@test "an approval for the same hash is kept" {
-  export FAKE_APPROVAL="$HASH"
+@test "an approval that equals the new hash is still cleared when another snapshot is published" {
+  FAKE_PUBLISHED="$(printf '%064d' 8)"
+  export FAKE_APPROVAL="$HASH" FAKE_PUBLISHED
+  FAKE_STATUS="$(tt_status_json "$HASH")"
+  export FAKE_STATUS
+  run scripts/team-tenancy/apply-teams.sh
+  [ "$status" -eq 0 ]
+  grep -q 'approve-mass-removal-' "$CALLS"
+}
+
+@test "re-publishing the approved snapshot keeps its approval" {
+  export FAKE_APPROVAL="$HASH" FAKE_PUBLISHED="$HASH"
   FAKE_STATUS="$(tt_status_json "$HASH")"
   export FAKE_STATUS
   run scripts/team-tenancy/apply-teams.sh
