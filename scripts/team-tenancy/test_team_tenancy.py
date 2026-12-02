@@ -69,6 +69,7 @@ E2E_LABEL = "oss-platform.dev/e2e"
 POD_SECURITY = {"runAsNonRoot": True, "runAsUser": 65534, "runAsGroup": 65534, "seccompProfile": {"type": "RuntimeDefault"}}
 CONTAINER_SECURITY = {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}}
 THUNDER = ("thunder", "thunder-deployment")
+CELL_LABELS_GUARD = "protect-cell-environment-labels"
 PROBE_HTTPD = 'mkdir -p /tmp/www && echo "probe_up 1" > /tmp/www/metrics && exec httpd -f -p 8080 -h /tmp/www'
 
 
@@ -145,21 +146,31 @@ class Proof:
         except (Fail, ValueError, KeyError):
             return {}
 
-    def passes(self, count: int, since: float, timeout: float = 60) -> list[dict[str, Any]]:
-        """The status after each of the next `count` passes that finished after `since`."""
+    def passes(self, count: int, since: float, timeout: float = 60, source: str | None = None) -> list[dict[str, Any]]:
+        """The status after each of the next `count` passes that finished after `since` and, with
+        `source`, read the snapshot of that SHA-256 ("" when no source could be read). A pass
+        that was already running when a step published finishes after `since` but reports the
+        source it read before, so a step that changed the source passes its hash here."""
         seen: list[dict[str, Any]] = []
         last = ""
         deadline = time.monotonic() + timeout
         while len(seen) < count:
             if time.monotonic() > deadline:
-                raise Fail(f"only {len(seen)} of {count} passes finished within {timeout:g}s")
+                which = f" on source {source[:12] or '(none)'}" if source is not None else ""
+                raise Fail(f"only {len(seen)} of {count} passes{which} finished within {timeout:g}s")
             doc = self.status()
             finished = (doc.get("pass") or {}).get("finishedAt", "")
             if finished and finished != last and parse_ts(finished) >= since:
-                seen.append(doc)
                 last = finished
+                if source is None or (doc.get("source") or {}).get("hash") == source:
+                    seen.append(doc)
             time.sleep(1)
         return seen
+
+    def constraint(self, kind: str, name: str) -> bool:
+        """Whether the Gatekeeper constraint exists (False, too, when its kind is not installed)."""
+        result = kubectl("get", f"{kind}.constraints.gatekeeper.sh", name, "-o", "name", "--ignore-not-found", check=False)
+        return result.returncode == 0 and bool(result.stdout.strip())
 
     def team_state(self, team: Team) -> str:
         return str(((self.status().get("teams") or {}).get(team.name) or {}).get("state", ""))
@@ -329,9 +340,17 @@ class Proof:
             self.need("drift-repaired")
             name = f"{self.a.name}-production"
             cell = self.cell(self.a, self.a.name, "production")
-            protected = {"spec": {"environmentConfigs": {"namespaceLabels": {"openchoreo.dev/environment": "development"}}}}
-            result = kubectl("-n", ns_name, "patch", R_BINDINGS, name, "--type=merge", "-p", json.dumps(protected), check=False)
-            guard = "denied by the cell-labels guardrail" if result.returncode != 0 else "accepted (no guardrail)"
+            if self.constraint("protectedcelllabels", CELL_LABELS_GUARD):
+                protected = {"spec": {"environmentConfigs": {"namespaceLabels": {"openchoreo.dev/environment": "development"}}}}
+                result = kubectl("-n", ns_name, "patch", R_BINDINGS, name, "--type=merge", "-p", json.dumps(protected), check=False)
+                answer = (result.stderr + result.stdout).strip()
+                if result.returncode == 0:
+                    raise Fail(f"the protected label override was accepted although {CELL_LABELS_GUARD} is installed")
+                if CELL_LABELS_GUARD not in answer:
+                    raise Fail(f"the protected label override was refused, but not by {CELL_LABELS_GUARD}: {answer[:160]}")
+                guard = f"the protected label override was denied by {CELL_LABELS_GUARD}"
+            else:
+                guard = f"the protected label override was not tried: no {CELL_LABELS_GUARD} constraint (policy guardrails not installed)"
             patch = {"spec": {"environmentConfigs": {"cpu": "64", "namespaceLabels": {"e2e-foreign": "x"}}}}
             kubectl("-n", ns_name, "patch", R_BINDINGS, name, "--type=merge", "-p", json.dumps(patch))
             want = {"team": self.a.name, "cpu": self.a.quota.cpu, "memory": self.a.quota.memory, "pods": self.a.quota.pods}
@@ -342,7 +361,7 @@ class Proof:
                     raise Fail(f"the production cell's environment label became {env}")
                 configs = (kget(R_BINDINGS, name, ns_name) or {}).get("spec", {}).get("environmentConfigs")
                 if configs == want:
-                    return f"reverted in {time.monotonic() - start:.0f}s; the protected label override was {guard}"
+                    return f"reverted in {time.monotonic() - start:.0f}s; {guard}"
                 if time.monotonic() - start > 30:
                     raise Fail(f"environmentConfigs still {configs} after 30 s")
                 time.sleep(1)
@@ -481,7 +500,7 @@ class Proof:
             )
             done = ["project type", "delete control plane", "delete unmarked", "patch default"]
             payments = "payments" if any(t.name == "payments" for t in self.canonical) else ""
-            if payments and kget("k8srequireargorollout.constraints.gatekeeper.sh", "production-requires-argo-rollouts"):
+            if payments and self.constraint("k8srequireargorollout", "production-requires-argo-rollouts"):
                 cell = next(
                     (
                         b["status"]["namespace"]
@@ -577,8 +596,8 @@ class Proof:
         def held() -> str:
             self.need("component-limit")
             since = now_utc()
-            self.publish([self.b])
-            states = [((d.get("teams") or {}).get(self.a.name) or {}).get("state") for d in self.passes(3, since, 60)]
+            digest = self.publish([self.b])
+            states = [((d.get("teams") or {}).get(self.a.name) or {}).get("state") for d in self.passes(3, since, 60, digest)]
             if states != ["held: 1 component"] * 3:
                 raise Fail(f"the states over three passes were {states}")
             if not self.present(self.a):
@@ -618,13 +637,13 @@ class Proof:
             self.publish([c, d])
             wait_for("e2e-c and e2e-d", lambda: self.present(c) and self.present(d), 30)
             since = now_utc()
-            self.publish([])
+            digest = self.publish([])
             order: list[tuple[str, list[str], list[str]]] = []
             deadline = time.monotonic() + 60
             while not (self.gone_or_going(c) and self.gone_or_going(d)):
                 if time.monotonic() > deadline:
                     raise Fail(f"both not removing within 60 s: {order}")
-                for doc in self.passes(1, since, 30):
+                for doc in self.passes(1, since, 30, digest):
                     removals = doc.get("removals") or {}
                     order.append(
                         (
@@ -654,7 +673,7 @@ class Proof:
             wait_for("e2e-e, e2e-f and e2e-g", lambda: all(self.present(t) for t in teams), 40)
             since = now_utc()
             self.mass_hash = self.publish([])
-            for doc in self.passes(3, since, 60):
+            for doc in self.passes(3, since, 60, self.mass_hash):
                 block = (doc.get("removals") or {}).get("blocked") or {}
                 if sorted(block.get("teams") or []) != names or (doc.get("removals") or {}).get("removed"):
                     raise Fail(f"a pass reported {doc.get('removals')}")
@@ -684,7 +703,7 @@ class Proof:
             while len(started) < 3:
                 if time.monotonic() > deadline:
                     raise Fail(f"only {started} removed within 90 s")
-                for doc in self.passes(1, since, 30):
+                for doc in self.passes(1, since, 30, self.mass_hash):
                     removed = list((doc.get("removals") or {}).get("removed") or [])
                     if len(removed) > 1:
                         raise Fail(f"a pass started {removed}")
@@ -705,7 +724,7 @@ class Proof:
             reasons = []
             since = now_utc()
             kubectl("-n", NS, "delete", "configmap", "teams-source")
-            for doc in self.passes(3, since, 60):
+            for doc in self.passes(3, since, 60, ""):
                 if (doc.get("stop") or {}).get("reason") != "source-unavailable":
                     raise Fail(f"a pass without the source reported {doc.get('stop')}")
             reasons.append("source-unavailable x3")
@@ -729,7 +748,8 @@ class Proof:
             for reason, text, digest in cases:
                 since = now_utc()
                 self.publish(text=text, digest=digest)
-                (doc,) = self.passes(1, since, 30)
+                # the controller reports the content's actual SHA-256, whatever the annotation says
+                (doc,) = self.passes(1, since, 30, sha256(text))
                 stop = doc.get("stop") or {}
                 if stop.get("reason") != reason:
                     raise Fail(f"expected stopped: {reason}, got {stop}")
@@ -774,12 +794,12 @@ class Proof:
                 90,
                 2,
             )
-            self.publish([i])
+            dropped = self.publish([i])
             i_ns = CFG.team_namespace(i.name)
             kubectl("delete", "namespace", i_ns, "--wait=false")
             wait_for(f"{i_ns} NotFound", lambda: kget("namespace", i_ns) is None, 120, 1)
             since = now_utc()
-            docs = self.passes(2, since, 40)
+            docs = self.passes(2, since, 40, dropped)
             for doc in docs:
                 if doc.get("idp") != "unavailable":
                     raise Fail(f"a pass reported idp {doc.get('idp')}")
@@ -916,12 +936,15 @@ class Proof:
             digest = self.publish([])
             time.sleep(1)
             orphans = self.orphans()
-            if orphans and all(o.startswith("e2e-") for o in orphans) and len(orphans) > CFG.mass_removal_threshold:
-                kubectl("-n", NS, "annotate", "--overwrite", "configmap", "teams-source", f"{APPROVAL_ANNOTATION}={digest}")
-                notes.append(f"approved the removal of {len(orphans)} throwaway teams")
-            bound = (len(orphans) + 2) * CFG.interval_seconds + 120
-            wait_for("no e2e-* namespace, access binding or group left", self.clean, bound, 2)
-            kubectl("-n", NS, "annotate", "configmap", "teams-source", f"{APPROVAL_ANNOTATION}-", check=False)
+            try:
+                if orphans and all(o.startswith("e2e-") for o in orphans) and len(orphans) > CFG.mass_removal_threshold:
+                    kubectl("-n", NS, "annotate", "--overwrite", "configmap", "teams-source", f"{APPROVAL_ANNOTATION}={digest}")
+                    notes.append(f"approved the removal of {len(orphans)} throwaway teams")
+                bound = (len(orphans) + 2) * CFG.interval_seconds + 120
+                wait_for("no e2e-* namespace, access binding or group left", self.clean, bound, 2)
+            finally:
+                # never leave the canonical snapshot approved for a mass removal, even on a timeout
+                kubectl("-n", NS, "annotate", "configmap", "teams-source", f"{APPROVAL_ANNOTATION}-", check=False)
             published = ttlib.published() or {}
             if published.get("metadata", {}).get("annotations", {}).get(SOURCE_HASH_ANNOTATION) != self.canonical_hash:
                 raise Fail("the published snapshot is not the canonical render of teams/")
