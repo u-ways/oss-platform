@@ -32,9 +32,9 @@ straight after the admission guardrails land.
   - "Interactive shell in workload container".
   - "Root process in workload container".
   - One list of platform system namespaces, by exact name, plus an exemption
-    for k3d node-level processes. The same exemptions are applied to any
-    stable rule that produces noise on this platform, based on captured
-    evidence only.
+    for k3d node-level processes and one for runc's exec helper (found live).
+    The same exemptions are applied to any stable rule that produces noise on
+    this platform, based on captured evidence only (the capture found none).
   - A "Platform self-test marker" rule that the live checks use as a positive
     control.
   - Offline and live checks fail when a platform namespace is missing from the
@@ -44,7 +44,8 @@ straight after the admission guardrails land.
   - Falcosidekick's `/ping` and `/metrics` are read through the Kubernetes API
     server proxy, so no port is published or tunnelled.
   - A NetworkPolicy lets only Falco and the platform's Prometheus reach
-    Falcosidekick, so no workload can inject fake alerts.
+    Falcosidekick, so no workload can inject fake alerts. A second one closes
+    the Falco pods to every pod, so Falco's version endpoint stays private.
 - A scripted, non-interactive live detection test (`just test-runtime-detection`):
   - It runs in a throwaway namespace, `falco-test`, that the guardrails do not
     police. Prevention leaves policed namespaces nothing to detect.
@@ -116,13 +117,12 @@ is. Its label-based scope and its `Config` exclusions already leave
 ## Impact
 
 - New files:
-  - `platform/runtime-security/` (namespace, NetworkPolicy, chart values,
+  - `platform/runtime-security/` (namespace, NetworkPolicies, chart values,
     forwarding overlay, rules).
-  - `scripts/runtime-security/` (install, uninstall, render, lint and
-    show-alerts scripts, the alert formatter and the live-check runner, in
-    bash and standard-library Python).
-  - Thin entry scripts `scripts/<recipe>.sh` for each recipe, as the
-    repository's recipe contract requires.
+  - `scripts/runtime-security/` (one script per recipe, as the repository's
+    recipe contract resolves them, plus the render and check scripts, the
+    alert formatter and the live-check runner, in bash and standard-library
+    Python).
   - `just/runtime-security.just`, imported by the root `justfile`.
   - `tests/runtime-security/` (bats and Python `unittest`, with fixtures).
   - `docs/runtime-security.md`, `docs/runtime-security.drawio` and its PNG,
@@ -131,8 +131,9 @@ is. Its label-based scope and its `Config` exclusions already leave
   - `versions.env` gains the Falco pins. It adds `yq` to the server tool group
     if no earlier change has; `helm` and `yq` are already pinned for checks.
   - The bring-up recipe `create-platform` runs `install-falco` after
-    `apply-policies`; `add-observability` later appends `install-observability`
-    and a second `install-falco` that switches forwarding on.
+    `apply-policies`, and again after `install-observability` so that the
+    second run switches forwarding on (`add-observability` merged first, so
+    this change inserts both steps).
   - `check` gains `check-runtime-security` as a dependency.
   - README Layout and Roadmap rows, the capstone map's M3 row, and the ADR
     index.

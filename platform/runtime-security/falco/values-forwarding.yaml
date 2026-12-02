@@ -1,0 +1,23 @@
+# Forwarding overlay (design D11 of add-runtime-security): added to values.yaml by
+# `just install-falco` in mode on, or in mode auto once the Prometheus Operator CRDs exist
+# (add-observability installs them). It creates objects for the observability stack only: the
+# platform's single Prometheus selects every ServiceMonitor and PrometheusRule (empty selectors),
+# and Grafana's dashboard loader watches falco-system for ConfigMaps labelled grafana_dashboard:
+# "1", filing each in the folder its grafana_folder annotation names. If that Prometheus ever
+# needs a selector label, add-observability adds it here (serviceMonitor.additionalLabels).
+falcosidekick:
+  # Scrapes Falcosidekick's /metrics (falcosecurity_falcosidekick_falco_events_total and friends).
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+  # The chart's per-priority alert-rate rules; they need the ServiceMonitor too.
+  prometheusRules:
+    enabled: true
+  # The chart's Falcosidekick dashboard, in a single-word folder like the existing ones.
+  grafana:
+    dashboards:
+      enabled: true
+      configMaps:
+        falcosidekick:
+          folder: Security
+          folderAnnotation: grafana_folder

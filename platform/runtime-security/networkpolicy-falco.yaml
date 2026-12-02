@@ -1,0 +1,22 @@
+# Isolates the Falco pods for ingress (design D7 of add-runtime-security). Falco's embedded
+# webserver listens on port 8765 of every pod address, and its /versions route names the exact
+# Falco, engine and plugin versions, which helps an attacker tailor an evasion. Nothing in the
+# cluster needs to reach it from a pod: Falco only sends (to Falcosidekick, an egress this policy
+# does not touch). The node itself (kubelet probes on /healthz, and the API server pod proxy that
+# `just verify-runtime-security` reads /versions through) is admitted by k3s's embedded network
+# policy controller without a rule, so this policy has no allow rule at all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: falco-ingress
+  namespace: falco-system
+  labels:
+    app.kubernetes.io/part-of: oss-platform
+    app.kubernetes.io/component: runtime-security
+    app.kubernetes.io/managed-by: oss-platform
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: falco
+      app.kubernetes.io/instance: falco
+  policyTypes: [Ingress]

@@ -1,4 +1,4 @@
-# Spec Delta: runtime-security
+# runtime-security Specification
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Detects suspicious behaviour inside running containers on the platform's cluster
 shell or a process running as root, which admission control cannot see. It also makes those alerts easy
 to read, test and forward to the observability stack.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Pinned and verified installation
 
@@ -54,13 +54,19 @@ kernel-module driver is not used on this platform.
 ### Requirement: Idempotent installation and deterministic rule roll-out
 
 Running the install again with unchanged inputs SHALL leave the running sensor untouched. Any change
-to the platform rules file MUST restart the sensor pods, so the new rules are guaranteed to be loaded
-when the install command returns.
+to the platform rules file, or to the pinned ruleset or container plugin reference, MUST restart the
+sensor pods, so the new rules are guaranteed to be loaded when the install command returns.
 
 #### Scenario: Re-run with no changes
 
 - **WHEN** `just install-falco` runs twice in a row with the same repository contents
 - **THEN** the second run succeeds, and the Falco pod's name and start time are unchanged
+- **AND** the second run does not depend on the unchanged pod's start-up log lines, however long the pod has run
+
+#### Scenario: Ruleset or plugin reference changed
+
+- **WHEN** only the pinned ruleset reference or the container plugin reference changes in the versions file
+- **THEN** the Falco DaemonSet's pod template changes, so `just install-falco` replaces the Falco pods
 
 #### Scenario: Rules file changed
 
@@ -70,7 +76,7 @@ when the install command returns.
 #### Scenario: Running rules match the repository
 
 - **WHEN** `just verify-runtime-security` runs on a platform whose Falco pod is older than the kubelet's log retention
-- **THEN** the rules check passes only if the running pod belongs to the current DaemonSet template and the platform rules held by the cluster equal the repository file, without relying on start-up log lines
+- **THEN** the rules check passes only if the running pod carries the current DaemonSet template's rules and artefact annotations and the platform rules held by the cluster equal the repository file, without relying on start-up log lines
 
 ### Requirement: Alerts reach the alert router without exposing it
 
@@ -100,6 +106,17 @@ Kubernetes API server proxy.
 - **WHEN** the live detection test raises alerts for its probe pod, whose name is new in every run
 - **THEN** within 60 seconds Falcosidekick's metric `falcosecurity_falcosidekick_falco_events_total` has series with `k8s_pod_name` equal to that pod's name whose values sum to at least 2
 
+### Requirement: Falco's webserver is reached only from the node
+
+The Falco pods SHALL accept no connection from other pods. Their embedded webserver reports the
+exact version of every component, so only the node (kubelet probes and the Kubernetes API server
+pod proxy) reaches it.
+
+#### Scenario: A workload cannot reach Falco's webserver
+
+- **WHEN** a pod in namespace `falco-test` opens an HTTP connection to the Falco pod's IP on port 8765
+- **THEN** the connection fails within 3 seconds, while `/versions` through the Kubernetes API server pod proxy still answers
+
 ### Requirement: Detect interactive shells in workload containers
 
 The platform SHALL raise an alert named "Interactive shell in workload container", at priority
@@ -124,8 +141,9 @@ user, process ID and command line.
 
 The platform SHALL raise an alert named "Root process in workload container", at priority WARNING or
 higher. It fires whenever a process starts with UID 0 inside a container of a namespace that is not a
-platform system namespace. The alert MUST include the namespace, pod, container, container ID, image,
-UID, process name, process ID and command line.
+platform system namespace, except the container runtime's own exec helper (see Platform exemptions).
+The alert MUST include the namespace, pod, container, container ID, image, UID, process name, process
+ID and command line.
 
 #### Scenario: Root process in an unpoliced namespace
 
@@ -139,10 +157,11 @@ UID, process name, process ID and command line.
 
 ### Requirement: Platform exemptions
 
-The platform rules SHALL ignore two sources of noise: processes in the platform's system
-namespaces, listed once in the rules file by exact name (never by prefix or pattern), and processes
-in containers that carry no Kubernetes metadata, such as `docker exec` processes in the k3d node
-container. The rules file MUST state the reason for each exemption.
+The platform rules SHALL ignore three sources of noise: processes in the platform's system
+namespaces, listed in the rules file by exact name (never by prefix or pattern); processes in
+containers without Kubernetes metadata, such as `docker exec` in the k3d node container; and
+runc's exec helper (`6 init`, parent `runc` started from the node's runc binary), which runc runs
+in the container before every `kubectl exec` command. The rules file MUST give each reason.
 
 #### Scenario: Root exec in a system namespace
 
@@ -154,6 +173,16 @@ container. The rules file MUST state the reason for each exemption.
 
 - **WHEN** a marked shell with a terminal starts inside the Falco container in namespace `falco-system`
 - **THEN** the self-test alert for the marker arrives, and no "Interactive shell in workload container" alert is raised with that shell's process ID
+
+#### Scenario: One root alert per exec
+
+- **WHEN** `kubectl exec <pod> -- id` runs in a workload container that runs as root
+- **THEN** a "Root process in workload container" alert is raised for `id`, and none for runc's exec helper
+
+#### Scenario: A renamed parent does not earn the runc exemption
+
+- **WHEN** a root process in a workload container renames a forked child to `runc` without an exec and runs `<payload> init` from it
+- **THEN** the root rule still fires, because the exemption also requires the parent's executable path to be the node's runc binary, which a process name cannot change
 
 #### Scenario: Node-level process in the k3d node container
 
@@ -186,7 +215,8 @@ downstream.
 #### Scenario: Idle window before the live test
 
 - **WHEN** `just verify-runtime-security` runs on a platform that has been up for at least 10 minutes
-- **THEN** the Falco log for the 10 minutes before the check contains no alert, other than "Platform self-test marker", whose `k8s.ns.name` is in the system-namespace list read from the rules file
+- **THEN** the Falco log for the 10 minutes before the check, or since the newest Falco container started if that is later, contains no alert, other than "Platform self-test marker", whose `k8s.ns.name` is in the system-namespace list read from the rules file
+- **AND** the check prints the window it read
 - **AND** if it does contain one, the command fails and prints each offending alert on one line
 
 ### Requirement: Offline rule validation
@@ -227,6 +257,11 @@ alerts that carry Kubernetes metadata; scope `all` includes node and host alerts
 
 - **WHEN** no alert matches the window and filter
 - **THEN** the command prints nothing to standard output and exits zero
+
+#### Scenario: Control characters in an alert
+
+- **WHEN** an alert's command line or another field holds a control character, such as a terminal escape sequence
+- **THEN** `just show-alerts`, the demo and the verification print it as a visible escape (for example `\x1b`), never as the raw character
 
 #### Scenario: Formatter is tested offline
 

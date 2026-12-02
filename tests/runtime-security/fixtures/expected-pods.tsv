@@ -1,0 +1,4 @@
+2099-12-02T02:00:01.000000000Z	Warning	Root process in workload container	falco-test/falco-probe-abc123	id
+2099-12-02T02:00:03.000000000Z	Warning	Interactive shell in workload container	falco-test/falco-probe-abc123	sh -c true oss-platform-selftest-abc123-b
+2099-12-02T02:00:03.000000000Z	Warning	Root process in workload container	falco-test/falco-probe-abc123	sh -c true oss-platform-selftest-abc123-b
+2099-12-02T02:00:04.000000000Z	Critical	Fixture rule without cmdline	team-a/api-1	-

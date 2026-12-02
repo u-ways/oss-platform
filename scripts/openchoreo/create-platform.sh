@@ -15,9 +15,11 @@ STEPS=(
   scripts/openchoreo/install-openchoreo.sh
   scripts/policies/install-gatekeeper.sh
   scripts/policies/apply-policies.sh
-  # add-runtime-security inserts install-falco here, and again after install-observability, so
-  # Falco's forwarding finds the monitoring CRDs on its second run (add-observability D16).
+  # add-runtime-security: Falco after the guardrails, and again after install-observability, so
+  # its auto forwarding finds the monitoring CRDs on the second run (add-observability D16).
+  scripts/runtime-security/install-falco.sh
   scripts/observability/install-observability.sh
+  scripts/runtime-security/install-falco.sh
   # add-progressive-delivery: Argo Rollouts and the rollout-service objects, after the
   # observability CRDs (its PodMonitor) and after add-runtime-security's second install-falco.
   scripts/progressive-delivery/install-progressive-delivery.sh

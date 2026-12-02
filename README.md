@@ -43,8 +43,9 @@ and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platf
 OpenChoreo's planes, logins, occ, MCP and runbooks in
 [`docs/platform-core.md`](docs/platform-core.md), and the Gatekeeper guardrails in
 [`docs/policy-guardrails.md`](docs/policy-guardrails.md) with the policy catalogue in
-[`policies/README.md`](policies/README.md), and metrics, Grafana and the PromQL checks in
-[`docs/observability.md`](docs/observability.md).
+[`policies/README.md`](policies/README.md), Falco's runtime detection in
+[`docs/runtime-security.md`](docs/runtime-security.md), and metrics, Grafana and the PromQL checks
+in [`docs/observability.md`](docs/observability.md).
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
@@ -64,6 +65,7 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── just/              capability recipes: foundation.just (cluster, ports, tunnels),
 │                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP),
 │                      policy-guardrails.just (Gatekeeper install, policies, verify),
+│                      runtime-security.just (Falco install, alerts, live test, demo),
 │                      observability.just (metrics, Grafana, PromQL checks, verify),
 │                      progressive-delivery.just (Argo Rollouts, canaries, releases, drill)
 ├── versions.env       every tool and image pin, with its checksum or digest
@@ -76,6 +78,8 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 │   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
 │   ├── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
 │   ├── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
+│   ├── runtime-security/  Falco values and forwarding overlay, the platform rules, the
+│   │                  falco-system namespace and the Falcosidekick NetworkPolicy
 │   ├── observability/ metrics module overlay, Grafana values, network policies, dashboards,
 │   │                  PromQL checks
 │   └── progressive-delivery/  Argo Rollouts kustomization, the rollout-service component
@@ -84,6 +88,7 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 ├── releases/          production release records: per component a ReleaseBinding and a snapshot
 │                      per recorded release
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
+│   ├── runtime-security/  the Falco recipes, the alert reader and the live checks (Python)
 │   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   ├── progressive-delivery/  the delivery recipes, the release helpers and the canary drill
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
@@ -105,7 +110,7 @@ Done once its change is archived.
 | `add-platform-foundation` | Single-node k3d cluster on the server, host ports, tunnels, verify and teardown | Done |
 | `add-openchoreo-core` | OpenChoreo control, data and observability planes, portal and ThunderID | Done |
 | `add-policy-guardrails` | Gatekeeper guardrails: CVE data, coverage, non-root, production requires Argo Rollouts | Done |
-| `add-runtime-security` | Falco runtime detection with Falcosidekick | Planned |
+| `add-runtime-security` | Falco on the modern eBPF probe with Falcosidekick, namespace-scoped platform rules, alert retrieval, an unattended live detection test and forwarding to observability | Done |
 | `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Done |
 | `add-progressive-delivery` | Argo Rollouts canaries through the `rollout-service` component type, Prometheus analysis with automatic and fail-safe rollback, releases recorded in git, the canary drill | Done |
 | `add-team-tenancy` | Teams as code, reconciled into OpenChoreo tenancy | Planned |
