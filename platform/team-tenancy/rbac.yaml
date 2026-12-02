@@ -1,6 +1,6 @@
 # The teams controller's identity (design of add-team-tenancy, "ClusterRole oss-platform-teams-controller").
-# Least privilege: the namespaces, quotas and OpenChoreo kinds it manages, Events, and its own
-# ConfigMaps. No Secrets (the IdP credential arrives as a mounted volume), no pods, no pods/exec and
+# Least privilege: the namespaces, quotas and OpenChoreo kinds it manages, and, in its own namespace
+# only, Events and its ConfigMaps. No Secrets (the IdP credential arrives as a mounted volume), no pods, no pods/exec and
 # no workloads. The admission policy oss-platform-teams-scope-guard (admission.yaml) narrows the
 # cluster-wide verbs to team-* names and namespaces, which RBAC cannot express.
 # tests/team-tenancy/test_manifests.py asserts this exact verb table.
@@ -28,9 +28,6 @@ rules:
   - apiGroups: [""]
     resources: [resourcequotas]
     verbs: [get, list, create, patch]
-  - apiGroups: [""]
-    resources: [events]
-    verbs: [create, patch]
   - apiGroups: [openchoreo.dev]
     resources: [environments, deploymentpipelines, projects, projectreleasebindings]
     verbs: [get, list, watch, create, patch]
@@ -73,6 +70,9 @@ rules:
     resources: [configmaps]
     resourceNames: [teams-status]
     verbs: [patch, update]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

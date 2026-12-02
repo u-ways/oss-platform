@@ -34,7 +34,6 @@ class Rbac(unittest.TestCase):
             {
                 ("", "namespaces"): sorted(["get", "list", "watch", "create", "patch", "delete"]),
                 ("", "resourcequotas"): sorted(["get", "list", "create", "patch"]),
-                ("", "events"): sorted(["create", "patch"]),
                 ("openchoreo.dev", "environments"): sorted(["get", "list", "watch", "create", "patch"]),
                 ("openchoreo.dev", "deploymentpipelines"): sorted(["get", "list", "watch", "create", "patch"]),
                 ("openchoreo.dev", "projects"): sorted(["get", "list", "watch", "create", "patch"]),
@@ -53,11 +52,27 @@ class Rbac(unittest.TestCase):
                     )
                 self.assertNotIn("*", rule["verbs"])
 
-    def test_namespace_role_writes_only_the_status(self):
+    def test_namespace_role_writes_only_the_status_and_events(self):
+        """Events are granted only in the controller's namespace, where it writes them: a cluster-wide
+        grant would let its token forge Events in any namespace."""
         role = by_kind(docs("rbac.yaml"), "Role", "teams-controller")
-        writes = [r for r in role["rules"] if {"patch", "update"} & set(r["verbs"])]
-        self.assertEqual([r.get("resourceNames") for r in writes], [["teams-status"]])
-        self.assertEqual({res for r in role["rules"] for res in r["resources"]}, {"configmaps"})
+        config_writes = [r for r in role["rules"] if "configmaps" in r["resources"] and {"patch", "update"} & set(r["verbs"])]
+        self.assertEqual([r.get("resourceNames") for r in config_writes], [["teams-status"]])
+        self.assertEqual({res for r in role["rules"] for res in r["resources"]}, {"configmaps", "events"})
+        (events,) = [r for r in role["rules"] if "events" in r["resources"]]
+        self.assertEqual((events["resources"], sorted(events["verbs"])), (["events"], ["create", "patch"]))
+
+
+@unittest.skipUnless(tthelp.yq(), "needs yq (just install-tools)")
+class MetricsPolicy(unittest.TestCase):
+    def test_only_the_platform_prometheus_reaches_the_metrics_port(self):
+        """The controller's metrics peer is the canonical scrape policy's Prometheus pods, not every
+        pod of the observability namespace."""
+        policy = by_kind(docs("network-policy.yaml"), "NetworkPolicy", "teams-controller")["spec"]
+        (canonical,) = tthelp.yaml_docs(tthelp.ROOT / "platform" / "observability" / "scrape-access-networkpolicy.yaml")
+        (rule,) = policy["ingress"]
+        self.assertEqual(rule["from"], canonical["spec"]["ingress"][0]["from"])
+        self.assertEqual(rule["ports"], [{"protocol": "TCP", "port": 8080}])
 
 
 @unittest.skipUnless(tthelp.yq(), "needs yq (just install-tools)")
