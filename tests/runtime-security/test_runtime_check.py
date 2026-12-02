@@ -133,6 +133,11 @@ def make_session(runner, run=RUN, env=ENV):
     return rc.Session(shell, env=env, run=run, promql=pathlib.Path("/nonexistent/promql.sh"))
 
 
+def without_seconds(text):
+    """The rows of a VERIFY_ROWS file with each row's seconds set to 0."""
+    return [dict(json.loads(line), seconds=0) for line in text.splitlines()]
+
+
 class ReporterParityTest(unittest.TestCase):
     """The Python lines and rows equal scripts/lib/report.sh's for the same results (task 6.2)."""
 
@@ -157,7 +162,9 @@ class ReporterParityTest(unittest.TestCase):
             self.assertEqual(out.getvalue(), bash.stdout)
             self.assertEqual(status, 1)
             self.assertEqual(bash.returncode, 1)
-            self.assertEqual(py_rows.read_text(), bash_rows.read_text())
+            # report.sh times a check with bash's whole-second $SECONDS, so a check that straddles a
+            # second boundary records 1 where the fixed clock gives 0: compare everything but seconds.
+            self.assertEqual(without_seconds(py_rows.read_text()), without_seconds(bash_rows.read_text()))
 
     def test_summary_without_failures(self):
         out = io.StringIO()
