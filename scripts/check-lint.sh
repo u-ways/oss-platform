@@ -73,11 +73,12 @@ step_yamllint() {
 }
 
 # ruff with the rules in tools/pyproject.toml, over the Python of the checks and recipes (scripts/
-# and tests/); --no-cache leaves no .ruff_cache behind.
+# and tests/); --no-cache leaves no .ruff_cache behind. The osp CLI (cli/) is its own uv project
+# for Python 3.14 with its own rules, linted by `just lint-cli` (add-osp-cli design D12).
 step_python() {
   local files=()
   need_venv ruff || return 1
-  mapfile -t files < <(list_files '*.py')
+  mapfile -t files < <(list_files '*.py' ':!cli/')
   ((${#files[@]} > 0)) || return 0
   tools/.venv/bin/ruff check --config tools/pyproject.toml --no-cache --quiet --output-format=concise "${files[@]}"
 }

@@ -1,0 +1,15 @@
+{
+  "commit": {
+    "author": {
+      "date": "2026-12-01T16:44:25Z",
+      "email": "owner@users.noreply.github.com",
+      "name": "u-ways"
+    },
+    "message": "feat(platform): integrate generated services with the oss-platform IDP (#5)",
+    "verification": {
+      "reason": "valid",
+      "verified": true
+    }
+  },
+  "sha": "d92e7c73b2c1d5f75922e63dd54664056790a268"
+}

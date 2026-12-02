@@ -1,0 +1,56 @@
+[project]
+name = "osp-cli"
+version = "0.1.0"
+description = "osp: the oss-platform developer CLI (create, own and register apps on OpenChoreo)."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.14"
+# Exact pins: `uv tool install` resolves from this metadata, not from uv.lock (design D10).
+# A packaging test keeps them equal to uv.lock.
+dependencies = ["httpx==0.29.0", "ruamel.yaml==0.19.1"]
+
+[project.scripts]
+osp = "osp.__main__:main"
+
+[dependency-groups]
+# The same ruff and mypy as the repository's shared tools/ project; bump them together.
+dev = ["ruff==0.17.6", "mypy==2.4.1", "pytest==9.2.0", "pytest-cov==7.1.0"]
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+required-version = "==0.13.10"
+
+[tool.uv.build-backend]
+module-name = "osp"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I", "S", "SIM", "RUF", "PL"]
+ignore = ["PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "S603", "S607"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "PLC0415", "PLR0904"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unreachable = true
+files = ["src", "tests"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --cov=osp --cov-branch --cov-report=term-missing:skip-covered"
+
+[tool.coverage.run]
+data_file = ".pytest_cache/.coverage"
+source = ["osp"]
+
+[tool.coverage.report]
+fail_under = 90

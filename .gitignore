@@ -22,6 +22,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.coverage
 
 # Editor and agent state, nested worktrees
 .claude/settings.local.json

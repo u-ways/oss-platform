@@ -1,0 +1,41 @@
+{
+  "properties": {
+    "analysis": {
+      "default": {},
+      "properties": {
+        "errorFilter": {
+          "default": "status=~\"5..\"",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*(=|=~)\"[^\"{}\\\\]*\"$",
+          "type": "string"
+        },
+        "requestsMetric": {
+          "default": "http_requests_total",
+          "pattern": "^[a-zA-Z_:][a-zA-Z0-9_:]*$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "commitSha": {
+      "default": "",
+      "pattern": "^([0-9a-f]{40})?$",
+      "type": "string"
+    },
+    "livenessPath": {
+      "default": "/health/liveness",
+      "pattern": "^/",
+      "type": "string"
+    },
+    "readinessPath": {
+      "default": "/health",
+      "pattern": "^/",
+      "type": "string"
+    },
+    "runAsUser": {
+      "default": 65534,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "type": "object"
+}

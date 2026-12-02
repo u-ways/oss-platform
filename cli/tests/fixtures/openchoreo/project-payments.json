@@ -1,0 +1,53 @@
+{
+  "apiVersion": "openchoreo.dev/v1alpha1",
+  "kind": "Project",
+  "metadata": {
+    "annotations": {
+      "backstage.io/owner": "group:default/team-payments",
+      "openchoreo.dev/display-name": "Payments"
+    },
+    "creationTimestamp": "2026-12-02T06:00:33Z",
+    "labels": {
+      "app.kubernetes.io/managed-by": "oss-platform-teams",
+      "oss-platform.dev/team": "payments"
+    },
+    "name": "payments",
+    "namespace": "team-payments",
+    "uid": "6bf618f1-2a26-4c79-a256-5b3900d75d9b"
+  },
+  "spec": {
+    "deploymentPipelineRef": {
+      "kind": "DeploymentPipeline",
+      "name": "default"
+    },
+    "type": {
+      "kind": "ClusterProjectType",
+      "name": "team-project"
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-02T06:00:33Z",
+        "message": "Project is created",
+        "observedGeneration": 1,
+        "reason": "ProjectCreated",
+        "status": "True",
+        "type": "Created"
+      },
+      {
+        "lastTransitionTime": "2026-12-02T06:00:34Z",
+        "message": "ProjectRelease payments-58d9d5b697 in place",
+        "observedGeneration": 1,
+        "reason": "Reconciled",
+        "status": "True",
+        "type": "Ready"
+      }
+    ],
+    "latestRelease": {
+      "hash": "58d9d5b697",
+      "name": "payments-58d9d5b697"
+    },
+    "observedGeneration": 1
+  }
+}
