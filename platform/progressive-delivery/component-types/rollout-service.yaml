@@ -336,18 +336,15 @@ spec:
                     path:
                       type: ReplacePrefixMatch
                       replacePrefixMatch: '${endpoint.value.?basePath.orValue("/")}'
-                # Allow browsers to call this endpoint cross-origin (e.g. the portal's
-                # OpenAPI "Try Out" console). The wildcard origin suits a dev IDP; tighten
-                # to the portal origin(s) for production. No credentials are used, so "*"
-                # is valid. The prefix match above serves all methods, so OPTIONS preflight
-                # requests reach this filter.
-                - type: CORS
-                  cors:
-                    allowOrigins: ["*"]
-                    allowMethods: [GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD]
-                    allowHeaders: ["*"]
-                    exposeHeaders: ["*"]
-                    allowCredentials: false
+                # Outside production, browsers may call this endpoint cross-origin (e.g. the
+                # portal's OpenAPI "Try Out" console): any origin, no credentials. The prefix
+                # match above serves all methods, so OPTIONS preflight requests reach this
+                # filter. Production renders no CORS filter (oc_omit() drops the list item), so
+                # no other website can read a production API from a visitor's browser.
+                - >-
+                  ${metadata.environmentName == "production" ? oc_omit() : {"type": "CORS", "cors": {
+                  "allowOrigins": ["*"], "allowMethods": ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"],
+                  "allowHeaders": ["*"], "exposeHeaders": ["*"], "allowCredentials": false}}}
               backendRefs:
                 - name: ${metadata.componentName}
                   port: ${endpoint.value.port}

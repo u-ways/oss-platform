@@ -218,6 +218,17 @@ class ComponentTypeTest(unittest.TestCase):
         self.assertEqual(last["filters"][0]["type"], "URLRewrite")
         self.assertEqual(last["backendRefs"], [{"name": "${metadata.componentName}", "port": "${endpoint.value.port}"}])
 
+    def test_cors_only_outside_production(self):
+        filters = self.resources["httproute-external"]["template"]["spec"]["rules"][-1]["filters"]
+        self.assertEqual(len(filters), 2)
+        cors = filters[1]
+        self.assertIsInstance(cors, str, "the CORS filter is one expression, so production can omit it")
+        self.assertTrue(cors.startswith('${metadata.environmentName == "production" ? oc_omit() : {"type": "CORS", '), cors)
+        self.assertIn('"allowOrigins": ["*"]', cors)
+        self.assertIn('"allowCredentials": false', cors)
+        internal = self.resources["httproute-internal"]["template"]["spec"]["rules"]
+        self.assertNotIn("CORS", json.dumps(internal))
+
     def test_upstream_resources_kept(self):
         for rid in ("service", "httproute-external", "httproute-internal", "file-config",
                     "secret-env-external", "secret-file-external"):
