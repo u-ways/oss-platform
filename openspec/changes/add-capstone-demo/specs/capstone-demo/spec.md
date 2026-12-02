@@ -362,19 +362,15 @@ the package and both remedies, unless the operator chose the workstation relay.
 The run SHALL record the release's CVE counts under the exact image reference without its digest,
 so the entry judges that release only, and its coverage under the full commit SHA, by editing the
 guardrails' data files and publishing them with `just apply-policies`, and SHALL prove admission
-before staging. The critical count SHALL be every non-excluded critical finding of the release's
-scan; the high count SHALL be every non-excluded high finding that has a fix, because high findings
-of the base image with no fix released cannot be removed by any release. The entry SHALL carry a
-comment naming the CI run it came from and how many unfixed high findings were left out.
+before staging.
 
 #### Scenario: New release data
 
 - **WHEN** the policy-data stage runs for image `ghcr.io/u-ways/osp-smoke-api:<sha>`
 - **THEN** the CVE data file holds `ghcr.io/u-ways/osp-smoke-api:<sha>` with the counts from the
-  scan by that rule and a comment naming the CI run and the unfixed high findings left out, the
-  coverage data file holds `<sha>`, both edits are left in the working tree with the `git` lines to
-  commit them, and a server dry run of a compliant `replicas: 0` Deployment with that image in a
-  production-labelled throwaway namespace is admitted
+  scan, the coverage data file holds `<sha>`, both edits are left in the working tree with the `git`
+  lines to commit them, and a server dry run of a compliant `replicas: 0` Deployment with that image
+  in a production-labelled throwaway namespace is admitted
 
 #### Scenario: Unscanned tag
 
@@ -387,6 +383,19 @@ comment naming the CI run it came from and how many unfixed high findings were l
 - **WHEN** the scan reports a critical finding for the release image
 - **THEN** the stage records the counts, the admission dry run is denied, and the run stops before
   staging with the denial message
+
+### Requirement: Admission counts follow a stated rule
+
+The recorded critical count SHALL be every non-excluded critical finding of the release's scan, and
+the recorded high count every non-excluded high finding that has a fix, because high findings of the
+base image with no fix released cannot be removed by any release. Each entry SHALL carry a comment
+naming the CI run it came from and how many unfixed high findings were left out.
+
+#### Scenario: Unfixed base-image findings
+
+- **WHEN** the release's scan holds high findings without a fix and no critical finding
+- **THEN** the entry records `critical: 0` and only the fixable high findings, and its comment names
+  the CI run and the number of unfixed high findings left out
 
 ### Requirement: Promotion follows the deployment pipeline
 

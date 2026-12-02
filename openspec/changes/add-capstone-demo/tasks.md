@@ -180,13 +180,19 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   checks while the Component does not exist. Verify: unit tests against recorded kubectl and HTTP
   fixtures, including a wrong provider address; live, `just verify capstone` passes these rows and
   shows SKIP for the app rows on a platform without the demo app.
-  - Live results in the pull request.
+  - Live, the platform rows pass (results in the pull request). The SKIP path is unit-tested only:
+    the demo app existed before the layer first ran, so no platform without it was available.
+    After review, a registered app with no production Rollout or route is a FAIL, not a SKIP.
 - [x] 3.2 Implement the demo-app rows (needs the demo app for the live part): `image-tags` (MANUAL
   when the package is private), `production-rollout` (labels, steps, phase, `commit-sha`,
   `workloadRef`, denial events newer than the current ReplicaSet), `production-endpoint` (host from
   the HTTPRoute, `buildSha` against `releases/`), `dashboard-lists-rollout`, `grafana-shows-rollout`
   and `app-request-series`. Verify: unit tests with fixtures for pass and fail, including an old
   denial event that must be ignored; live, each passes after the golden path.
+  - After review: unit tests for the pass and fail paths of every row (endpoint build mismatch,
+    forged and platform tokens, series without the hash, dashboard listing, Grafana pods and
+    `rollout_info`), and every row against the paused demo start state; `production-endpoint`
+    samples 30 answers while paused.
 - [x] 3.3 Implement the bearer-token rows (needs the demo app for the live part):
   `rejects-anonymous` (secured routes from `/openapi.json`, sample path values, FAIL when none is
   secured), `rejects-forged-token` (RS256 with an openssl throwaway key) and
@@ -222,6 +228,10 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   accepted, `confirm=yes` rejected), exit 2 without `--confirm=yes` when the repository is missing
   with only the read call made and no GitHub write, the scope remedy, and that the owner's occ home is
   never touched.
+  - After review: occ keeps the client secret in the run-private home while the run lasts, so SIGTERM
+    and SIGHUP now raise the same interrupt as Ctrl+C and the home is removed on every exit (unit
+    test), the preflight removes folders a killed run left behind, and `osp doctor` runs with the
+    automation token.
 - [x] 4.3 Implement the D15 identity fallbacks (issue #8) before the stages that use them; they act
   only when 1.9 recorded a fallback. One helper builds `osp`'s environment and adds
   `OSP_APP_OIDC_JWKS_URL` from `oidc_jwks_url` for every `osp app create` call (stages 1 and 10,
@@ -262,7 +272,10 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   `ghcr.io/u-ways/osp-smoke-api`), an in-place update of an existing key, and a denied dry run that
   stops before staging; `just check-policies` passes with the edited files; live (needs the demo
   app), the dry run is admitted.
-- [x] 4.7 Implement `development`, `staging` and `production` (needs the demo app for the live
+  - After review: the key is the exact image reference (`ghcr.io/u-ways/osp-smoke-api:<sha>`), not
+    the repository, with a comment naming the CI run and the unfixed high findings left out; the
+    committed entry was rewritten, `just apply-policies` published it and the dry run admitted it.
+- [ ] 4.7 Implement `development`, `staging` and `production` (needs the demo app for the live
   part): binding readiness from `occ`, endpoint checks through the `apps` tunnel with the host header,
   `occ component deploy --to staging`, `just release-canary osp-smoke-api <release> team-payments` on
   a fresh platform, and settling an existing production (promote a paused canary, or apply the
@@ -270,7 +283,8 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   the first run ends with production Healthy 4/4 and `releases/team-payments/osp-smoke-api/` changed
   in the working tree, and when 1.9 took a fallback (4.3), the protected route answers 200 with the
   token in development and the demo repository's latest `CI.yml` run is green.
-  - Live: the first run ended with production Healthy 4/4 on `osp-smoke-api-fdcb59895` and `releases/team-payments/osp-smoke-api/` written; development answered 401 without and 200 with the token. The policy data is committed; the release record is left in the working tree, uncommitted: its snapshot's image line (`…/osp-smoke-api:<40-hex commit>`) is read by the secrets scan's generic API-key rule as a credential, and an exported snapshot cannot be reworded, so committing it waits for the owner's decision (see the pull request).
+  - Done: the stages and their unit tests; live, the first run ended with production Healthy 4/4 on `osp-smoke-api-fdcb59895` and `releases/team-payments/osp-smoke-api/` written, and development answered 401 without and 200 with the token. The release record is committed with the policy data (the secret scan's scoped allowlist in `.gitleaks.toml`, design "As built").
+  - Open: the verify clause's "the demo repository's latest `CI.yml` run is green": its head (`10efe32`) is red until the fix-forward of 4.9.
 - [x] 4.8 Implement `release-commit` (contents API, or a pull request squash-merged per 1.10).
   Verify: unit tests for both commit paths and for the patch bump of `.project-version`.
   - The release commit now changes `.project-version` and `docs/api/openapi.json` in one signed GraphQL commit; the first live attempt changed only `.project-version` (see 4.9).
@@ -301,12 +315,13 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   that the auto-abort step fails before starting the canary when no token can be fetched; and that,
   for a production record carrying D15's `OIDC_AUDIENCE` entry, the binding the fault step applies
   keeps that entry beside `FAULT_EVERY=2`, and the restore leaves it in place.
-- [x] 5.3 Add the `drill-capstone` server recipe, `scripts/drill-capstone.sh` and its bats test, and
+- [ ] 5.3 Add the `drill-capstone` server recipe, `scripts/drill-capstone.sh` and its bats test, and
   the marker-delimited JSON output. Verify (needs the demo app): live, starting from the golden
   path's paused canary, all six `drill.*` rows pass, the auto-abort time is recorded, production ends
   Healthy on the release in `releases/`, `just apply-releases` reports no change, and an interrupted
   run (Ctrl+C during the automatic abort) also ends Healthy.
-  - Live on 2026-12-02: all six `drill.*` rows passed (automatic abort 88 s after the canary started), production ended Healthy on the recorded release with `releases/` unchanged. The interrupted live run was not tried; the interrupt path is unit-tested.
+  - Done: the recipe, wrapper, bats test and JSON output; live on 2026-12-02, all six `drill.*` rows passed (automatic abort 88 s after the canary started) and production ended Healthy on the recorded release with `releases/` unchanged.
+  - Open: the live run did not start from the golden path's paused canary (the second release never reached production, 4.9), `just apply-releases` re-applied the record rather than reporting no change, and the interrupted live run (Ctrl+C during the automatic abort) was not tried; the interrupt path is unit-tested only. After review, the drill layer's grace is 1200 s, so a timeout no longer cuts its restore short.
 - [x] 5.4 Write the drill section of `docs/capstone-demo.md` (steps, timings, what each proves,
   recovery, why it does not call `drill-canary`). Verify: a unit test asserts the document's step
   ids match the `drill.*` ids.
@@ -342,6 +357,9 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   of design D16 including the fresh automation login. Verify: unit tests for phase order, the
   platform-only first phase, the stop rules, the confirmation gate and the rebuild order with fake
   recipes.
+  - After review: the fresh automation login was missing from the rebuild order; it is now the phase
+    `rebuild:login`, exports `OSP_OPENCHOREO_TOKEN` to every later layer and is fetched again before
+    each phase (unit-tested). Not run live (9.1).
 - [x] 6.6 Implement `record-evidence`: refuse partial or failed runs, redact, self-check for home
   paths, the user name, the server host and token patterns, write `docs/evidence/capstone-proof.md`
   and `.json` (date, commit, versions, table, durations, rubric), print the `git add` line, never
@@ -364,6 +382,10 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
 - [x] 7.3 Implement `prepare-demo`: reset to the demo's start state, policy data present, tunnel and
   UI answers, fast layers, cue card. Verify: a unit test shows a closed Grafana tunnel reported with
   exit 1 and the command that opens it.
+  - After review: the reset puts the recorded release in the canary over the previous release
+    (marked canary while there is one release), and the fast layers are `docs`, `evidence` and
+    `capstone`, which accept the paused start state; `run-demo verify` reads the newest complete
+    `just verify` report.
 - [x] 7.4 Write `docs/demo-script.md` (step table with budgets totalling at most 600 s, what to show,
   a fallback per live step, the T-30 checklist, browser tabs, the 60-second pitch reference) and its
   check. Verify: `check-capstone` fails when a step is renamed, a fallback is missing or the budgets
@@ -423,9 +445,11 @@ in the pull request, when task 1.4 has no go-ahead (design D17).
   - Page 1 shows the times measured on 2026-12-02 (osp app create to development, re-run to production, drill automatic abort); the 9.1 refresh waits on 9.1.
 - [ ] 9.3 Set `.project-version` to `1`. Verify: `scripts/next-version.sh` prints `v1.0.0`.
   - Parked: the proposal moves `.project-version` to 1 only with the proof green (9.1).
-- [ ] 9.4 Final repository checks: `openspec validate --all --strict`, the secrets scan on the
+- [x] 9.4 Final repository checks: `openspec validate --all --strict`, the secrets scan on the
   branch, and a review of the diff and commit messages for private paths, credentials and
   attribution lines. Verify: all three are clean and `just check` is green in CI.
+  - `openspec validate --all --strict` valid, the scrub check OK, the pinned gitleaks clean on the
+    tree and the branch's history with `.gitleaks.toml`, and CI green on the pull request.
 
 ## Workflow follow-up
 
