@@ -12,7 +12,9 @@ never an alert or counter left by an earlier run.
   demo    an interactive root shell in a fresh pod; its alerts are printed when the shell exits
 
 Lines use the format of scripts/lib/report.sh (PASS/FAIL/SKIP and a summary line); with
-VERIFY_ROWS set, each check also appends one v1 JSON row to that file. The bash entry scripts
+VERIFY_ROWS set, each check also appends one v1 JSON row to that file. Every line is printed
+through falco_alerts.printable, so a control character from an alert field (a command line an
+attacker chose) never reaches the terminal. The recipe scripts
 (scripts/runtime-security/{test-runtime-detection,verify-runtime-security,start-falco-demo}.sh)
 check the cluster and export versions.env before they start this. Standard library only; YAML is
 read through the pinned yq.
@@ -42,7 +44,7 @@ from typing import Any, TextIO
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import falco_alerts  # noqa: E402
-from falco_alerts import Alert  # noqa: E402
+from falco_alerts import Alert, printable  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RULES_FILE = ROOT / "platform" / "runtime-security" / "falco" / "rules" / "oss-platform-rules.yaml"
@@ -54,8 +56,10 @@ TEST_NS = "falco-test"
 DAEMONSET = "falco"
 SIDEKICK = "falco-falcosidekick"
 SIDEKICK_PORT = 2801
+FALCO_WEB_PORT = 8765
 FALCO_SELECTOR = "app.kubernetes.io/name=falco,app.kubernetes.io/instance=falco"
 CONFIG_CONFIGMAP = "falco"
+ARTIFACTS_ANNOTATION = "oss-platform.dev/artifacts"
 RULES_CONFIGMAP = "falco-rules"
 RULES_KEY = "oss-platform-rules.yaml"
 RULES_LINE = f"/etc/falco/rules.d/{RULES_KEY} | schema validation: ok"
@@ -100,7 +104,11 @@ PREFLIGHT_IDS = ("falco-ready", "rules-loaded", "sidekick-ping")
 PROBE_IDS = ("detect-shell-and-root", "no-shell-alert-without-tty", "sidekick-counted", "sidekick-isolated")
 TEST_IDS = PREFLIGHT_IDS + PROBE_IDS
 
-RECENT = 3600  # seconds: a restart or a pod younger than this is "recent"
+RECENT = 3600  # seconds: a restart, or a falco container younger than this, is "recent"
+# How a container's last run ended when the end was no crash: the runtime lost it, as after a node
+# restart (`k3d cluster stop` and `start`, a `docker restart` of the node, a reboot), which kubelet
+# reports as Unknown (exit 255) or ContainerStatusUnknown; or it exited 0.
+PLANNED_ENDS = ("Unknown", "ContainerStatusUnknown", "Completed")
 NOISE_WINDOW = 600
 ALERT_WAIT = 60
 COUNT_WAIT = 60
@@ -174,18 +182,18 @@ class Reporter:
             self.passed += 1
             self._row(name, "pass", seconds, "")
             if detail.strip():
-                self.err.write("".join(f"    {line}\n" for line in detail.splitlines()))
+                self.err.write("".join(f"    {printable(line)}\n" for line in detail.splitlines()))
                 self.err.flush()
         elif status == "skip":
             reason = detail or "skipped"
-            self.out.write(f"SKIP {name}: {reason}\n")
+            self.out.write(f"SKIP {name}: {printable(reason)}\n")
             self.skipped += 1
             self._row(name, "skip", 0, reason)
         else:
             reason = first_line(detail) or "failed"
-            self.out.write(f"FAIL {name}: {reason}\n")
+            self.out.write(f"FAIL {name}: {printable(reason)}\n")
             if "\n" in detail.strip():
-                self.err.write("".join(f"    {line}\n" for line in detail.strip("\n").splitlines()))
+                self.err.write("".join(f"    {printable(line)}\n" for line in detail.strip("\n").splitlines()))
             self.failed += 1
             self._row(name, "fail", seconds, reason)
         self.out.flush()
@@ -409,14 +417,42 @@ def exempt_verdict(alerts: list[Alert], tag: str, namespace: str | None, contain
         return False, f"Falco did not observe the marker {tag}"
     hit = next((a for a in seen if a.namespace == namespace and a.container_id == container_id), None)
     if hit is None:
-        got = ", ".join(f"ns={a.namespace or '-'} id={a.container_id or '-'}" for a in seen)
+        got = ", ".join(f"ns={printable(a.namespace or '-')} id={printable(a.container_id or '-')}" for a in seen)
         want = f"ns={namespace or '-'} id={container_id}"
         return False, f"the marker {tag} arrived as {got}, not {want}"
     fired = [a for a in alerts if a.rule in PLATFORM_RULES and (a.pid == hit.pid or extra(a))]
     if fired:
         return False, "a platform rule fired for an exempt process: " + "; ".join(
-            f"{a.rule} (pid {a.pid}, {a.proc}, ns {a.namespace or '-'})" for a in fired)
+            f"{a.rule} (pid {a.pid}, {printable(a.proc or '-')}, ns {printable(a.namespace or '-')})" for a in fired)
     return True, f"marker {tag} seen with ns={namespace or '-'} id={container_id} (pid {hit.pid}); no platform alert"
+
+
+def falco_status(pod: dict[str, Any]) -> dict[str, Any]:
+    """The status of the pod's falco container ({} when it has none yet)."""
+    return next((cs for cs in (pod.get("status") or {}).get("containerStatuses") or [] if cs.get("name") == "falco"), {})
+
+
+def falco_started(pod: dict[str, Any]) -> datetime | None:
+    """When the pod's running falco container started (its log begins there), else the pod's start."""
+    started = ((falco_status(pod).get("state") or {}).get("running") or {}).get("startedAt")
+    started = started or (pod.get("status") or {}).get("startTime") or pod["metadata"].get("creationTimestamp")
+    return parse_time(started) if started else None
+
+
+def recent_restart(status: dict[str, Any], now: datetime) -> tuple[str, bool] | None:
+    """(description, crashed) when the container's last run ended within RECENT, else None. Only
+    an end outside PLANNED_ENDS counts as a crash: a node restart restarts every container without
+    anything being wrong with Falco."""
+    if not status.get("restartCount"):
+        return None
+    ended = (status.get("lastState") or {}).get("terminated") or {}
+    finished = ended.get("finishedAt")
+    if not finished or (now - parse_time(finished)).total_seconds() >= RECENT:
+        return None
+    reason = ended.get("reason") or "no reason"
+    text = (f"restarted at {finished} ({reason}, exit code {ended.get('exitCode', '?')}; "
+            f"{status['restartCount']} restarts)")
+    return text, reason not in PLANNED_ENDS
 
 
 def noise_offenders(alerts: Iterable[Alert], system: Iterable[str]) -> list[Alert]:
@@ -528,9 +564,10 @@ class Session:
             raise Fail(f"no running Falco pod in {FALCO_NS}")
         return sorted(pods, key=lambda p: p["metadata"].get("creationTimestamp", ""))[-1]
 
-    def pod_age(self, pod: dict[str, Any]) -> float:
-        started = (pod.get("status") or {}).get("startTime") or pod["metadata"].get("creationTimestamp")
-        return (self.shell.now() - parse_time(started)).total_seconds() if started else 0.0
+    def falco_age(self, pod: dict[str, Any]) -> float:
+        """Seconds since the pod's falco container started, which is where its log begins."""
+        started = falco_started(pod)
+        return (self.shell.now() - started).total_seconds() if started else 0.0
 
     def falco_log(self, pod: str) -> str:
         return self.shell.kubectl("-n", FALCO_NS, "logs", pod, "-c", "falco", "--tail=-1", timeout=60).stdout
@@ -558,18 +595,19 @@ class Session:
         if not desired or ready != desired or updated != desired:
             raise Fail(f"daemonset {FALCO_NS}/{DAEMONSET}: {ready}/{desired} ready, {updated} updated")
         now = self.shell.now()
+        notes = []
         for pod in self.falco_pods():
-            for cs in (pod.get("status") or {}).get("containerStatuses") or []:
-                if cs.get("name") != "falco" or not cs.get("restartCount"):
-                    continue
-                finished = ((cs.get("lastState") or {}).get("terminated") or {}).get("finishedAt")
-                if finished and (now - parse_time(finished)).total_seconds() < RECENT:
-                    raise Fail(f"container falco of pod {pod['metadata']['name']} restarted at {finished} "
-                               f"({cs['restartCount']} restarts)")
+            restart = recent_restart(falco_status(pod), now)
+            if restart is None:
+                continue
+            text, crashed = restart
+            if crashed:
+                raise Fail(f"container falco of pod {pod['metadata']['name']} {text}")
+            notes.append(f"; container falco of pod {pod['metadata']['name']} {text}, a node or runtime restart, not a crash")
         top = self.shell.kubectl("-n", FALCO_NS, "top", "pod", "-l", FALCO_SELECTOR, "--containers", "--no-headers",
                                  check=False, timeout=30)
         usage = " ".join(top.stdout.split()) if top.returncode == 0 else "kubectl top unavailable"
-        return f"{ready}/{desired} ready; usage (pod container cpu memory): {usage}"
+        return f"{ready}/{desired} ready; usage (pod container cpu memory): {usage}" + "".join(notes)
 
     def falco_driver(self) -> str:
         pod = self.falco_pod()
@@ -590,24 +628,31 @@ class Session:
         if kind != "modern_ebpf":
             raise Fail(f"ConfigMap {FALCO_NS}/{CONFIG_CONFIGMAP} sets engine.kind '{kind}', not modern_ebpf")
         note = ""
-        if self.pod_age(pod) < RECENT:
+        if self.falco_age(pod) < RECENT:
             if DRIVER_LINE not in self.falco_log(name):
-                raise Fail(f"pod {name} is younger than an hour, but its log lacks \"{DRIVER_LINE}\"")
+                raise Fail(f"the falco container of pod {name} started less than an hour ago, but its log lacks \"{DRIVER_LINE}\"")
             note = "; its log shows the modern BPF probe opened"
         return (f"Falco {got} (engine {versions.get('engine_version_semver', '?')}, container plugin {plugin}) "
                 f"with engine.kind modern_ebpf{note}")
 
     def rules_loaded(self) -> str:
         ds = self.shell.json("-n", FALCO_NS, "get", "daemonset", DAEMONSET)
-        want = (((ds.get("spec") or {}).get("template") or {}).get("metadata") or {}).get("annotations", {}).get("checksum/rules", "")
+        template = (((ds.get("spec") or {}).get("template") or {}).get("metadata") or {}).get("annotations") or {}
+        want = template.get("checksum/rules", "")
         pods = self.falco_pods()
         if not pods:
             raise Fail(f"no Falco pod in {FALCO_NS}")
         for pod in pods:
-            got = (pod["metadata"].get("annotations") or {}).get("checksum/rules", "")
+            annotations = pod["metadata"].get("annotations") or {}
+            got = annotations.get("checksum/rules", "")
             if got != want:
                 raise Fail(f"pod {pod['metadata']['name']} runs rules checksum {got[:12] or '?'}, "
                            f"the DaemonSet template {want[:12] or '?'}: the roll-out is not finished")
+            art, want_art = annotations.get(ARTIFACTS_ANNOTATION, ""), template.get(ARTIFACTS_ANNOTATION, "")
+            if not want_art or art != want_art:
+                raise Fail(f"pod {pod['metadata']['name']} runs artefacts {art[:12] or '?'} ({ARTIFACTS_ANNOTATION}), "
+                           f"the DaemonSet template {want_art[:12] or '?'}: the ruleset or container plugin reference "
+                           "changed and the roll-out is not finished; run just install-falco")
             ready = [c for c in (pod.get("status") or {}).get("conditions") or [] if c.get("type") == "Ready"]
             if not ready or ready[0].get("status") != "True":
                 raise Fail(f"pod {pod['metadata']['name']} is not Ready, so Falco has not loaded every rules file")
@@ -619,11 +664,13 @@ class Session:
                        "run just install-falco")
         note = ""
         newest = self.falco_pod()
-        if self.pod_age(newest) < RECENT:
+        if self.falco_age(newest) < RECENT:
             if RULES_LINE not in self.falco_log(newest["metadata"]["name"]):
-                raise Fail(f"pod {newest['metadata']['name']} is younger than an hour, but its log lacks \"{RULES_LINE}\"")
+                raise Fail(f"the falco container of pod {newest['metadata']['name']} started less than an hour ago, "
+                           f"but its log lacks \"{RULES_LINE}\"")
             note = "; its log shows the schema validation"
-        return f"checksum/rules {want[:12]} on every pod, and the cluster holds the repository's rules{note}"
+        return (f"checksum/rules {want[:12]} and artefacts {template.get(ARTIFACTS_ANNOTATION, '')[:12]} on every pod, "
+                f"and the cluster holds the repository's rules{note}")
 
     def sidekick_ping(self) -> str:
         out = self.shell.api_get(f"/api/v1/namespaces/{FALCO_NS}/services/{SIDEKICK}:http/proxy/ping").stdout.strip()
@@ -671,7 +718,12 @@ class Session:
         if result.returncode != 0:
             raise Fail(f"a Pod from the Falco DaemonSet template was refused in {FALCO_NS}: "
                        f"{first_line(result.stderr or result.stdout)}")
-        return f"a Pod from the DaemonSet template is admitted in {FALCO_NS} (server-side dry run)"
+        events = self.shell.json("-n", FALCO_NS, "get", "events", "--field-selector", "reason=FailedCreate").get("items", [])
+        if events:
+            raise Fail(f"{len(events)} FailedCreate events in {FALCO_NS}\n" + "\n".join(
+                f"{(e.get('involvedObject') or {}).get('kind', '?')} {(e.get('involvedObject') or {}).get('name', '?')}: "
+                f"{' '.join(str(e.get('message', '')).split())}" for e in events))
+        return f"a Pod from the DaemonSet template is admitted in {FALCO_NS} (server-side dry run); no FailedCreate event"
 
     def guardrails_audit_clean(self) -> str:
         result = self.shell.kubectl("get", "constraints", "-o", "json", check=False)
@@ -689,7 +741,8 @@ class Session:
     def noise_budget(self) -> str:
         now = self.shell.now()
         start = now - timedelta(seconds=NOISE_WINDOW)
-        started = [parse_time(p["status"]["startTime"]) for p in self.falco_pods() if (p.get("status") or {}).get("startTime")]
+        # The log of a falco container begins when it started: a younger container narrows the window.
+        started = [t for t in (falco_started(p) for p in self.falco_pods()) if t is not None]
         if started and max(started) > start:
             start = max(started)
         alerts = self.alerts_since(start)
@@ -777,14 +830,23 @@ class Session:
         return False, f"{EVENTS_METRIC} for pod {self.pod} sums to {last['value']:g}, not at least 2, after {COUNT_WAIT}s"
 
     def _sidekick_isolated(self) -> tuple[bool, str]:
+        """From the probe pod, neither Falcosidekick (port 2801) nor Falco's embedded webserver (port 8765,
+        whose /versions names every version) answers."""
         ip = self.shell.kubectl("-n", FALCO_NS, "get", "service", SIDEKICK, "-o", "jsonpath={.spec.clusterIP}").stdout.strip()
-        url = f"http://{ip}:{SIDEKICK_PORT}/ping"
-        start = self.shell.clock()
-        result = self.shell.kubectl("-n", TEST_NS, "exec", self.pod, "--", "wget", "-T", "3", "-qO-", url, check=False, timeout=30)
-        took = self.shell.clock() - start
-        if result.returncode == 0:
-            return False, f"a pod in {TEST_NS} reached Falcosidekick at {url}: {result.stdout.strip()[:40]}"
-        return True, f"{url} from {TEST_NS} failed after {took:.1f}s: {first_line(result.stderr) or 'no answer'}"
+        falco_ip = (self.falco_pod().get("status") or {}).get("podIP", "")
+        if not falco_ip:
+            return False, f"the Falco pod in {FALCO_NS} has no pod IP"
+        passed = []
+        for what, url in (("Falcosidekick", f"http://{ip}:{SIDEKICK_PORT}/ping"),
+                          ("Falco's webserver", f"http://{falco_ip}:{FALCO_WEB_PORT}/versions")):
+            start = self.shell.clock()
+            result = self.shell.kubectl("-n", TEST_NS, "exec", self.pod, "--", "wget", "-T", "3", "-qO-", url,
+                                        check=False, timeout=30)
+            took = self.shell.clock() - start
+            if result.returncode == 0:
+                return False, f"a pod in {TEST_NS} reached {what} at {url}: {result.stdout.strip()[:40]}"
+            passed.append(f"{url} failed after {took:.1f}s: {first_line(result.stderr) or 'no answer'}")
+        return True, f"from {TEST_NS}: " + "; ".join(passed)
 
     def probe_check(self, check: str) -> Callable[[], str]:
         def run() -> str:

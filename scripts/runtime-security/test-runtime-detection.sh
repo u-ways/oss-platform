@@ -3,8 +3,8 @@
 # throwaway namespace falco-test it starts a root busybox pod whose name is new in every run, runs
 # id, a marked shell without a terminal and a marked shell through a pseudo-terminal, and passes
 # only if this pod's alerts reach Falco's output and Falcosidekick's counters. It also proves that
-# no other pod can reach Falcosidekick. falco-test is deleted at the end, also after a failure or
-# Ctrl+C.
+# no other pod can reach Falcosidekick or Falco's webserver. falco-test is deleted at the end, also
+# after a failure or Ctrl+C.
 #
 # Usage: scripts/runtime-security/test-runtime-detection.sh
 # Output: PASS/FAIL lines (scripts/lib/report.sh format) for falco-ready, rules-loaded,

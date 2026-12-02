@@ -1,5 +1,6 @@
-"""runtime_check.py, the live test, verification and demo (tasks 6.1, 6.2 and 6.6): the pure logic
-and the control flow, against a fake command runner. No cluster is needed."""
+"""runtime_check.py, the live test, verification and demo (tasks 6.1, 6.2 and 6.6): the pure logic,
+the control flow and the verify checks themselves, against a fake command runner. No cluster is
+needed."""
 
 import io
 import json
@@ -85,6 +86,45 @@ class Clock:
 
     def sleep(self, seconds):
         self.t += seconds
+
+
+def stamp(seconds_ago):
+    return (NOW - timedelta(seconds=seconds_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def falco_pod(name="falco-x", started=7200, pod_started=None, rules="r" * 64, art="a" * 64, ready="True",
+              restarts=0, last=None, ip="10.42.0.66"):
+    """A Falco pod whose falco container started `started` seconds ago (the pod `pod_started` ago)."""
+    status = {"name": "falco", "restartCount": restarts, "state": {"running": {"startedAt": stamp(started)}},
+              "containerID": "containerd://falc0c0ntainer" + "0" * 51}
+    if last is not None:
+        status["lastState"] = {"terminated": last}
+    return {"metadata": {"name": name, "creationTimestamp": stamp(pod_started or started),
+                         "annotations": {"checksum/rules": rules, rc.ARTIFACTS_ANNOTATION: art}},
+            "status": {"phase": "Running", "startTime": stamp(pod_started or started), "podIP": ip,
+                       "conditions": [{"type": "Ready", "status": ready}], "containerStatuses": [status]}}
+
+
+def daemonset(rules="r" * 64, art="a" * 64):
+    return {"spec": {"template": {"metadata": {"annotations": {"checksum/rules": rules, rc.ARTIFACTS_ANNOTATION: art}},
+                                  "spec": {"containers": [{"name": "falco", "image": "falco"}]}}},
+            "status": {"desiredNumberScheduled": 1, "numberReady": 1, "updatedNumberScheduled": 1}}
+
+
+def real_command(argv, kwargs):
+    """Run the command for real (yq reads the committed rules file)."""
+    result = subprocess.run(argv, capture_output=True, text=True, input=kwargs.get("input"))
+    return result.returncode, result.stdout, result.stderr
+
+
+def cluster(runner, pods, ds=None, rules_text=None):
+    """Answer the Falco pod, DaemonSet and rules ConfigMap reads."""
+    held = rc.RULES_FILE.read_text(encoding="utf-8") if rules_text is None else rules_text
+    runner.on(["yq"], real_command)
+    runner.on(["pods", "-l"], (0, json.dumps({"items": pods}), ""))
+    runner.on(["daemonset"], (0, json.dumps(ds or daemonset()), ""))
+    runner.on(["configmap", "falco-rules"], (0, json.dumps({"data": {rc.RULES_KEY: held}}), ""))
+    return runner
 
 
 def make_session(runner, run=RUN, env=ENV):
@@ -326,6 +366,7 @@ class ControlFlowTest(unittest.TestCase):
         metrics = f'falcosecurity_falcosidekick_falco_events_total{{k8s_pod_name="{POD}"}} 4\n'
         pod = {"metadata": {"name": POD}, "status": {"containerStatuses": [
             {"name": "probe", "containerID": "containerd://0123456789ab" + "f" * 52}]}}
+        cluster(runner, [falco_pod()])
         runner.on(["get", "pod", POD], (0, json.dumps(pod), ""))
         runner.on(["logs", "-c", "falco"], falco_logs)
         runner.on(["--raw"], (0, metrics, ""))
@@ -341,7 +382,7 @@ class ControlFlowTest(unittest.TestCase):
         self.assertIn(rc.marker(RUN, "b"), runner.ran("script", "-qec")[0][2])
 
     def test_a_falcosidekick_that_is_down_fails_only_the_counter(self):
-        runner = FakeRunner()
+        runner = cluster(FakeRunner(), [falco_pod()])
         runner.on(["logs", "-c", "falco"], (0, log_of(probe_alerts()), ""))
         pod = {"metadata": {"name": POD}, "status": {"containerStatuses": [
             {"name": "probe", "containerID": "containerd://0123456789ab" + "f" * 52}]}}
@@ -359,11 +400,30 @@ class ControlFlowTest(unittest.TestCase):
         self.assertTrue(session.probe_results["sidekick-isolated"][0])
 
     def test_a_reachable_falcosidekick_fails_isolation(self):
-        runner = FakeRunner().on(["wget"], (0, "pong", ""))
+        runner = cluster(FakeRunner(), [falco_pod()]).on(["wget"], (0, "pong", ""))
         runner.on(["jsonpath={.spec.clusterIP}"], (0, "10.43.0.9", ""))
         ok, detail = make_session(runner)._sidekick_isolated()
         self.assertFalse(ok)
-        self.assertIn("reached Falcosidekick", detail)
+        self.assertIn("reached Falcosidekick at http://10.43.0.9:2801/ping", detail)
+
+    def test_a_reachable_falco_webserver_fails_isolation(self):
+        def wget(argv, _kw):
+            return (0, '{"falco_version":"9.9.9"}', "") if ":8765/" in argv[-1] else (1, "", "wget: can't connect to remote host\n")
+
+        runner = cluster(FakeRunner(), [falco_pod(ip="10.42.0.66")]).on(["wget"], wget)
+        runner.on(["jsonpath={.spec.clusterIP}"], (0, "10.43.0.9", ""))
+        ok, detail = make_session(runner)._sidekick_isolated()
+        self.assertFalse(ok)
+        self.assertIn("reached Falco's webserver at http://10.42.0.66:8765/versions", detail)
+
+    def test_isolation_passes_when_neither_answers(self):
+        runner = cluster(FakeRunner(), [falco_pod(ip="10.42.0.66")]).on(["wget"], (1, "", "wget: download timed out\n"))
+        runner.on(["jsonpath={.spec.clusterIP}"], (0, "10.43.0.9", ""))
+        ok, detail = make_session(runner)._sidekick_isolated()
+        self.assertTrue(ok, detail)
+        self.assertIn("http://10.43.0.9:2801/ping failed", detail)
+        self.assertIn("http://10.42.0.66:8765/versions failed", detail)
+        self.assertEqual(len(runner.ran("wget")), 2)
 
     def test_cleanup_runs_when_a_step_raises(self):
         runner = FakeRunner().on(["wait", "--for=condition=Ready"], (1, "", "timed out waiting for the condition\n"))
@@ -413,18 +473,175 @@ class ControlFlowTest(unittest.TestCase):
         self.assertNotIn(rc.ENV_LABEL, text)
         self.assertEqual(rc.pod_manifest(POD, "img")["spec"]["securityContext"]["runAsUser"], 0)
 
-    def test_falco_ready_fails_on_a_recent_restart(self):
-        ds = {"status": {"desiredNumberScheduled": 1, "numberReady": 1, "updatedNumberScheduled": 1}}
-        finished = (NOW - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        pods = {"items": [{"metadata": {"name": "falco-x"}, "status": {"containerStatuses": [
-            {"name": "falco", "restartCount": 2, "lastState": {"terminated": {"finishedAt": finished}}}]}}]}
-        runner = FakeRunner().on(["daemonset"], (0, json.dumps(ds), "")).on(["pods", "-l"], (0, json.dumps(pods), ""))
-        with self.assertRaises(rc.Fail) as ctx:
-            make_session(runner).falco_ready()
-        self.assertIn("restarted", str(ctx.exception))
+    def test_falco_ready_fails_on_a_recent_crash(self):
+        for reason, code in (("Error", 1), ("OOMKilled", 137), (None, 2)):
+            last = {"finishedAt": stamp(300), "exitCode": code} | ({"reason": reason} if reason else {})
+            runner = cluster(FakeRunner(), [falco_pod(started=290, restarts=2, last=last)])
+            with self.assertRaises(rc.Fail, msg=reason) as ctx:
+                make_session(runner).falco_ready()
+            self.assertIn(f"restarted at {stamp(300)} ({reason or 'no reason'}, exit code {code}; 2 restarts)", str(ctx.exception))
+
+    def test_falco_ready_passes_after_a_node_restart_and_says_so(self):
+        """`k3d cluster stop` and `start` (or a reboot) restart every container: kubelet reports the
+        lost container as Unknown, exit code 255, with a fresh finishedAt."""
+        for reason, code in (("Unknown", 255), ("ContainerStatusUnknown", 137), ("Completed", 0)):
+            last = {"reason": reason, "exitCode": code, "finishedAt": stamp(120)}
+            runner = cluster(FakeRunner(), [falco_pod(started=60, pod_started=86400, restarts=2, last=last)])
+            detail = make_session(runner).falco_ready()
+            self.assertIn(f"restarted at {stamp(120)} ({reason}, exit code {code}; 2 restarts), a node or runtime restart", detail)
+
+    def test_falco_ready_ignores_an_old_crash(self):
+        last = {"reason": "Error", "exitCode": 1, "finishedAt": stamp(rc.RECENT + 1)}
+        runner = cluster(FakeRunner(), [falco_pod(restarts=1, last=last)])
+        self.assertTrue(make_session(runner).falco_ready().startswith("1/1 ready"))
 
     def test_short_id(self):
         self.assertEqual(rc.short_id("containerd://47195a1cd2e968fcf183e02b2c4e9c647da51bc7bb210839d559bbdb2b597c90"), "47195a1cd2e9")
+
+
+class VerifyChecksTest(unittest.TestCase):
+    """The verify checks themselves, against a fake cluster (task 6.2)."""
+
+    def run_one(self, runner, check, session=None):
+        session = session or make_session(runner)
+        out, err = io.StringIO(), io.StringIO()
+        status = rc.run_checks(session, [check], rc.Reporter(out=out, err=err, rows=""))
+        return status, out.getvalue(), err.getvalue()
+
+    # -- forwarding: the real Session.forwarding, through run_checks --
+
+    def test_forwarding_off_is_a_skip_and_the_run_passes(self):
+        runner = FakeRunner().on(["servicemonitors.monitoring.coreos.com"], (1, "", "Error from server (NotFound)\n"))
+        status, out, _ = self.run_one(runner, "forwarding")
+        self.assertEqual(status, 0)
+        self.assertTrue(out.startswith("SKIP forwarding: forwarding is off (no ServiceMonitor falco-system/falco-falcosidekick)"), out)
+        self.assertEqual(runner.ran("service", rc.PROMETHEUS_SERVICE), [])
+
+    def test_a_missing_servicemonitor_crd_is_a_skip_too(self):
+        runner = FakeRunner().on(["servicemonitors.monitoring.coreos.com"],
+                                 (1, "", 'error: the server doesn\'t have a resource type "servicemonitors"\n'))
+        status, out, _ = self.run_one(runner, "forwarding")
+        self.assertEqual(status, 0)
+        self.assertIn("SKIP forwarding: forwarding is off", out)
+
+    def test_no_platform_prometheus_is_a_skip(self):
+        runner = FakeRunner().on(["get", "service", rc.PROMETHEUS_SERVICE], (1, "", "Error from server (NotFound)\n"))
+        status, out, _ = self.run_one(runner, "forwarding")
+        self.assertEqual(status, 0)
+        self.assertEqual(out, "SKIP forwarding: no platform Prometheus (Service openchoreo-observability-plane/"
+                              "openchoreo-observability-prometheus)\n0 passed, 0 failed, 1 skipped\n")
+
+    def test_forwarding_without_the_live_test_fails(self):
+        status, out, _ = self.run_one(FakeRunner(), "forwarding")
+        self.assertEqual(status, 1)
+        self.assertIn("FAIL forwarding: the live test did not run", out)
+
+    def test_forwarding_reads_this_runs_series_from_prometheus(self):
+        result = {"data": {"result": [{"metric": {}, "value": [0, "3"]}]}}
+        runner = FakeRunner().on(["--raw"], (0, json.dumps(result), ""))
+        session = make_session(runner)
+        session.probe_done = True
+        status, out, _ = self.run_one(runner, "forwarding", session)
+        self.assertEqual(status, 0, out)
+        self.assertIn("PASS forwarding", out)
+        self.assertIn(urllib_quote(f'k8s_pod_name="{POD}"'), runner.ran("--raw")[0][-1])
+
+    # -- rules-loaded --
+
+    def test_rules_loaded_on_an_old_pod_needs_no_log(self):
+        runner = cluster(FakeRunner(), [falco_pod(started=rc.RECENT * 30)])
+        detail = make_session(runner).rules_loaded()
+        self.assertIn("the cluster holds the repository's rules", detail)
+        self.assertNotIn("schema validation", detail)
+        self.assertEqual(runner.ran("logs"), [], "a long-lived pod's start-up lines may have rotated away")
+
+    def test_rules_loaded_fails_naming_the_configmap_when_it_differs(self):
+        runner = cluster(FakeRunner(), [falco_pod(started=rc.RECENT * 30)], rules_text="- list: stale\n")
+        with self.assertRaises(rc.Fail) as ctx:
+            make_session(runner).rules_loaded()
+        self.assertIn("oss-platform-rules.yaml in ConfigMap falco-system/falco-rules differs from the repository file",
+                      str(ctx.exception))
+
+    def test_rules_loaded_fails_when_a_pod_runs_other_artefacts(self):
+        runner = cluster(FakeRunner(), [falco_pod(art="b" * 64)])
+        with self.assertRaises(rc.Fail) as ctx:
+            make_session(runner).rules_loaded()
+        self.assertIn("runs artefacts bbbbbbbbbbbb (oss-platform.dev/artifacts), the DaemonSet template aaaaaaaaaaaa",
+                      str(ctx.exception))
+
+    def test_rules_loaded_on_a_young_container_reads_its_log(self):
+        """A container restarted by a node restart is young although its pod is old: its log starts again."""
+        runner = cluster(FakeRunner(), [falco_pod(started=60, pod_started=86400)])
+        runner.on(["logs"], (0, "Loading rules\n", ""))
+        with self.assertRaises(rc.Fail) as ctx:
+            make_session(runner).rules_loaded()
+        self.assertIn("started less than an hour ago, but its log lacks", str(ctx.exception))
+        runner.on(["logs"], (0, f"   {rc.RULES_LINE}\n", ""))
+        self.assertIn("its log shows the schema validation", make_session(runner).rules_loaded())
+
+    # -- noise-budget --
+
+    def test_noise_budget_covers_ten_minutes_of_an_old_container(self):
+        runner = cluster(FakeRunner(), [falco_pod(started=86400)])
+        detail = make_session(runner).noise_budget()
+        self.assertIn(f"window {stamp(600)} to {stamp(0)} (600 s)", detail)
+        self.assertIn(f"--since-time={stamp(600)}", runner.ran("logs")[0])
+
+    def test_noise_budget_narrows_to_a_younger_falco_container(self):
+        runner = cluster(FakeRunner(), [falco_pod(started=120, pod_started=86400)])
+        detail = make_session(runner).noise_budget()
+        self.assertIn(f"window {stamp(120)} to {stamp(0)} (120 s)", detail)
+        self.assertIn(f"--since-time={stamp(120)}", runner.ran("logs")[0])
+
+    def test_noise_budget_fails_on_a_platform_alert_and_escapes_it(self):
+        runner = cluster(FakeRunner(), [falco_pod(started=86400)])
+        runner.on(["logs"], (0, log_of([alert("Some stable rule", 7, proc="x", ns="kube-system",
+                                              cmdline="x \x1b[2K\x07")]), ""))
+        status, out, err = self.run_one(runner, "noise-budget")
+        self.assertEqual(status, 1)
+        self.assertIn("FAIL noise-budget: 1 alerts from platform namespaces", out)
+        self.assertIn("kube-system/falco-probe-abc123\tx \\x1b[2K\\x07", err)
+        self.assertNotIn("\x1b", out + err)
+
+    # -- guardrails-admit --
+
+    def test_guardrails_admit_passes_without_failedcreate_events(self):
+        runner = cluster(FakeRunner(), [falco_pod()])
+        runner.on(["events", "--field-selector", "reason=FailedCreate"], (0, json.dumps({"items": []}), ""))
+        self.assertIn("no FailedCreate event", make_session(runner).guardrails_admit())
+
+    def test_guardrails_admit_fails_naming_each_failedcreate_event(self):
+        events = {"items": [{"involvedObject": {"kind": "DaemonSet", "name": "falco"},
+                             "message": 'Error creating: admission webhook "validation.gatekeeper.sh" denied the request'}]}
+        runner = cluster(FakeRunner(), [falco_pod()])
+        runner.on(["events", "--field-selector", "reason=FailedCreate"], (0, json.dumps(events), ""))
+        status, out, err = self.run_one(runner, "guardrails-admit")
+        self.assertEqual(status, 1)
+        self.assertIn("FAIL guardrails-admit: 1 FailedCreate events in falco-system", out)
+        self.assertIn('DaemonSet falco: Error creating: admission webhook "validation.gatekeeper.sh" denied the request', err)
+
+    # -- the reporter and the exemptions never print a control character --
+
+    def test_reporter_escapes_control_characters(self):
+        out, err = io.StringIO(), io.StringIO()
+        reporter = rc.Reporter(out=out, err=err, rows="")
+        reporter.record("x", "fail", "bad \x1b]0;pwned\x07 one\nline \x1b[1A two")
+        self.assertEqual(out.getvalue(), "FAIL x: bad \\x1b]0;pwned\\x07 one\n")
+        self.assertIn("line \\x1b[1A two", err.getvalue())
+
+    def test_exempt_verdict_escapes_the_process_name(self):
+        tag = rc.marker(RUN, "c")
+        alerts = [alert(rc.RULE_MARKER, 5, ns="falco-system", cmdline=f"true {tag}", cid="c"),
+                  alert(rc.RULE_ROOT, 5, proc="\x1b[2Kid", ns="falco-system", cid="c")]
+        ok, detail = rc.exempt_verdict(alerts, tag, "falco-system", "c")
+        self.assertFalse(ok)
+        self.assertIn("\\x1b[2Kid", detail)
+        self.assertNotIn("\x1b", detail)
+
+
+def urllib_quote(text):
+    import urllib.parse
+    return urllib.parse.urlencode({"q": text})[2:]
 
 
 if __name__ == "__main__":
