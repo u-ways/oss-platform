@@ -174,6 +174,7 @@ class Reporter:
             self._row(name, "pass", seconds, "")
             if detail.strip():
                 self.err.write("".join(f"    {line}\n" for line in detail.splitlines()))
+                self.err.flush()
         elif status == "skip":
             reason = detail or "skipped"
             self.out.write(f"SKIP {name}: {reason}\n")
@@ -244,8 +245,13 @@ class Shell:
                              "run this through its just recipe")
         self.runner, self.sleep, self.clock, self.now = runner, sleep, clock, now
 
-    def run(self, argv: list[str], input: str | None = None, check: bool = True, timeout: float = 120) -> subprocess.CompletedProcess:
+    def run(self, argv: list[str], input: str | None = None, check: bool = True, timeout: float = 120,
+            detach: bool = False) -> subprocess.CompletedProcess:
+        """Run a command; detach starts it in its own session, so a Ctrl+C at the terminal cannot stop
+        it (the clean-up)."""
         kwargs: dict[str, Any] = {"capture_output": True, "text": True, "env": self.env, "timeout": timeout}
+        if detach:
+            kwargs["start_new_session"] = True
         if input is None:
             kwargs["stdin"] = subprocess.DEVNULL
         else:
@@ -261,8 +267,9 @@ class Shell:
     def kubectl_argv(self, *args: str) -> list[str]:
         return ["kubectl", "--context", CONTEXT, *[str(a) for a in args]]
 
-    def kubectl(self, *args: str, input: str | None = None, check: bool = True, timeout: float = 120) -> subprocess.CompletedProcess:
-        return self.run(self.kubectl_argv(*args), input=input, check=check, timeout=timeout)
+    def kubectl(self, *args: str, input: str | None = None, check: bool = True, timeout: float = 120,
+                detach: bool = False) -> subprocess.CompletedProcess:
+        return self.run(self.kubectl_argv(*args), input=input, check=check, timeout=timeout, detach=detach)
 
     def json(self, *args: str) -> Any:
         argv = self.kubectl_argv(*args, "-o", "json")
@@ -702,7 +709,7 @@ class Session:
     def delete_test_namespace(self) -> None:
         if self.namespace_created:
             self.shell.kubectl("delete", "namespace", TEST_NS, "--ignore-not-found", "--wait", "--timeout=120s",
-                               check=False, timeout=150)
+                               check=False, timeout=150, detach=True)
             self.namespace_created = False
 
     def admission_preflight(self, manifest: dict[str, Any]) -> None:
@@ -733,10 +740,16 @@ class Session:
             if alerts is None:
                 alerts = self.alerts_since(t0)
             self.probe_results.update(evaluate_probe(alerts, self.pod, self.run, self.probe_cid))
-            self.probe_results["sidekick-counted"] = self._sidekick_counted()
-            self.probe_results["sidekick-isolated"] = self._sidekick_isolated()
         except (Fail, CommandError) as exc:
             self.probe_error = str(exc)
+            return
+        # Each Falcosidekick step stands alone: a Falcosidekick that is down fails these two, not the
+        # detection verdicts above.
+        for check, step in (("sidekick-counted", self._sidekick_counted), ("sidekick-isolated", self._sidekick_isolated)):
+            try:
+                self.probe_results[check] = step()
+            except (Fail, CommandError) as exc:
+                self.probe_results[check] = (False, str(exc))
 
     def _probe_alerts(self, t0: datetime) -> list[Alert] | None:
         alerts = self.alerts_since(t0)
@@ -745,15 +758,22 @@ class Session:
     def _sidekick_counted(self) -> tuple[bool, str]:
         path = f"/api/v1/namespaces/{FALCO_NS}/services/{SIDEKICK}:http/proxy/metrics"
 
+        last = {"value": 0.0, "error": ""}
+
         def count() -> float | None:
-            value = metric_sum(self.shell.raw(path).stdout, EVENTS_METRIC, k8s_pod_name=self.pod)
-            return value if value >= 2 else None
+            result = self.shell.raw(path, check=False)
+            if result.returncode != 0:
+                last["error"] = first_line(result.stderr or result.stdout) or f"exit status {result.returncode}"
+                return None
+            last["value"] = metric_sum(result.stdout, EVENTS_METRIC, k8s_pod_name=self.pod)
+            return last["value"] if last["value"] >= 2 else None
 
         value = self.shell.poll(count, COUNT_WAIT)
         if value:
             return True, f"{EVENTS_METRIC}{{k8s_pod_name=\"{self.pod}\"}} sums to {value:g}"
-        got = metric_sum(self.shell.raw(path).stdout, EVENTS_METRIC, k8s_pod_name=self.pod)
-        return False, f"{EVENTS_METRIC} for pod {self.pod} sums to {got:g}, not at least 2, after {COUNT_WAIT}s"
+        if last["error"]:
+            return False, f"cannot read Falcosidekick /metrics: {last['error']}"
+        return False, f"{EVENTS_METRIC} for pod {self.pod} sums to {last['value']:g}, not at least 2, after {COUNT_WAIT}s"
 
     def _sidekick_isolated(self) -> tuple[bool, str]:
         ip = self.shell.kubectl("-n", FALCO_NS, "get", "service", SIDEKICK, "-o", "jsonpath={.spec.clusterIP}").stdout.strip()
@@ -894,7 +914,7 @@ def run_checks(session: Session, ids: Iterable[str], reporter: Reporter, stop_af
                 reporter.err.write(f"    {check} failed: the live test needs a healthy Falco; nothing was created\n")
                 return reporter.summary()
     except (KeyboardInterrupt, Interrupted) as exc:
-        reporter.err.write(f"interrupted ({exc or 'SIGINT'}); cleaning up\n")
+        reporter.err.write(f"interrupted ({str(exc) or 'SIGINT'}); cleaning up\n")
         _ignore_signals()
         session.delete_test_namespace()
         reporter.summary()

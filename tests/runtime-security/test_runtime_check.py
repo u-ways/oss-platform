@@ -340,6 +340,24 @@ class ControlFlowTest(unittest.TestCase):
         self.assertEqual(len(runner.ran("script", "-qec")), 1)
         self.assertIn(rc.marker(RUN, "b"), runner.ran("script", "-qec")[0][2])
 
+    def test_a_falcosidekick_that_is_down_fails_only_the_counter(self):
+        runner = FakeRunner()
+        runner.on(["logs", "-c", "falco"], (0, log_of(probe_alerts()), ""))
+        pod = {"metadata": {"name": POD}, "status": {"containerStatuses": [
+            {"name": "probe", "containerID": "containerd://0123456789ab" + "f" * 52}]}}
+        runner.on(["get", "pod", POD], (0, json.dumps(pod), ""))
+        runner.on(["--raw"], (1, "", 'Error from server (ServiceUnavailable): no endpoints available for service "x"\n'))
+        runner.on(["jsonpath={.spec.clusterIP}"], (0, "10.43.0.9", ""))
+        runner.on(["wget"], (1, "", "wget: can't connect to remote host\n"))
+        session = make_session(runner)
+        session.run_probe()
+        self.assertTrue(session.probe_results["detect-shell-and-root"][0])
+        self.assertTrue(session.probe_results["no-shell-alert-without-tty"][0])
+        ok, detail = session.probe_results["sidekick-counted"]
+        self.assertFalse(ok)
+        self.assertIn("cannot read Falcosidekick /metrics: Error from server (ServiceUnavailable)", detail)
+        self.assertTrue(session.probe_results["sidekick-isolated"][0])
+
     def test_a_reachable_falcosidekick_fails_isolation(self):
         runner = FakeRunner().on(["wget"], (0, "pong", ""))
         runner.on(["jsonpath={.spec.clusterIP}"], (0, "10.43.0.9", ""))
