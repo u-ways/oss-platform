@@ -312,7 +312,7 @@ class ReleaseCommitTest(unittest.TestCase):
     def test_version_and_openapi_in_one_signed_commit(self) -> None:
         import base64
 
-        files = {".project-version": "0.1.1\n", "docs/api/openapi.json": json.dumps({"info": {"version": "0.1.1"}})}
+        files = {".project-version": "0.1.1", "docs/api/openapi.json": json.dumps({"info": {"version": "0.1.1"}})}
         bodies: list[str] = []
 
         def runner(argv: list[str], **kwargs: Any) -> caplib.Result:
@@ -335,8 +335,19 @@ class ReleaseCommitTest(unittest.TestCase):
         payload = json.loads(bodies[0])["variables"]["input"]
         self.assertEqual(payload["expectedHeadOid"], "a" * 40)
         added = {a["path"]: base64.b64decode(a["contents"]).decode() for a in payload["fileChanges"]["additions"]}
-        self.assertEqual(added[".project-version"], "0.1.2\n")
+        self.assertEqual(added[".project-version"], "0.1.2")
         self.assertEqual(json.loads(added["docs/api/openapi.json"])["info"]["version"], "0.1.2")
+
+    def test_release_requires_the_openapi_document_before_committing(self) -> None:
+        path = GoldenPath(SETTINGS, True, False, runner=caphelp.FakeRunner(), kube=caphelp.FakeKube())
+        with (
+            mock.patch.object(path, "head", return_value="a" * 40),
+            mock.patch.object(path, "file_text", side_effect=["0.1.1", caplib.CheckFailed("OpenAPI export missing")]),
+            mock.patch.object(path, "commit_files") as commit,
+            self.assertRaisesRegex(caplib.CheckFailed, "OpenAPI export missing"),
+        ):
+            path.release_commit()
+        commit.assert_not_called()
 
 
 class EngineTest(unittest.TestCase):

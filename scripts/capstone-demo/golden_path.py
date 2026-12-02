@@ -639,11 +639,10 @@ class GoldenPath:
         the version of docs/api/openapi.json, which the template's check-openapi compares (spike S7)."""
         version = self.file_text(".project-version", ref).strip()
         new = bump_patch(version)
-        files = {".project-version": new + "\n"}
-        try:
-            files[OPENAPI_FILE] = openapi_with_version(self.file_text(OPENAPI_FILE, ref), new)
-        except CheckFailed:
-            pass
+        files = {
+            ".project-version": new,
+            OPENAPI_FILE: openapi_with_version(self.file_text(OPENAPI_FILE, ref), new),
+        }
         return version, new, files
 
     def commit_files(self, head: str, files: dict[str, str], headline: str, branch: str = "main") -> str:
