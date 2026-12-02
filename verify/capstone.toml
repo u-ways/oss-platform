@@ -1,0 +1,56 @@
+# Settings of the capstone proof (OpenSpec change add-capstone-demo, design D7). They state what is
+# expected; everything the run depends on (namespace, project, releases, endpoints) is read from
+# OpenChoreo and `osp app list --format json`, never assumed.
+
+[app]
+# The demo app. The owner chose to reuse the repository add-osp-cli's live checks use, so no other
+# public repository exists (design D17, task 1.4).
+name = "osp-smoke-api"
+team = "payments"
+owner = "u-ways"
+component_type = "deployment/rollout-service"
+port = 8080
+# A route of the template that needs a bearer token (fastapi-app-template's demo resource).
+sample_route = "/greetings/capstone"
+
+[platform]
+# Every pod in these namespaces must be Ready or Succeeded (capstone.platform-pods-ready).
+namespaces = [
+  "argo-rollouts", "cert-manager", "external-secrets", "falco-system", "gatekeeper-system",
+  "kube-system", "monitoring", "openbao", "openchoreo-control-plane", "openchoreo-data-plane",
+  "openchoreo-observability-plane", "oss-platform-system", "oss-platform-teams", "thunder",
+]
+
+[identity]
+# Identity fallbacks (design D15, spike S11). Never written to the demo repository's workload.yaml.
+# The key set answers on the issuer's own URL through the hairpin, so no other JWKS URL is needed.
+oidc_jwks_url = ""
+# ThunderID issues client-credentials tokens with aud = the client id, and refuses any other
+# audience unless a resource server is registered for it (S11, 2026-12-02). The release bindings
+# therefore carry OIDC_AUDIENCE=oss-platform-automation as a workloadOverrides env entry, while
+# the Workload keeps OIDC_AUDIENCE=<app>.
+oidc_audience = "oss-platform-automation"
+
+[evidence]
+# The evidence layer re-reports a passing proof for this many days, then shows SKIP.
+max_age_days = 14
+
+[timeouts]
+# Seconds per golden-path stage (design "Golden-path run").
+preflight = 120
+create = 2400
+image = 900
+ci-green = 60
+registered = 60
+development = 600
+policy-data = 600
+staging = 600
+production = 900
+release-commit = 300
+
+[masterplan]
+# versions.env keys whose values page 2 of docs/masterplan.drawio must show (design D13).
+version_keys = [
+  "OPENCHOREO_VERSION", "ARGO_ROLLOUTS_VERSION", "GATEKEEPER_VERSION", "FALCO_VERSION",
+  "GRAFANA_VERSION", "THUNDERID_CHART_VERSION",
+]
