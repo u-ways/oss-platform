@@ -593,16 +593,32 @@ class FakeOpenChoreo:
         ]
 
     # the controller
+    def _move_binding(self, key: tuple[str, str, str], body: dict[str, Any], previous: dict[str, Any] | None) -> None:
+        """A binding spec change: a new generation, then Ready on it after `ready_delay`."""
+        generation = self.generations.get(key, 0) + 1
+        self.generations[key] = generation
+        progressing = {
+            "observedGeneration": generation,
+            "conditions": [
+                {
+                    "type": "Ready",
+                    "status": "False",
+                    "reason": "ResourcesProgressing",
+                    "message": "progressing",
+                    "observedGeneration": generation,
+                }
+            ],
+        }
+        old_status = (previous or {}).get("status")
+        body["status"] = copy.deepcopy(old_status) if self.stale_ready and old_status else progressing
+        self.store[key] = body
+        release = str(body["spec"].get("releaseName"))
+        self.clock.at(self.ready_delay, lambda: self._settle(key, release))
+
     def _after_write(self, namespace: str, kind: str, stored: dict[str, Any]) -> None:
         if kind == "releasebindings":
             key = (namespace, kind, str(stored["metadata"]["name"]))
-            stored["status"] = {
-                "conditions": [
-                    {"type": "Ready", "status": "False", "reason": "ResourcesProgressing", "message": "progressing"}
-                ]
-            }
-            release = str(stored["spec"].get("releaseName"))
-            self.clock.at(self.ready_delay, lambda: self._settle(key, release))
+            self._move_binding(key, stored, stored)
             return
         if kind != "workloads":
             return
@@ -625,33 +641,29 @@ class FakeOpenChoreo:
         binding = self.store.get(binding_key)
         if binding is not None and not self.auto_deploy:
             return
-        self.store[binding_key] = {
+        body = {
             "metadata": {"name": f"{app}-development", "namespace": namespace},
             "spec": {
                 "environment": "development",
                 "owner": {"projectName": project, "componentName": app},
                 "releaseName": release,
             },
-            "status": {
-                "conditions": [
-                    {"type": "Ready", "status": "False", "reason": "ResourcesProgressing", "message": "progressing"}
-                ]
-            },
         }
-        self.clock.at(self.ready_delay, lambda: self._settle(binding_key, release))
+        self._move_binding(binding_key, body, binding)
 
     def _settle(self, key: tuple[str, str, str], release: str) -> None:
         binding = self.store.get(key)
         if binding is None or binding["spec"].get("releaseName") != release:
             return
+        generation = self.generations.get(key, 1)
         if self.crash:
             message = "Primary workload Deployment is progressing"
-            binding["status"] = {
-                "conditions": [{"type": "Ready", "status": "False", "reason": "ResourcesDegraded", "message": message}]
-            }
-            return
+            ready = {"type": "Ready", "status": "False", "reason": "ResourcesDegraded", "message": message}
+        else:
+            ready = {"type": "Ready", "status": "True", "reason": "Ready", "message": "ReleaseBinding is ready"}
         binding["status"] = {
-            "conditions": [{"type": "Ready", "status": "True", "reason": "Ready", "message": "ReleaseBinding is ready"}]
+            "observedGeneration": generation,
+            "conditions": [{**ready, "observedGeneration": generation}],
         }
 
 

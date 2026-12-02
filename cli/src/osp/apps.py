@@ -103,6 +103,7 @@ class AppCtx:
     old_team: str | None = None
     old_workload: dict[str, Any] | None = None
     binding_moved: bool = False
+    binding_generation: int | None = None  # the development binding's generation before this run changed it
     links: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -157,9 +158,26 @@ def condition(resource: Mapping[str, Any] | None, kind: str) -> Mapping[str, Any
     return None
 
 
-def is_ready(resource: Mapping[str, Any] | None) -> bool:
+def observed_generation(resource: Mapping[str, Any] | None) -> int | None:
+    """The generation the controller last reconciled: the Ready condition's, else the status's."""
+    ready = condition(resource, "Ready") or {}
+    for value in (ready.get("observedGeneration"), ((resource or {}).get("status") or {}).get("observedGeneration")):
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def is_ready(resource: Mapping[str, Any] | None, after_generation: int | None = None) -> bool:
+    """Ready, and not a condition left over from an earlier spec: it must have observed the current generation
+    (when the API shows it) and, when the run changed the spec, a generation newer than `after_generation`."""
     ready = condition(resource, "Ready")
-    return bool(ready and ready.get("status") == "True")
+    if not ready or ready.get("status") != "True":
+        return False
+    observed = observed_generation(resource)
+    generation = ((resource or {}).get("metadata") or {}).get("generation")
+    if isinstance(generation, int) and observed is not None and observed < generation:
+        return False
+    return not (after_generation is not None and observed is not None and observed <= after_generation)
 
 
 def release_image(release: Mapping[str, Any] | None) -> str | None:
@@ -824,6 +842,7 @@ class WorkloadStep(BaseStep[AppCtx]):
         return Obs(False, target, "!", "update", image)
 
     def apply(self, ctx: AppCtx, obs: Obs) -> str:
+        remember_binding(ctx)
         existing = ctx.oc.get(ctx.namespace, "workloads", ctx.workload_name)
         if existing is None:
             try:
@@ -838,6 +857,18 @@ class WorkloadStep(BaseStep[AppCtx]):
 
 
 # --- development -------------------------------------------------------------------------------------------------
+
+
+def remember_binding(ctx: AppCtx) -> None:
+    """Before a change that moves the development binding to another image, note the generation its controller
+    has seen, so the development wait never counts a Ready condition left from the previous release."""
+    binding = ctx.oc.get(ctx.namespace, "releasebindings", ctx.binding_name)
+    if binding is None:
+        return
+    release = str((binding.get("spec") or {}).get("releaseName") or "")
+    running = release_image(ctx.oc.get(ctx.namespace, "componentreleases", release)) if release else None
+    if running != expected_image(ctx):
+        ctx.binding_generation = observed_generation(binding)
 
 
 def expected_image(ctx: AppCtx) -> str | None:
@@ -869,11 +900,12 @@ class DevelopmentWait(BaseStep[AppCtx]):
         running = release_image(release)
         if running != image:
             return Obs(False, target, detail=f"{ctx.binding_name} is on {running or 'no release'}, not {image}")
-        if not is_ready(binding):
+        if not is_ready(binding, ctx.binding_generation):
             ready = condition(binding, "Ready") or {}
-            return Obs(
-                False, target, detail=f"{ctx.binding_name} is not Ready: {ready.get('message') or 'no condition yet'}"
-            )
+            message = ready.get("message") or "no condition yet"
+            if ready.get("status") == "True":
+                message = "its Ready condition predates the new release"
+            return Obs(False, target, detail=f"{ctx.binding_name} is not Ready: {message}")
         return Obs(True, target, action="wait", detail=f"Ready on {image}")
 
     def tick(self, ctx: AppCtx, obs: Obs, elapsed: float) -> None:
@@ -889,6 +921,7 @@ class DevelopmentWait(BaseStep[AppCtx]):
             return
         body = strip_status(binding)
         body.setdefault("spec", {})["releaseName"] = latest
+        ctx.binding_generation = observed_generation(binding)
         ctx.oc.update(ctx.namespace, "releasebindings", ctx.binding_name, body)
         ctx.binding_moved = True
         event(ctx.log, logging.INFO, "app.development.binding.updated", f"pointed {ctx.binding_name} at {latest}")

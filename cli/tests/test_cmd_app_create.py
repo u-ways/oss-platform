@@ -510,6 +510,20 @@ def test_new_commit_reaches_development(world: World) -> None:
     assert workload["spec"]["container"]["image"] == f"ghcr.io/u-ways/orders-api:{commit.sha}"
 
 
+def test_stale_ready_condition_is_not_counted(world: World) -> None:
+    assert world.create_app().code == 0
+    world.oc.stale_ready = True
+    commit = world.github.add_commit("orders-api", {"README.md": "a new line\n"}, "docs: one more line")
+    result = world.create_app()
+    assert result.code == 0, result.err
+    development = next(s for s in result.json()["steps"] if s["kind"] == "development")
+    assert development["result"].startswith("waited")
+    binding = world.oc.store[("team-payments", "releasebindings", "orders-api-development")]
+    assert binding["status"]["conditions"][0]["observedGeneration"] == 2
+    release = world.oc.store[("team-payments", "componentreleases", binding["spec"]["releaseName"])]
+    assert release["spec"]["workload"]["container"]["image"].endswith(commit.sha)
+
+
 def test_new_commit_reaches_development_without_auto_deploy(world: World) -> None:
     assert world.create_app().code == 0
     world.oc.auto_deploy = False
