@@ -37,3 +37,18 @@ case \"\$*\" in
 esac
 $1"
 }
+
+# tt_versions: a versions file with the layer's two image pins
+tt_versions() {
+  export OSS_PLATFORM_VERSIONS_FILE="$BATS_TEST_TMPDIR/versions.env"
+  printf 'TEAMS_CONTROLLER_IMAGE=registry.example.test/python:3@sha256:%064d\nTEAMS_PROBE_IMAGE=registry.example.test/busybox:1@sha256:%064d\n' 1 2 \
+    >"$OSS_PLATFORM_VERSIONS_FILE"
+}
+
+# tt_status_json <hash> [blocked-teams-json]: a teams-status document
+tt_status_json() {
+  local blocked=null
+  [[ -z "${2:-}" ]] || blocked="{\"reason\":\"mass-delete\",\"teams\":$2,\"hash\":\"$1\"}"
+  printf '{"pass":{"finishedAt":"2026-12-01T10:00:00Z","durationMs":5,"outcome":"converged"},"source":{"hash":"%s","teams":1},"idp":"ok","teams":{"payments":{"state":"ready","missingMembers":[],"errors":[]}},"removals":{"removed":[],"deferred":[],"held":[],"blocked":%s}}' \
+    "$1" "$blocked"
+}

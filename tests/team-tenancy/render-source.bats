@@ -4,6 +4,7 @@
 # *.yml file, YAML in a subfolder, a file with two documents and an empty folder (which --validate
 # accepts).
 # covers: scripts/team-tenancy/render-source.sh
+# covers: scripts/team-tenancy/lib.sh
 
 load ../helpers
 load fixture
