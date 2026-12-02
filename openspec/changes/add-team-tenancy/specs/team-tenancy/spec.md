@@ -257,13 +257,13 @@ may add Prometheus-only allowances).
 
 - **WHEN** a pod in a `catalogue` development cell connects to a service in a `payments`
   development cell
-- **THEN** the connection times out
+- **THEN** the connection fails: it is refused or times out (k3s's policy controller refuses it)
 
 #### Scenario: Another project of the same team cannot reach a project-only endpoint
 
 - **WHEN** a pod in another project's cell of the same team and environment calls an endpoint with
   project visibility
-- **THEN** the connection times out
+- **THEN** the connection fails: it is refused or times out
 
 #### Scenario: The same project and Prometheus can reach the service
 
@@ -291,11 +291,18 @@ platform label or name another team.
 
 #### Scenario: A tampered binding does not relabel the cell
 
-- **WHEN** a team's production binding is edited to add
-  `namespaceLabels: {openchoreo.dev/environment: development}` and `cpu: "64"` to its
-  `environmentConfigs`
+- **WHEN** a team's production binding is edited to add a foreign key (such as
+  `namespaceLabels: {cost-centre: x}`) and `cpu: "64"` to its `environmentConfigs`
 - **THEN** the cell keeps `openchoreo.dev/environment=production` throughout, and within 30 s the
   binding's `environmentConfigs` are back to the team's values with the foreign key removed
+
+#### Scenario: A protected label override is refused
+
+- **WHEN** a team's production binding is edited to add
+  `namespaceLabels: {openchoreo.dev/environment: development}` while the policy guardrails are
+  installed
+- **THEN** the edit is denied at admission by the cell-labels guardrail, and the cell keeps
+  `openchoreo.dev/environment=production`
 
 #### Scenario: Guardrails apply to team production cells
 
@@ -342,15 +349,20 @@ MUST be reported and skipped, not treated as an error that stops the pass.
 
 ### Requirement: Portal team groups
 
-The portal SHALL show each team as the Group entity `group:default/team-<name>` with the team's
-members, synchronised from the ThunderID group, so the owner reference on team projects and on
-apps resolves to a real entity.
+Team projects SHALL carry the portal owner `group:default/team-<name>`, the Group entity the
+portal's ThunderID catalogue module derives from the group `team-<name>`. While the portal cannot
+sync ThunderID groups (spike 1.9), the `portal-groups` check MUST report SKIP with the reason and
+`docs/team-tenancy.md` MUST record the gap.
 
-#### Scenario: The owner resolves in the portal
+#### Scenario: The owner is set for the portal
 
-- **WHEN** one portal sync period has passed after `just seed-teams`
-- **THEN** the portal catalogue lists Group `team-payments` with `payments-dev@example.org` as a
-  member, and the project `payments` shows that Group as its owner
+- **WHEN** the team `payments` has been reconciled
+- **THEN** its project carries `backstage.io/owner: group:default/team-payments`
+
+#### Scenario: The portal gap is reported, not hidden
+
+- **WHEN** `just verify-teams` runs on a platform whose portal does not sync ThunderID groups
+- **THEN** `portal-groups` prints SKIP with the reason, and the exit code is not affected
 
 ### Requirement: Published team snapshot
 

@@ -31,7 +31,8 @@ design must meet. The facts below shape the approach.
   because the `developer` role cannot.
 - **Repository conventions (bootstrap).** `just` is the only command surface. A server recipe is a
   `[group('server')]` recipe whose body is `@scripts/on-server.sh {{ recipe_name() }} "$@"`, with
-  its entry script `scripts/<recipe>.sh`; only arguments travel to the server, never workstation
+  its entry script `scripts/<capability>/<recipe>.sh` (here `scripts/team-tenancy/`; spike 1.1);
+  only arguments travel to the server, never workstation
   environment variables. Every pin lives in `versions.env` (`<TOOL>_VERSION`,
   `<TOOL>_SHA256_LINUX_AMD64`), tools are grouped in `TOOLS_CHECK` and `TOOLS_SERVER`, and
   delegated runs put the installer's bin directory first on `PATH`. Area recipes live in
@@ -239,9 +240,8 @@ makes no writes to team objects, and `plan-teams` can print an exact diff.
   not be read; (6) start at most `maxRemovalsPerPass: 1` removal per pass, in name order; the rest are
   `deferred`.
 - **Removal order**: the ClusterAuthzRoleBinding (access ends first), the ThunderID group, then the
-  namespace (OpenChoreo's finalizers remove the cells). Spike 1.5 may switch this to "bindings
-  first" (Risks); then the ClusterRole gains `delete` on `projectreleasebindings` and the scope guard
-  covers it.
+  namespace (OpenChoreo's finalizers remove the cells). Spike 1.5 measured an empty team namespace
+  NotFound after 18 to 20 s, so this order stays and the controller never deletes bindings.
 
 **Admission fence.** RBAC cannot scope verbs by name or label, so a ValidatingAdmissionPolicy
 `oss-platform-teams-scope-guard` (`failurePolicy: Fail`, `validationActions: [Deny]`) applies only
@@ -796,8 +796,8 @@ namespaces.
 
 ## Recipes (`just/team-tenancy.just`, imported by the root `justfile`)
 
-Each server recipe follows the bootstrap shape: its entry script is `scripts/<recipe>.sh`, which
-calls the helpers in `scripts/team-tenancy/`.
+Each server recipe follows the bootstrap shape: its entry script is
+`scripts/team-tenancy/<recipe>.sh`, which `scripts/on-server.sh` finds by convention.
 
 | Recipe | Where | What it does |
 | --- | --- | --- |
@@ -910,3 +910,41 @@ two). Destroying the cluster with the foundation's teardown removes everything.
 - Whether a MutatingAdmissionPolicy should default a missing project type to `team-project` in
   team namespaces, so portal-created projects succeed instead of being refused. Decided after spike
   1.8 shows what the portal sends.
+
+## Spike outcomes and implementation notes
+
+Recorded in full in `docs/team-tenancy.md` ("Spike results"); what they changed here:
+
+- **Scripts** live in `scripts/team-tenancy/<recipe>.sh`, the repository's convention
+  (`repository-workflow` spec, AGENTS.md), not `scripts/<recipe>.sh`.
+- **Credentials** (spike 1.2): the derived entry in `credentials.json` works (`credentials.py
+  ensure` creates the namespace). The System application accepts only `client_secret_post`.
+  Because `credentials.py` applies that namespace with the field manager `oss-platform`, the team
+  layer applies its own objects with the field manager `oss-platform-team-tenancy`, so neither
+  strips the other's labels.
+- **Project type** (spike 1.3): no fallback needed. A foreign `environmentConfigs` key is accepted
+  by OpenChoreo despite `additionalProperties: false`, so the controller's exact comparison (D5)
+  is what removes it.
+- **Isolation** (spike 1.4): k3s's policy controller refuses blocked connections at once rather
+  than dropping them, so the isolation scenarios accept "refused or timed out". A busybox probe
+  needs `fallbackScrapeProtocol: PrometheusText0.0.4` on its PodMonitor.
+- **Tamper proof** (D16 step 2): with the guardrails installed, the cell-labels guardrail
+  (`protect-cell-environment-labels`, `add-policy-guardrails`) refuses the
+  `namespaceLabels: {openchoreo.dev/environment: …}` edit at admission; the step records that
+  denial and tampers with a non-protected foreign key (`namespaceLabels: {e2e-foreign: x}`) and
+  `cpu: "64"` instead.
+- **Authorisation** (spike 1.7): `POST /api/v1/authz/evaluates` takes snake_case fields
+  (`subject_context`, `entitlement_claim`, `entitlement_values`) and the automation token, so
+  `authz-allow` and `authz-deny` are automated.
+- **Portal groups** (spike 1.9): the portal module cannot sync ThunderID 1.0.1 groups (no URL in
+  the v1.3.3 chart, a static token only, no members in the group list), so no correction is made to
+  `add-openchoreo-core`, `portal-groups` reports SKIP and the "Portal team groups" requirement
+  states the gap.
+- **Controller package**: the pass executor is its own module, `reconcile.py`; the configuration
+  and the IdP secret arrive in one read-only projected volume at the paths of D10; the namespace
+  is labelled for the `restricted` Pod Security level. Events are recorded in
+  `oss-platform-teams` on the `teams-source` ConfigMap; hold, deferral, block and stop Events are
+  emitted when such a state starts or changes, while the action log repeats them every pass.
+- **Live proof**: the design's steps 13 and 14 run as one step, with the log and seeded checks
+  before the restart (a restart starts a new log). `test-team-model` discovers the unit tests
+  without `-t .`, because `tests/team-tenancy` is not an importable package name.

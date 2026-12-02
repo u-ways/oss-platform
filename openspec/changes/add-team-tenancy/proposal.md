@@ -78,12 +78,12 @@ None. `openspec/specs/` is empty; the capabilities this change relies on (`repos
 ## Impact
 
 - New paths: `teams/`, `platform/team-tenancy/` (manifests, controller package, configuration),
-  `scripts/team-tenancy/` and one `scripts/<recipe>.sh` entry script per server recipe,
+  `scripts/team-tenancy/` (one `<recipe>.sh` entry script per recipe and the Python helpers),
   `tests/team-tenancy/`, `just/team-tenancy.just`, `docs/team-tenancy.md` and one ADR. Edited:
   root `justfile` (import, `check` gains `check-teams`, bring-up runs `seed-teams` last),
-  `versions.env` (controller and probe images; `yq`, and `kustomize` if missing, added to
-  `TOOLS_SERVER`), `tools/pyproject.toml` and `tools/uv.lock` (ruff 0.17.6 and mypy 2.4.1, first
-  pinned here and reused by `add-osp-cli` and `add-capstone-demo`), `platform/openchoreo/credentials/credentials.json` (one derived entry for the
+  `versions.env` (controller and probe images; `yq` and `kustomize` were already in both tool
+  groups), `tools/pyproject.toml` and `tools/uv.lock` (mypy 2.4.1, first pinned here, beside the
+  existing ruff 0.17.6, and reused by `add-osp-cli` and `add-capstone-demo`), `platform/openchoreo/credentials/credentials.json` (one derived entry for the
   controller's ThunderID credential, as `add-openchoreo-core` asks of later layers), `README.md`
   Layout and Roadmap rows and the team rows of `docs/capstone.md` (`AREA-3`, `AREA-4`, `GAP-4`,
   `RUB-T4`).
@@ -118,10 +118,10 @@ Tools that read teams or create projects in team namespaces must:
 - set the portal owner `group:default/team-<name>` on what they register;
 - leave the recipe name `validate-teams` to this change.
 
-`add-osp-cli` follows these rules. If spike 1.9 shows that the portal does not yet sync ThunderID
-groups, this change adds the missing portal setting (`THUNDER_BASE_URL` through
-`backstage.extraEnv`) to `add-openchoreo-core`'s control-plane values file itself and re-runs
-`just install-openchoreo control-plane`; until then the `portal-groups` check reports `skip`.
+`add-osp-cli` follows these rules. Spike 1.9 showed that the v1.3.3 portal cannot sync ThunderID
+1.0.1 groups (no URL setting, a static token only, no members in the group list), so the
+`portal-groups` check reports `skip` with that reason and the gap goes to the retrospective; no
+setting is added to `add-openchoreo-core`.
 
 ### Out of scope
 

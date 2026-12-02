@@ -67,7 +67,8 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 │                      policy-guardrails.just (Gatekeeper install, policies, verify),
 │                      runtime-security.just (Falco install, alerts, live test, demo),
 │                      observability.just (metrics, Grafana, PromQL checks, verify),
-│                      progressive-delivery.just (Argo Rollouts, canaries, releases, drill)
+│                      progressive-delivery.just (Argo Rollouts, canaries, releases, drill),
+│                      team-tenancy.just (team files, controller, publishing, verify, live proof)
 ├── versions.env       every tool and image pin, with its checksum or digest
 ├── .project-version   the release major version
 ├── .github/           CI and security workflows, rulesets and repository settings as code
@@ -82,8 +83,11 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 │   │                  falco-system namespace and the Falcosidekick NetworkPolicy
 │   ├── observability/ metrics module overlay, Grafana values, network policies, dashboards,
 │   │                  PromQL checks
-│   └── progressive-delivery/  Argo Rollouts kustomization, the rollout-service component
-│                      type, the canary analysis, PodMonitor, agent role, probe and drill
+│   ├── progressive-delivery/  Argo Rollouts kustomization, the rollout-service component
+│   │                  type, the canary analysis, PodMonitor, agent role, probe and drill
+│   └── team-tenancy/  the teams controller (Python package and its kustomization), RBAC,
+│                      admission policies, the team-project type, the agent quota role
+├── teams/             one file per team, the team JSON Schema (the contract tools use) and README
 ├── policies/          one folder per admission policy: template, constraint, gator suite, examples
 ├── releases/          production release records: per component a ReleaseBinding and a snapshot
 │                      per recorded release
@@ -91,6 +95,7 @@ the `workstation` group, such as `just open-tunnels`, run only on the workstatio
 │   ├── runtime-security/  the Falco recipes, the alert reader and the live checks (Python)
 │   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   ├── progressive-delivery/  the delivery recipes, the release helpers and the canary drill
+│   ├── team-tenancy/  the team recipes, the snapshot renderer and the live checks (Python)
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/ (unittest modules for Python recipe logic),
 │                      with fixtures in tests/fixtures/
@@ -113,7 +118,7 @@ Done once its change is archived.
 | `add-runtime-security` | Falco on the modern eBPF probe with Falcosidekick, namespace-scoped platform rules, alert retrieval, an unattended live detection test and forwarding to observability | Done |
 | `add-observability` | OpenChoreo's metrics module as the only Prometheus, Grafana with dashboards as code, Rollouts monitoring and PromQL checks | Done |
 | `add-progressive-delivery` | Argo Rollouts canaries through the `rollout-service` component type, Prometheus analysis with automatic and fail-safe rollback, releases recorded in git, the canary drill | Done |
-| `add-team-tenancy` | Teams as code, reconciled into OpenChoreo tenancy | Planned |
+| `add-team-tenancy` | Teams as code, reconciled by a small level-triggered controller into OpenChoreo namespaces, projects, cells with quotas and default-deny ingress, access bindings and ThunderID groups, with guarded removal | Planned |
 | `add-osp-cli` | The `osp` developer CLI: create, own and register apps | Planned |
 | `add-capstone-demo` | End-to-end capstone proof, demo script and retrospective | Planned |
 
