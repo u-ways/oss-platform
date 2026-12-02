@@ -40,9 +40,12 @@ a pull request. `just check` fails on a claim without one.
   client id as their audience, so the demo app's release bindings override `OIDC_AUDIENCE`
   (design D15 of `add-capstone-demo`); a per-app audience would let the Workload's own value stand
   ([settings](../verify/capstone.toml)).
-- **Give the drill its own least-privilege client.** The drill's traffic uses the admin-bound
-  automation client; it stays on the server and is redacted, but a client that may only call the
-  demo app would be safer (`capstone.accepts-platform-token`).
+- **Give app traffic its own least-privilege client.** Every request to the demo app (the capstone
+  layer's token checks in each `just verify`, the golden path's endpoint checks and the drill's
+  load) carries a token of the admin-bound automation client, and the app's `OIDC_AUDIENCE`
+  override accepts that audience, so a compromised or logging tenant pod could replay an admin
+  OpenChoreo API token for up to an hour. A ThunderID client with no role, used only to call apps,
+  would remove that (`capstone.accepts-platform-token`).
 - **Make every layer write rows.** `verify-promql` prints its own table, so the registry runs it as
   an `exit` layer and its checks share one status (`promql-production.production-pods-running`).
 - **Pick base images with fewer unfixed findings.** The template's Debian base carries high CVEs
@@ -58,7 +61,8 @@ a pull request. `just check` fails on a claim without one.
   digest and checked at admission, replacing the static maps and the `record-policy-data` feed.
 - **The OpenChoreo build plane**: source-to-image builds in OpenChoreo's workflow plane, replacing
   the split between GitHub Actions builds and anonymous GHCR pulls.
-- **A least-privilege drill client** and a ThunderID resource server per app (see above).
+- **A least-privilege client for app traffic** (verify, the golden path and the drill), with its
+  own audience on the app's bindings, and a ThunderID resource server per app (see above).
 - **A traffic router** (Gateway API weights) so canary steps are exact rather than replica counts.
 
 ## Capstone questions
@@ -114,7 +118,10 @@ throwaway names first.
   findings that have a fix, because the template's Debian base carries high findings with no fix
   released.
 - **Replica-count traffic split.** Canary weights move in quarters and the split is approximate.
-- **The drill's traffic uses the automation client**, which is bound to the admin role.
+- **App traffic uses the admin-bound automation client.** The capstone layer (server), the golden
+  path (whose token is held on the workstation and sent through the `apps` tunnel) and the drill
+  (server) call the demo app with its tokens, and the demo app accepts them; tokens are redacted from
+  every log and last an hour.
 - **The portal does not list ThunderID groups** in OpenChoreo v1.3.3 (`team-tenancy.portal-groups`
   SKIP), and the portal's catalogue is checked by a person (`golden-path.portal-shows-app`).
 - **Teams are created as code**, through a reviewed change to `teams/`, not in the portal's UI.

@@ -48,4 +48,5 @@ with `FAULT_EVERY=1000000`), so `promote` ends on the recorded release. The arch
 - The `falco` step keeps the presenter's terminal attached, so the delegated shell has a TTY and
   the interactive-shell rule fires; type `id` and `exit`.
 - Splits follow replica counts (four pods), so "about one in four" is approximate.
-- Rehearsal timings are recorded in the operator guide's demo section.
+- The budgets are estimates until a timed rehearsal against the live platform records the measured
+  times here.

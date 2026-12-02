@@ -171,7 +171,7 @@ Every stage is one row of the layer `golden-path-run`, with its duration:
 | `golden-path-run.policy-data` | `just record-policy-data <image> <sha>` | data in both constraint files, `apply-policies` ok, a production dry run admitted |
 | `golden-path-run.staging` | `occ component deploy osp-smoke-api -n team-payments -p payments --to staging`, then the override | staging Ready on the development release |
 | `golden-path-run.production` | `just release-canary osp-smoke-api <release> team-payments` | Rollout Healthy 4/4 |
-| `golden-path-run.release-commit` | A one-patch bump of `.project-version` through the contents API | a new commit on main |
+| `golden-path-run.release-commit` | `.project-version` and `docs/api/openapi.json` bumped by one patch in one GraphQL `createCommitOnBranch` commit, signed by GitHub (a pull request squash-merged once its checks pass if the branch refuses it, spike S9) | a new commit on main |
 | `golden-path-run.create-2` | `osp app create` again: CI, image and development follow the new commit | exit 0 |
 | `golden-path-run.image-2` | As `image`, for the new commit | pullable |
 | `golden-path-run.development-2` | As `development`, for the new commit | as `development` |
