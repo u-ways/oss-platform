@@ -11,7 +11,7 @@ jobs:
 
   security:
     name: "Security"
-    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@e9683f08fd9b5379994688a8637b8f376bb00988 # v1.0.0
+    uses: u-ways/oss-security-workflows/.github/workflows/security.yml@0fa63940edd8ac8ea93cb090f87f22437e5f63db # v1.1.0
     permissions:
       actions: read # list the run's artifacts (the shared workflow's duplicate check)
       contents: read # check out the code and read the dependency graph
