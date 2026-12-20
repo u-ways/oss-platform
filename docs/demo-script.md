@@ -111,7 +111,8 @@ Report actual completion separately. Never use a stale full snapshot for recover
 ### CLI rehearsal
 
 After full cleanup, stop the companion. Start it again for a fresh authorised session
-in the same clean worktree. Pair the browser again. Run `just run-demo teams cli` as the observer. In a third
+on the **same lab target** in the same clean worktree. Pair the browser again.
+Run `just run-demo teams cli` as the observer. In a third
 terminal, submit the following commands at the matching cues. Compare the paired portal
 table, API response and CLI at each stage. Check that the new namespace UID differs.
 

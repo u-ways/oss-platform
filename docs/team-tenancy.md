@@ -89,7 +89,9 @@ snapshot. Here is a complete ordinary change for an empty team called `billing`.
    `just run-osp team create billing --display-name Billing --codeowner u-ways`.
    `POST /api/teams` validates the candidate set with `just validate-teams` and
    prepares `teams/billing.yaml`. Review the diff and **Awaiting review** in both
-   clients. `osp team list` already sees the local file.
+   clients. `osp team list` already sees the local file. Choose a name whose file
+   Git can track. For example, the credential exclusion for `kubeconfig.yaml` also
+   keeps that name out of the server sync.
 2. Open a [pull request](../teams/README.md#adding-changing-or-removing-a-team) for
    the one file. After review, green checks and merge, the operator runs
    `just plan-teams` from updated `main`. Check for the single intended creation,

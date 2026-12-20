@@ -156,8 +156,10 @@ def _pending(name: str) -> Doc:
 
 def _git(root: Path, *args: str) -> str:
     result = subprocess.run(["git", *args], cwd=root, text=True, capture_output=True, check=False, timeout=10)
+    if args[0] == "check-ignore" and result.returncode == 1:
+        return ""  # No matching exclusion.
     if result.returncode:
-        raise Problem("Cannot verify the checkout revision.", "Use a worktree of oss-platform and fetch origin/main.")
+        raise Problem("Cannot verify the checkout.", "Use a worktree of oss-platform and fetch origin/main.")
     return result.stdout.rstrip("\n")
 
 
@@ -383,6 +385,9 @@ class Teams:
         if name in team_state.SEEDED or (self.target and name != team_state.DEMO):
             raise Problem("Seeded teams are permanent. Lab changes are restricted to Demo Orbit.", status=403)
         with self.lock:
+            # The server sync respects Git exclusions, including credential file names.
+            if creating and _git(self.root, "check-ignore", "--no-index", "--", f"teams/{name}.yaml"):
+                raise Problem(f"Git ignores teams/{name}.yaml.", "Choose a team name that Git and the server sync can include.", 422)
             state, docs = self._observe()
             if not preview:
                 self._resume_edit(state, docs, name, new, data.get("revision"))

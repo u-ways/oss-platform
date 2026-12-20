@@ -18,6 +18,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: backstage-extra-config
+  namespace: openchoreo-control-plane
 data:
   app-config.extra.yaml: |
     app:

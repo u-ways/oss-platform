@@ -179,15 +179,15 @@ class TeamDemoTest(unittest.TestCase):
         self.assertNotIn("a-private-value", self.output + demo.recordings("portal")[0].read_text())
         self.assertEqual(self.evidence()["teams-portal"], "fail")
 
-    def test_a_namespace_or_session_cannot_prove_both_clients(self) -> None:
+    def test_clients_need_one_lab_and_distinct_sessions_and_namespaces(self) -> None:
         self.assertEqual(self.rehearse(), 0)
         self.assertEqual(self.rehearse("cli"), 0)
         path = demo.recordings("cli")[0]
         original = path.read_text()
-        for key, value in (("session", "portal"), ("namespaceUid", "portal-uid")):
+        for key, value in (("session", "portal"), ("namespaceUid", "portal-uid"), ("target", "other-cluster")):
             data = json.loads(original)
             for stage in data["samples"].values():
-                if key == "session":
+                if key in {"session", "target"}:
                     stage[key] = value
                 else:
                     for record in (stage["team"], stage["operation"]):

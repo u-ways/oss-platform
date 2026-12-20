@@ -294,6 +294,7 @@ def main(client: str) -> int:
 def evidence_rows(writer: caplib.RowWriter, max_age_days: int) -> None:
     """Read only the newest recording for each client. Never substitute a controller test."""
     writer.record("teams-browser", "manual", detail="Open Teams in the portal, compare all three views, confirm deletion and return.")
+    target = None
     for client in CLIENTS:
         paths = recordings(client)
         check = f"teams-{client}"
@@ -314,6 +315,8 @@ def evidence_rows(writer: caplib.RowWriter, max_age_days: int) -> None:
                     "recording does not belong to this rehearsal")
             detail = validate(samples, client)
             independent(samples, client)
+            require(target is None or target == samples["initial"]["target"], "the two rehearsals must use the same lab target")
+            target = samples["initial"]["target"]
             writer.record(check, "pass", detail=f"{data['started']} {samples['initial']['revision']} · {detail}")
         except caplib.CheckSkipped as exc:
             writer.record(check, "skip", detail=f"{exc}. Run just run-demo teams{' cli' if client == 'cli' else ''}")

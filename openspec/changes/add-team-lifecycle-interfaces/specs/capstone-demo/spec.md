@@ -33,7 +33,13 @@ lock while waiting. The established automated controller drift proof SHALL remai
 
 `just verify` SHALL only read the latest client rehearsal evidence. The evidence layer
 and catalogue SHALL identify each client separately and leave browser navigation and
-visual parity as manual checks.
+visual parity as manual checks. A pair of successful recordings MUST show the same lab
+target in different sessions with distinct namespace UIDs.
+
+#### Scenario: Separate rehearsals on different clusters
+
+- **WHEN** the two current recordings refer to different lab targets
+- **THEN** the evidence layer cannot pass both client checks
 
 #### Scenario: No current recording
 

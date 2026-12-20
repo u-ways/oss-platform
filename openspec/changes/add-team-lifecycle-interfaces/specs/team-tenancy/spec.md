@@ -68,8 +68,9 @@ and show Awaiting review, the diff and next action without committing, merging o
 
 #### Scenario: Invalid or occupied creation
 
-- **WHEN** the name is a path, the file is a symlink, the set fails validation, the request has
-  an unknown field or a same-name file, namespace, access binding or group is already present
+- **WHEN** the name is a path, Git ignores the resulting file, the file is a symlink, the set
+  fails validation, the request has an unknown field or a same-name file, namespace, access
+  binding or group is already present
 - **THEN** creation fails without editing or publishing any team
 
 #### Scenario: Unsafe deletion

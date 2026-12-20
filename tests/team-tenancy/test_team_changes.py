@@ -172,6 +172,22 @@ class Changes(unittest.TestCase):
             self.assertEqual(sum(isinstance(job.exception(), changes.Problem) for job in results), 1)
             self.assertEqual(tthelp.yaml_docs(f.file)[0]["displayName"], f.api.op["client"])
 
+    def test_ignored_paths_are_refused_before_preview_or_submission(self):
+        git = changes._git
+        with Fixture(lab=False) as f, mock.patch.dict(os.environ, {
+            "HOME": str(f.home), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "XDG_CONFIG_HOME": str(f.home),
+        }):
+            # Isolate personal exclusions and exercise the repository's real credential rule.
+            repo = f.home / "rules"
+            subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+            (repo / ".gitignore").write_bytes((tthelp.ROOT / ".gitignore").read_bytes())
+            with mock.patch.object(changes, "_git", side_effect=lambda root, *args: git(repo, *args)):
+                for preview in (True, False):
+                    with self.assertRaisesRegex(changes.Problem, "Git ignores"):
+                        f.api.change(None, {**CREATE, "name": "kubeconfig", "dryRun": preview}, "portal")
+                self.assertFalse(git(repo, "check-ignore", "--no-index", "--", "teams/billing.yaml"))
+            self.assertFalse((f.directory / "kubeconfig.yaml").exists() or f.api.journal.exists() or f.publications)
+
     def test_rejection_rolls_back_only_the_unpublished_edit(self):
         with Fixture() as lab:
             lab.refuse = True
