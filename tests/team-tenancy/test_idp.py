@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 import urllib.parse
+from unittest import mock
 
 import fakes
 import tthelp
@@ -183,6 +184,19 @@ class Tokens(unittest.TestCase):
         pages = [r["query"] for r in self.server.requests if r["path"] == "/groups/tree/default"]
         self.assertEqual([(q["offset"], q["limit"]) for q in pages], [("0", "100"), ("100", "100"), ("200", "100")])
 
+    def test_incomplete_pages_do_not_prove_absence(self):
+        first = {"totalResults": 2, "members": [{"id": "a", "type": "user"}]}
+        for bad in (
+            {"members": []},
+            {"totalResults": 2, "members": []},
+            {"totalResults": 3, "members": [{"id": "b", "type": "user"}]},
+            {"totalResults": 2, "members": [{"id": "b", "type": "user"}], "startIndex": 1},
+            first,
+        ):
+            with self.subTest(page=bad), mock.patch.object(self.idp, "_ok", side_effect=[first, bad]):
+                with self.assertRaises(IdpUnavailable):
+                    self.idp.group_members("g1")
+
     def test_unavailable_and_bad_secret(self):
         self.server.down = True
         with self.assertRaises(IdpUnavailable):
@@ -209,6 +223,7 @@ class Tokens(unittest.TestCase):
             return original(req)
 
         self.server.handle = mixed
+        self.assertEqual({m["id"] for m in self.idp.group_members(gid)}, {"u1", "g9"})
         self.assertEqual(self.idp.member_ids(gid), {"u1"})
         self.assertIsInstance(Group("i", "n", "d", "o"), Group)
 

@@ -141,6 +141,8 @@ class Idp:
 
     def _pages(self, url_path: str, key: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        expected: int | None = None
         offset = 0
         sep = "&" if "?" in url_path else "?"
         while True:
@@ -148,10 +150,22 @@ class Idp:
             if not isinstance(page, dict) or not isinstance(page.get(key), list):
                 raise IdpUnavailable(f"GET {url_path}: unexpected answer without {key}")
             chunk = page[key]
+            total = page.get("totalResults")
+            if (
+                type(total) is not int or (expected is not None and total != expected)
+                or page.get("count", len(chunk)) != len(chunk) or page.get("startIndex", offset + 1) != offset + 1
+                or offset + len(chunk) > total or (not chunk and offset < total)
+            ):
+                raise IdpUnavailable(f"GET {url_path}: incomplete or inconsistent page")
+            expected = total
+            for entry in chunk:
+                uid = entry.get("id") if isinstance(entry, dict) else None
+                if not isinstance(uid, str) or not uid or uid in seen:
+                    raise IdpUnavailable(f"GET {url_path}: invalid or repeated identity")
+                seen.add(uid)
             items.extend(chunk)
             offset += len(chunk)
-            total = int(page.get("totalResults", offset))
-            if not chunk or offset >= total:
+            if offset == total:
                 return items
 
     # --- groups ----------------------------------------------------------------------------
@@ -160,9 +174,12 @@ class Idp:
         raw = self._pages(f"/groups/tree/{urllib.parse.quote(self.cfg.ou_path)}", "groups")
         return [Group(str(g["id"]), str(g["name"]), str(g.get("description") or ""), str(g.get("ouId", ""))) for g in raw]
 
+    def group_members(self, group_id: str) -> list[dict[str, Any]]:
+        """All member kinds. A removal check also needs to see nested groups."""
+        return self._pages(f"/groups/{urllib.parse.quote(group_id, safe='')}/members", "members")
+
     def member_ids(self, group_id: str) -> set[str]:
-        raw = self._pages(f"/groups/{urllib.parse.quote(group_id)}/members", "members")
-        return {str(m["id"]) for m in raw if m.get("type") == "user"}
+        return {str(m["id"]) for m in self.group_members(group_id) if m.get("type") == "user"}
 
     def create_group(self, name: str, description: str) -> Group:
         g = self._ok("POST", f"/groups/tree/{urllib.parse.quote(self.cfg.ou_path)}", {"name": name, "description": description}, (201, 200))

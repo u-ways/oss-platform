@@ -73,6 +73,11 @@ Tools that read teams or create projects in team namespaces must:
 
 ## Adding, changing or removing a team
 
+`just serve-teams` lets the [portal view and CLI](../docs/team-tenancy.md#team-journey)
+prepare a single file for a new team or an eligible empty team's removal. Review and
+publish that diff as usual. Only the [approved rehearsal](../docs/demo-script.md#team-walkthrough)
+can publish its exact disposable team and its inverse directly.
+
 1. Open a pull request that adds, edits or deletes `teams/<name>.yaml`; `just check` validates it.
 2. After review, from an up-to-date `main`, preview the effect: `just plan-teams`.
 3. Publish: `just apply-teams`. It waits until the controller has observed the new snapshot and

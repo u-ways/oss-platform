@@ -26,6 +26,18 @@ backstage:
   http:
     hostnames:
       - openchoreo.localhost
+  # Create → Import to Catalog → Support. This is a browser link to the workstation.
+  # The Teams API pairs separately. Keep the portal's own templates and extensions intact.
+  appConfig:
+    app:
+      support:
+        url: "https://github.com/u-ways/oss-platform/issues"
+        items:
+          - title: "Workstation tools"
+            icon: group
+            links:
+              - title: Teams
+                url: "http://127.0.0.1:8765/"
   # No workflow plane (ADR 007): applications build in their own CI and arrive as images.
   features:
     workflows:

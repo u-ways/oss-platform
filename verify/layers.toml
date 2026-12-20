@@ -238,8 +238,9 @@ mode = "verify"
 host = "any"
 command = ["python3", "scripts/capstone-demo/capstone.py", "checks", "evidence"]
 kind = "rows"
-checks = ["latest-proof"]
-may_skip = ["latest-proof"]
+checks = ["latest-proof", "teams-portal", "teams-cli", "teams-browser"]
+may_skip = ["latest-proof", "teams-portal", "teams-cli"]
+manual = ["teams-browser"]
 timeout = 60
 
 [[layer]]

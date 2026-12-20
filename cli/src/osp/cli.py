@@ -1,11 +1,11 @@
-"""The parser tree (argparse, design D1) and the dispatch to the six commands."""
+"""The parser tree (argparse, design D1) and the dispatch to commands."""
 
 import argparse
 from collections.abc import Callable
 from typing import Any
 
 from osp import version_text
-from osp.commands import Invocation, app_create, app_list, app_owner_set, doctor, team_list, validate
+from osp.commands import Invocation, app_create, app_list, app_owner_set, doctor, team_list, team_request, validate
 
 Handler = Callable[[Invocation, Any], int]
 
@@ -59,7 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     common = _common()
     root = argparse.ArgumentParser(
         prog="osp",
-        description="osp: create, own and register apps on the oss-platform IDP.",
+        description="osp: manage teams and register apps on the oss-platform IDP.",
         epilog="example:\n  osp app create orders-api --team payments --dry-run",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         suggest_on_error=True,
@@ -69,15 +69,42 @@ def build_parser() -> argparse.ArgumentParser:
 
     team = groups.add_parser("team", help="teams declared in teams/*.yaml", suggest_on_error=True)
     team_commands = team.add_subparsers(dest="command", required=True)
-    _leaf(
+    team_listing = _leaf(
         team_commands,
         "list",
         "List the teams and the names the platform derives from them.",
         "osp team list --format json",
         common,
         team_list.run,
-        lambda a: team_list.Options(),
+        lambda a: team_list.Options(a.live),
     )
+    team_listing.add_argument("--live", action="store_true", help="read reconciliation status from just serve-teams")
+    team_create = _leaf(
+        team_commands,
+        "create",
+        "Prepare a new team through the workstation Teams API.",
+        'osp team create demo-orbit --display-name "Demo Orbit" --codeowner u-ways --dry-run',
+        common,
+        team_request.create,
+        lambda a: team_request.Create(a.name, a.display_name, a.codeowner, a.dry_run),
+    )
+    team_create.add_argument("--display-name", required=True, help="team title, 1 to 64 characters")
+    team_create.add_argument("--codeowner", action="append", required=True, help="bare GitHub handle (repeatable)")
+    team_delete = _leaf(
+        team_commands,
+        "delete",
+        "Request removal of an empty team, bound to the observed revision.",
+        "osp team delete demo-orbit --confirm demo-orbit --dry-run",
+        common,
+        team_request.delete,
+        lambda a: team_request.Delete(a.name, a.confirm, a.dry_run),
+    )
+    team_delete.add_argument("--confirm", required=True, metavar="NAME", help="repeat the exact team name")
+    for command in (team_create, team_delete):
+        command.add_argument("name", help="team name (2 to 24 lower-case letters, digits and single hyphens)")
+        command.add_argument(
+            "--dry-run", action="store_true", help="validate and show the diff without changing anything"
+        )
 
     app = groups.add_parser("app", help="app repositories and their registration", suggest_on_error=True)
     app_commands = app.add_subparsers(dest="command", required=True)

@@ -827,6 +827,9 @@ def main(layer: str) -> int:
     if layer == "golden-path":
         return run_checks(writer, GoldenPathChecks(settings, GitHub(), Kube(caplib.run_here())).all())
     if layer == "evidence":
+        import team_demo
+
+        team_demo.evidence_rows(writer, settings.evidence_max_age_days)
         return evidence_rows(writer, settings.evidence_max_age_days, proof_reports())
     if layer == "docs":
         import docs_checks

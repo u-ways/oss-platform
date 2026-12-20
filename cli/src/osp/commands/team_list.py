@@ -4,16 +4,18 @@ import logging
 from dataclasses import dataclass
 
 from osp import output, teams
-from osp.commands import Invocation
+from osp.commands import Invocation, team_request
 from osp.logs import event
 
 
 @dataclass(frozen=True)
 class Options:
-    pass
+    live: bool = False
 
 
 def run(inv: Invocation, options: Options) -> int:
+    if options.live:
+        return team_request.list_live(inv)
     known = inv.teams()
     event(inv.log, logging.INFO, "team.list.read", f"read {len(known)} team(s)", checkout=str(inv.checkout()))
     if inv.fmt == "json":

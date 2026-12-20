@@ -109,6 +109,15 @@ control_plane() {
   jq -e '[.[] | select(.kind == "Deployment") | .spec.template.spec.containers[] | (.env // [])[]
     | select(.name == "BACKSTAGE_BASE_URL") | .value] == ["http://openchoreo.localhost:8180"]' <<<"$cp" >/dev/null ||
     problems+="the portal's base URL is not http://openchoreo.localhost:8180"$'\n'
+  oc_teams_link "$dir/openchoreo-control-plane.yaml" ||
+    problems+="the portal's Support menu needs the Teams link $OC_TEAMS_LINK"$'\n'
+  jq -e '.[] | select(.kind == "Deployment" and .metadata.name == "backstage") | .spec.template.spec
+    | select(any(.volumes[]; .name == "extra-app-config" and .configMap.name == "backstage-extra-config"))
+    | .containers[] | select(.name == "backstage")
+    | (.args | index(["--config", "app-config.extra.yaml"]) != null) and
+      any(.volumeMounts[]; .name == "extra-app-config" and .mountPath == "/app/app-config.extra.yaml"
+        and .subPath == "app-config.extra.yaml" and .readOnly == true)' <<<"$cp" >/dev/null ||
+    problems+="the portal does not load the Teams link configuration"$'\n'
   fail_with "$(sed '/^$/d' <<<"$problems")"
 }
 

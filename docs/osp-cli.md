@@ -3,11 +3,12 @@
 `osp` takes a developer from nothing to a running app in `development` with one command: it creates
 the app's repository from [`u-ways/fastapi-app-template`](https://github.com/u-ways/fastapi-app-template),
 records the owning team, registers the app with OpenChoreo in the team's project and waits until it
-runs. It also lists teams and apps, moves an app between teams, checks descriptors offline and
-diagnoses the workstation.
+runs. It also creates, lists and removes empty teams through the workstation Teams API,
+lists apps, moves an app between teams, checks descriptors offline and diagnoses the workstation.
 
-`osp` runs on your workstation with your own GitHub and OpenChoreo logins. It keeps no state: every
-step checks the real state first, so re-running a command resumes where it stopped. The behaviour is
+App commands run on your workstation with your own GitHub and OpenChoreo logins.
+Team requests use a private local socket. The CLI keeps no state. Each step checks the real
+state first, so re-running a command resumes where it stopped. The behaviour is
 specified in the `osp-cli` OpenSpec capability; the decisions are in
 [ADR 014](adr/014-register-apps-through-the-openchoreo-api-with-the-callers-own-login.md) and
 [ADR 015](adr/015-register-each-app-as-a-component-in-its-teams-project.md).
@@ -58,7 +59,10 @@ the `uv_build` backend resolve from PyPI at install time. For the locked version
 
 | Command | Does |
 | --- | --- |
-| `osp team list` | The teams in `teams/*.yaml`, with their namespace, project and code owners |
+| `osp team list` | Offline list from `teams/*.yaml` with namespace, project and code owners |
+| `osp team list --live` | Published teams, outstanding requests and current reconciliation status |
+| `osp team create <name> --display-name <title> --codeowner <handle>` | Request one empty team with default quota. Repeat `--codeowner` for each bare handle |
+| `osp team delete <name> --confirm <name>` | Request removal of the same empty team at its observed revision |
 | `osp app create <name> --team <team>` | Repository, ownership, registration and the first deployment to `development` |
 | `osp app list [--team <team>]` | Apps known to GitHub and OpenChoreo, registration and Ready environments |
 | `osp app owner set <app> --team <team>` | Move an app to another team: records and registration |
@@ -84,6 +88,39 @@ catalogue  Catalogue     team-catalogue  catalogue  @u-ways
 payments   Payments      team-payments   payments   @u-ways
 platform   Platform      team-platform   platform   @u-ways
 ```
+
+### Request a team change
+
+Start `just serve-teams` in a private terminal in the same checkout. Leave it running.
+The signed-in portal [links to a paired Teams view](team-tenancy.md#team-journey).
+The CLI reaches the same API through an owner-only socket under
+`~/.local/state/oss-platform/teams/`. No browser pairing, GitHub token or OpenChoreo
+login is sent by these commands. The workstation needs its normal server connection.
+
+```bash
+osp team list --live --format json
+osp team create billing --display-name Billing --codeowner u-ways --dry-run
+osp team create billing --display-name Billing --codeowner u-ways
+```
+
+Both writes show the namespace, phase, next action and one-file diff. A dry run validates
+the proposal without editing or publishing. **Awaiting review** means the local file has
+changed. Follow the [review and publication steps](team-tenancy.md#team-journey).
+After publication, refresh the live list until the team is **Ready**.
+
+```bash
+osp team delete billing --confirm billing --dry-run
+osp team delete billing --confirm billing
+```
+
+The exact name is required even for a preview. The CLI reads the live revision and
+binds the request to that team. Removal also needs review and publication. **Deleting**
+lasts until the recorded cells and team resources are gone. A repeated request returns
+the observed result. A stale revision, unavailable inventory or blocked change fails
+with a hint on stderr. The CLI never prompts or silently falls back to local files.
+
+Only the [explicitly authorised lab](demo-script.md#team-walkthrough) can publish
+`demo-orbit` and its removal directly. Check `mode` and `target` in the live list first.
 
 ### Create an app
 
@@ -283,15 +320,28 @@ Flags win over variables, and variables over defaults. There is no configuration
 | exit 1 | Any failure: GitHub, GHCR or OpenChoreo, a denied permission, a failed check, a validation error, a timeout |
 | exit 2 | A usage error: bad arguments, or a name that breaks a naming rule, found before any network call |
 
-The JSON documents are fixed: `team list` and `app list` print arrays; `app create` and
-`app owner set` print `{app, team, namespace, project, dryRun, steps, links}`; `validate` prints
-`{diagnostics, teams, apps, errors, warnings}`; `doctor` prints `{checks, ok}`. Tokens, client
-secrets and Authorization headers never appear in any output, at any verbosity.
+The JSON documents have fixed shapes. Tokens, client secrets and authorisation headers
+are excluded at every verbosity.
+
+| Command | Document |
+| --- | --- |
+| `team list`, `app list` | Array of results |
+| `team list --live` | `{mode, session, target, revision, hash, version, observedAt, controller, teams, operation}` |
+| `team create`, `team delete` | `{name, namespace, phase, reason, diff, dryRun, revision}` |
+| `app create`, `app owner set` | `{app, team, namespace, project, dryRun, steps, links}` |
+| `validate` | `{diagnostics, teams, apps, errors, warnings}` |
+| `doctor` | `{checks, ok}` |
+
+The live `session` is a correlation identifier. `revision` at the top level identifies
+the checkout commit. Each row carries the team's own revision, namespace UID, phase,
+reason, access, group, cells and deletion eligibility. `operation` is null before a
+request. Timestamps are Unix seconds. The browser's pairing token is separate.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
+| `Teams API is unavailable` | No companion in this checkout | Check `--platform-dir`, then start `just serve-teams` there |
 | `cannot reach the OpenChoreo API` | The tunnel is closed | `just open-tunnels openchoreo`, then `osp doctor` |
 | `does not identify itself as an OpenChoreo API` | Something else listens on the API's port, or `OSP_OPENCHOREO_URL` is wrong | Close it, or unset the variable; no token was sent |
 | `no valid OpenChoreo credential` | No occ login, or it expired and occ could not refresh it | `just login-occ` |

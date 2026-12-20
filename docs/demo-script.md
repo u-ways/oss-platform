@@ -24,22 +24,109 @@ with `FAULT_EVERY=1000000`), so `promote` ends on the recorded release. The arch
    namespace of team payments), and `docs/evidence/capstone-proof.md` (or the latest
    `.evidence/capstone/*-prove/report.md`) for fallbacks.
 4. A terminal that is a real TTY for the `falco` step.
+5. Prepare the [team walkthrough](#team-walkthrough) in separate terminals. Finish its
+   preflight before starting the clock. Have a redacted successful rehearsal to hand if one
+   exists. Leave the live step unproven if the exception or lab access is unavailable.
 
 ## Script
 
 | Step | Budget (s) | Command | Show | Fallback |
 | --- | --- | --- | --- | --- |
-| `overview` | 30 | `just run-demo overview` | Terminal: the planes in one screen, then the masterplan's page 2 | — |
-| `verify` | 25 | `just run-demo verify` | Terminal: the rubric and `RESULT: PASS` line of the newest complete `just verify` | Open the report it names, or the committed evidence |
-| `denials` | 40 | `just run-demo denials` | Terminal: three denials in production, each message naming the fix | The `policy-guardrails.deny-*` rows of `docs/evidence/capstone-proof.md` |
-| `falco` | 35 | `just run-demo falco` | Terminal: a root shell in a watched pod, `id`, `exit`, then the shell and root alerts | `just show-alerts 15m falco-test` |
-| `teams` | 35 | `just run-demo teams` | Terminal: the label stripped from `team-catalogue` and restored, with the seconds it took | The `team-lifecycle.*` rows of the evidence |
-| `golden-path` | 45 | `just run-demo golden-path` | Terminal and portal: the repository from the template, its CI, `osp app list` with team payments | The `golden-path-run.*` rows of the evidence |
-| `canary` | 45 | `just run-demo canary` | Rollouts dashboard: paused at 25%; terminal: about one in four answers from the canary | `just get-rollout osp-smoke-api team-payments` |
+| `overview` | 20 | `just run-demo overview` | Terminal: the planes in one screen, then the masterplan's page 2 | — |
+| `verify` | 15 | `just run-demo verify` | Terminal: the rubric and `RESULT: PASS` line of the newest complete `just verify` | Open the report it names, or the committed evidence |
+| `denials` | 20 | `just run-demo denials` | Terminal: three denials in production, each message naming the fix | The `policy-guardrails.deny-*` rows of `docs/evidence/capstone-proof.md` |
+| `falco` | 30 | `just run-demo falco` | Terminal: a root shell in a watched pod, `id`, `exit`, then the shell and root alerts | `just show-alerts 15m falco-test` |
+| `teams` | 135 | `just run-demo teams` | Create Demo Orbit in Teams, inspect the API, CLI, controller and cells, confirm deletion and show cleanup | State what is pending. Show the last successful portal recording if available. Finish cleanup separately. |
+| `golden-path` | 25 | `just run-demo golden-path` | Terminal and portal: the repository from the template, its CI, `osp app list` with team payments | The `golden-path-run.*` rows of the evidence |
+| `canary` | 25 | `just run-demo canary` | Rollouts dashboard: paused at 25%; terminal: about one in four answers from the canary | `just get-rollout osp-smoke-api team-payments` |
 | `promote` | 115 | `just run-demo promote` | Rollouts dashboard: 50%, 75%, then Healthy; Grafana: pods by ReplicaSet | `just promote-rollout osp-smoke-api team-payments --full` |
 | `abort` | 60 | `just run-demo abort` | Rollouts dashboard: a new canary, the abort, every pod back on stable | `just abort-rollout osp-smoke-api team-payments` |
-| `auto-abort` | 140 | `just run-demo auto-abort` | Start it first, then Grafana's pods-by-ReplicaSet panel and the AnalysisRun failing on the dashboard | The `drill.auto-abort-on-errors` row of the evidence |
-| `wrap-up` | 30 | `just run-demo wrap-up` | Terminal: next steps; then the retrospective | — |
+| `auto-abort` | 135 | `just run-demo auto-abort` | Start it first, then Grafana's pods-by-ReplicaSet panel and the AnalysisRun failing on the dashboard | The `drill.auto-abort-on-errors` row of the evidence |
+| `wrap-up` | 20 | `just run-demo wrap-up` | Terminal: next steps; then the retrospective | — |
+
+## Team walkthrough
+
+The Teams view opens from the signed-in portal in a separate tab. The workstation
+observer reads the API through `osp` and never submits a change. The presenter checks
+navigation and visual agreement. Exclude the pairing terminal and credentials from
+recordings.
+
+### Before the clock
+
+Only after [ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md)
+is accepted, obtain permission for the named lab and the exact
+[disposable declaration](../platform/team-tenancy/demo-orbit.yaml) and its removal.
+Check the [deployed portal and controller](team-tenancy.md#open-teams) first.
+Keep other publishers, `just test-team-tenancy` and `just prove-capstone` out of this
+window. Use a dedicated clean worktree at the reviewed revision of `origin/main`.
+
+```sh
+git fetch origin main
+git worktree add --detach ../oss-platform-team-demo origin/main
+cd ../oss-platform-team-demo
+just install-tools
+just inspect-team-state
+```
+
+Compare `target` with the authorised lab's `kube-system` UID. Stop on a mismatch or if
+`demo-orbit` is occupied. Any other name needs a new review. Use this same worktree
+in all rehearsal terminals with `OSP_PLATFORM_DIR` unset.
+
+A few minutes before the show, start `just serve-teams --lab <authorised-UID>` in
+a private terminal. In another, start `just run-demo teams` and wait at the prompt
+after `osp doctor` and `just verify-teams`. Keep the companion running. The one-time
+code expires in five minutes. If preflight runs long, follow the portal link and
+pair privately during preparation. Keep the paired tab open for the 30-minute session.
+
+### On the clock
+
+1. Press Enter. From <http://openchoreo.localhost:8180> follow **Create → Import to
+   Catalog → Support → Teams**. Leave the import form blank. The
+   [catalogue graph](http://openchoreo.localhost:8180/catalog-graph) also has
+   **Support → Teams**. Pair privately with the one-time code or return to the tab
+   you paired earlier. Compare the original teams in **Teams API response**, the table
+   and `just run-osp team list --live --format json`.
+2. Choose **Create team**. Enter `demo-orbit`, `Demo Orbit` and `u-ways`. Preview
+   the single file, then submit. Show `teams/demo-orbit.yaml`, the changed source
+   hash, the namespace creation log and `just show-team-status --json`.
+3. Match `team-demo-orbit` in OpenChoreo, Kubernetes and the CLI. The observer shows
+   the UID, `oss-platform.dev/team=demo-orbit` and
+   `app.kubernetes.io/managed-by=oss-platform-teams`. From publication allow 30 s
+   for the namespace, project, access and group and 120 s for the three Ready cells.
+4. Wait for **Ready** and the observer's deletion cue. Choose **Delete**, check the
+   namespace, type `demo-orbit`, preview and confirm. From publication allow 30 s
+   for revocation and deletion to start.
+   **Deleting** remains pending. Allow another 180 s for the namespace and observed
+   cells to disappear.
+5. Refresh the table and API, repeat the live list and use **Back to OpenChoreo**.
+   Confirm absence in the namespace picker. Show the restored hash and the controller
+   pass after deletion. Let the observer finish the clean worktree, resource identity
+   and `just verify-teams` checks even if the presentation has moved on.
+
+At 135 s report any pending stage and use the last successful portal recording if
+available. A timeout leaves cleanup outstanding. Keep the session open, inspect
+`just show-team-status --json` and follow the [team guide](team-tenancy.md#team-journey).
+Report actual completion separately. Never use a stale full snapshot for recovery.
+
+### CLI rehearsal
+
+After full cleanup, stop the companion. Start it again for a fresh authorised session
+on the **same lab target** in the same clean worktree. Pair the browser again.
+Run `just run-demo teams cli` as the observer. In a third
+terminal, submit the following commands at the matching cues. Compare the paired portal
+table, API response and CLI at each stage. Check that the new namespace UID differs.
+
+```sh
+just run-osp team create demo-orbit --display-name "Demo Orbit" --codeowner u-ways
+just run-osp team list --live --format json
+# Wait for Ready and the deletion cue.
+just run-osp team delete demo-orbit --confirm demo-orbit
+```
+
+Keep the redacted `.evidence/capstone/*-teams-portal/` and `*-teams-cli/` reports.
+From this worktree, `just verify evidence` reads the latest report for each client.
+The [operator guide](capstone-demo.md#the-evidence-layer-any) explains the manual
+browser check. Live timings for these two rehearsals remain unproven.
 
 ## Notes
 
@@ -48,6 +135,9 @@ with `FAULT_EVERY=1000000`), so `promote` ends on the recorded release. The arch
 - The `falco` step keeps the presenter's terminal attached, so the delegated shell has a TTY and
   the interactive-shell rule fires; type `id` and `exit`.
 - Splits follow replica counts (four pods), so "about one in four" is approximate.
-- The 2026-12-02 rehearsal took 4m54s for all eleven commands. The ten-minute budget
+- The 135 s team slot uses spare time from the earlier rehearsal, mainly from the
+  overview, verification, denials, golden path and canary views. The 2026-12-02
+  rehearsal took 4m54s for all eleven commands, with a label repair in the former
+  `teams` slot. The ten-minute budget
   also allows time to narrate and show the dashboards. Falco reported both the interactive shell
   and the root process. Measured command times were `overview` 0.1s, `verify` 0.1s, `denials` 1.4s, `falco` 15.3s, `teams` 11.7s, `golden-path` 2.5s, `canary` 1.9s, `promote` 99.3s, `abort` 45.7s, `auto-abort` 116.2s, `wrap-up` 0.2s.
