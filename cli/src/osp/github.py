@@ -10,6 +10,7 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
+from urllib.parse import quote
 
 from osp.errors import Conflict, NotFound, OspError
 from osp.logs import Masker
@@ -221,7 +222,7 @@ class GhCli:
 
     def read_file(self, name: str, path: str, ref: str) -> str | None:
         try:
-            data = self._json(["api", f"repos/{self._repo(name)}/contents/{path}?ref={ref}"])
+            data = self._json(["api", f"repos/{self._repo(name)}/contents/{quote(path)}?ref={ref}"])
         except NotFound:
             return None
         if not isinstance(data, dict) or "content" not in data:

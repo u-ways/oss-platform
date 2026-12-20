@@ -199,7 +199,7 @@ install() {
   wait "$first"
   [ "$(grep -c '^curl' "$CALLS")" -eq 1 ]
   [ "$(ls "$OSS_PLATFORM_HOME/tools/just")" = "9.9.9" ]
-  [ "$(find "$OSS_PLATFORM_HOME/tools/just/9.9.9" -mindepth 1 -printf '%P ' | LC_ALL=C sort)" = "$(printf '.pin just ' | LC_ALL=C sort)" ]
+  [ "$(find "$OSS_PLATFORM_HOME/tools/just/9.9.9" -mindepth 1 -printf '%P\n' | LC_ALL=C sort)" = $'.pin\njust' ]
   [ -L "$CHECKOUT/.tools/bin/just" ]
   [ -L "$BATS_TEST_TMPDIR/second/.tools/bin/just" ]
 }

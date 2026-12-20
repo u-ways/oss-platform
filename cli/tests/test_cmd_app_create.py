@@ -561,6 +561,32 @@ def test_ci_dispatched_once_when_no_run_appears(world: World) -> None:
     assert len([m for m in world.github.mutations if m[0] == "dispatch"]) == 1
 
 
+def test_publish_a_referenced_definition(world: World) -> None:
+    assert world.create_app().code == 0
+    head = world.github.repo("orders-api").head()
+    path = "docs/api/openapi.json"
+    assert ("orders-api", "workload.yaml", head.sha) in world.github.file_reads
+    assert ("orders-api", path, head.sha) in world.github.file_reads
+    workload = world.oc.store[("team-payments", "workloads", "orders-api-workload")]
+    assert workload["spec"]["endpoints"]["http"]["schema"] == {"type": "openapi", "content": head.files[path]}
+
+
+def test_rerun_adds_the_schema_to_an_existing_workload(world: World) -> None:
+    assert world.create_app().code == 0
+    key = ("team-payments", "workloads", "orders-api-workload")
+    schema = world.oc.store[key]["spec"]["endpoints"]["http"].pop("schema")
+    assert world.create_app().code == 0
+    assert world.oc.store[key]["spec"]["endpoints"]["http"]["schema"] == schema
+
+
+def test_invalid_or_missing_reference(world: World) -> None:
+    del world.github.repo(TEMPLATE).head().files["docs/api/openapi.json"]
+    result = world.create_app()
+    assert result.code == 1
+    assert "docs/api/openapi.json" in result.last()["message"]
+    assert not [m for m in world.oc.mutations if m[2] == "workloads"]
+
+
 def test_workload_descriptor_from_the_repository(world: World) -> None:
     descriptor = (
         "endpoints:\n  - name: http\n    type: HTTP\n    port: 9090\n    visibility: [project]\n"

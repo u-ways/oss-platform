@@ -128,6 +128,9 @@ Plan: 5 to create, 1 to change, 0 to delete. Waits: bootstrap, CI image, develop
 10. **workload**: the Workload `<name>-workload` with that image, the endpoints and environment of
     the repository's `workload.yaml`, the identity settings (`OIDC_ISSUER`, `OIDC_AUDIENCE`,
     `OIDC_JWKS_URL`) when `workload.yaml` does not set them, and the commit as its source.
+    For an HTTP endpoint with `schemaFile: docs/api/openapi.json`, `osp` embeds the OpenAPI
+    document from the image commit so the portal can list it under **APIs**. The path is
+    relative to the repository root. A missing or empty file stops registration.
 11. **development**: waits until `<name>-development` is Ready on that image (up to 600 s), counting
     only a Ready condition that the binding's controller reported after the change.
 
