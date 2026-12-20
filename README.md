@@ -153,6 +153,7 @@ Done once its change is archived.
 | `add-team-tenancy` | Teams as code, reconciled by a small level-triggered controller into OpenChoreo namespaces, projects, cells with quotas and default-deny ingress, access bindings and ThunderID groups, with guarded removal | Done |
 | `add-osp-cli` | The `osp` developer CLI: create an app from the template, assign its team, register it with OpenChoreo and deploy it to development; list teams and apps, transfer ownership, validate, doctor | Done |
 | `add-capstone-demo` | One `just verify` across every layer with the capstone rubric, the golden path from `osp app create` to a production canary, the canary drill on the demo app, the end-to-end proof and its evidence, the capstone map, demo script, retrospective and the as-built masterplan | Done |
+| `add-team-lifecycle-interfaces` | Create, list and remove empty teams through the linked portal view and `osp`, with one reviewed file and observed reconciliation | Planned |
 
 ## Contributing
 
