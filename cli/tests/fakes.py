@@ -23,6 +23,7 @@ TEMPLATE = "u-ways/fastapi-app-template"
 TEMPLATE_FILES = {
     "catalog-info.yaml": (FIXTURES / "app-repo" / "catalog-info.yaml").read_text(),
     "workload.yaml": (FIXTURES / "app-repo" / "workload.yaml").read_text(),
+    "docs/api/openapi.json": (FIXTURES / "app-repo" / "docs/api/openapi.json").read_text(),
     ".github/CODEOWNERS": (FIXTURES / "app-repo" / ".github" / "CODEOWNERS").read_text(),
     ".github/workflows/BOOTSTRAP.yml": "name: Bootstrap\n",
     ".github/workflows/CI.yml": "name: CI\n",
@@ -129,6 +130,7 @@ class FakeGitHub:
         self.repos: dict[str, FakeRepo] = {}
         self.mutations: list[tuple[str, ...]] = []
         self.calls: list[str] = []
+        self.file_reads: list[tuple[str, str, str]] = []
         self.bootstrap_delay: float | None = 20.0
         self.bootstrap_fails = False
         self.ci_delay = 100.0
@@ -251,6 +253,7 @@ class FakeGitHub:
 
     def read_file(self, name: str, path: str, ref: str) -> str | None:
         self.tick()
+        self.file_reads.append((name, path, ref))
         repo = self.repo(name)
         commit = repo.commit(ref) or (repo.head(ref) if ref in repo.branches else None)
         return None if commit is None else commit.files.get(path)

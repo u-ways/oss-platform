@@ -98,6 +98,7 @@ class AppCtx:
     dispatched: bool = False
     has_port: bool | None = None
     parts: WorkloadParts | None = None
+    parts_ref: str = ""
     pending_files: dict[str, str] = field(default_factory=dict)
     pending_base: str = ""
     old_team: str | None = None
@@ -585,13 +586,21 @@ class TeamProjectCheck(BaseStep[AppCtx]):
 
 def load_parts(ctx: AppCtx) -> WorkloadParts:
     """The converted workload.yaml of the default branch's head (the D7 defaults without one)."""
-    if ctx.parts is None:
+    # Component port discovery precedes CI. Refresh the descriptor if the image commit differs.
+    ref = ctx.head.sha if ctx.head else ctx.pending_base
+    if ctx.parts is None or ctx.parts_ref != ref:
         text = None
         if ctx.repo is not None and not ctx.repo_planned:
-            ref = ctx.head.sha if ctx.head else ctx.branch
             text = ctx.gh.read_file(ctx.app, WORKLOAD_FILE, ref)
         settings = ctx.settings
-        ctx.parts = descriptors.convert_workload(text, ctx.app, settings.app_oidc_issuer, settings.app_oidc_jwks_url)
+        ctx.parts = descriptors.convert_workload(
+            text,
+            ctx.app,
+            settings.app_oidc_issuer,
+            settings.app_oidc_jwks_url,
+            read_file=lambda path: ctx.gh.read_file(ctx.app, path, ref),
+        )
+        ctx.parts_ref = ref
         for warning in ctx.parts.warnings:
             event(ctx.log, logging.WARNING, "app.workload.unsupported", warning)
     return ctx.parts

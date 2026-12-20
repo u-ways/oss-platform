@@ -24,6 +24,22 @@ def test_valid_descriptors(world: World, tmp_path: Path) -> None:
     assert result.out == "No errors or warnings in 3 team(s) and 3 app descriptor(s).\n"
 
 
+def test_missing_schema(world: World, tmp_path: Path) -> None:
+    world.cwd = _app(tmp_path)
+    (world.cwd / "docs/api/openapi.json").unlink()
+    result = world.run("validate")
+    assert result.code == 1
+    assert "ERROR workload.yaml" in result.out and "docs/api/openapi.json" in result.out
+
+
+def test_unreadable_schema(world: World, tmp_path: Path) -> None:
+    world.cwd = _app(tmp_path)
+    (world.cwd / "docs/api/openapi.json").write_bytes(b"\xff")
+    result = world.run("validate")
+    assert result.code == 1
+    assert "ERROR workload.yaml" in result.out and "UTF-8" in result.out
+
+
 def test_owner_is_not_a_known_team(world: World, tmp_path: Path) -> None:
     app = _app(tmp_path, owner="billing")
     catalog = app / "catalog-info.yaml"

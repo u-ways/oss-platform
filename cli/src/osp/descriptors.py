@@ -1,8 +1,9 @@
 """The app repository's descriptors: CODEOWNERS rebuild, catalog-info.yaml edit, workload.yaml conversion (D7, D11)."""
 
 import io
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import Any
 
 from ruamel.yaml import YAML
@@ -304,7 +305,9 @@ def _plain(value: Any) -> Any:
     return str(value)
 
 
-def convert_workload(text: str | None, app: str, issuer: str, jwks_url: str) -> WorkloadParts:
+def convert_workload(
+    text: str | None, app: str, issuer: str, jwks_url: str, read_file: Callable[[str], str | None] | None = None
+) -> WorkloadParts:
     """OpenChoreo's workload descriptor to Workload spec parts, plus the identity settings it does not set."""
     parts = WorkloadParts()
     doc: Mapping[str, Any] = {}
@@ -323,6 +326,18 @@ def convert_workload(text: str | None, app: str, issuer: str, jwks_url: str) -> 
         for key in ("targetPort", "visibility", "basePath", "displayName"):
             if endpoint.get(key) is not None:
                 entry[key] = endpoint[key]
+        if entry["type"] == "HTTP" and "schemaFile" in endpoint:
+            name = endpoint["schemaFile"]
+            path = PurePosixPath(name) if isinstance(name, str) else None
+            if not path or not path.name.strip() or path.is_absolute() or ".." in path.parts:
+                raise DescriptorError(f"workload.yaml schemaFile must be a repository-relative path, got {name!r}")
+            try:
+                content = read_file(str(path)) if read_file else None
+            except OSError, ValueError:
+                raise DescriptorError(f"cannot read workload.yaml schemaFile {name!r} as UTF-8") from None
+            if not content or not content.strip():
+                raise DescriptorError(f"workload.yaml schemaFile {name!r} is missing or empty")
+            entry["schema"] = {"type": "openapi", "content": content}
         parts.endpoints[str(endpoint["name"])] = entry
     if not parts.endpoints:
         parts.endpoints[DEFAULT_ENDPOINT] = {"type": "HTTP", "port": DEFAULT_PORT, "visibility": ["external"]}

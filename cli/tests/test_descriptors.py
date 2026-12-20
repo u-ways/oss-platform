@@ -128,9 +128,18 @@ def test_catalog_of_another_app_is_a_conflict() -> None:
 
 def test_template_descriptor_converts() -> None:
     text = (FIXTURES / "app-repo" / "workload.yaml").read_text()
-    parts = descriptors.convert_workload(text, "fastapi-app-template", "http://issuer", "http://issuer/jwks")
+    schema = (FIXTURES / "app-repo" / "docs/api/openapi.json").read_text()
+    parts = descriptors.convert_workload(
+        text, "fastapi-app-template", "http://issuer", "http://issuer/jwks", {"docs/api/openapi.json": schema}.get
+    )
     assert parts.endpoints == {
-        "http": {"type": "HTTP", "port": 8080, "visibility": ["external"], "displayName": "HTTP API"}
+        "http": {
+            "type": "HTTP",
+            "port": 8080,
+            "visibility": ["external"],
+            "displayName": "HTTP API",
+            "schema": {"type": "openapi", "content": schema},
+        }
     }
     assert parts.env == [
         {"key": "FAULT_EVERY", "value": "0"},
@@ -141,6 +150,12 @@ def test_template_descriptor_converts() -> None:
     ]
     assert parts.warnings == []
     assert descriptors.http_port(parts.endpoints) == 8080
+
+
+@pytest.mark.parametrize("path", ["/openapi.json", "../openapi.json", "docs/../../openapi.json", ""])
+def test_schema_must_be_in_the_repository(path: str) -> None:
+    with pytest.raises(DescriptorError, match="repository-relative"):
+        descriptors.convert_workload(f"endpoints: [{{name: http, schemaFile: '{path}'}}]", "app", "i", "j")
 
 
 def test_missing_descriptor_uses_the_default_endpoint() -> None:

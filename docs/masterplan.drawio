@@ -480,7 +480,7 @@
         <mxCell id="o8" value="&lt;b&gt;add-team-tenancy&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot; color=&quot;#475569&quot;&gt;merged #15 · teams controller&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontSize=12;fontColor=#111827;arcSize=12;" vertex="1" parent="1">
           <mxGeometry x="900" y="775" width="220" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="o9" value="&lt;b&gt;add-osp-cli&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot; color=&quot;#475569&quot;&gt;merged #17 · create · own · register&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontSize=12;fontColor=#111827;arcSize=12;" vertex="1" parent="1">
+        <mxCell id="o9" value="&lt;b&gt;add-osp-cli&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot; color=&quot;#475569&quot;&gt;merged #17 · create · own · register&lt;br&gt;publish-osp-api-schema&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontSize=12;fontColor=#111827;arcSize=12;" vertex="1" parent="1">
           <mxGeometry x="900" y="865" width="220" height="60" as="geometry" />
         </mxCell>
         <mxCell id="o10" value="&lt;b&gt;add-capstone-demo&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot; color=&quot;#475569&quot;&gt;PR #18 · verify · proof · demo&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontSize=12;fontColor=#111827;arcSize=12;" vertex="1" parent="1">

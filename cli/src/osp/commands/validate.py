@@ -64,8 +64,14 @@ def check_codeowners(path: Path, team: Team | None) -> list[Diagnostic]:
 
 
 def check_workload(path: Path) -> list[Diagnostic]:
+    def read_file(name: str) -> str | None:
+        schema = (path.parent / name).resolve()
+        if not schema.is_relative_to(path.parent.resolve()) or not schema.is_file():
+            return None
+        return schema.read_text(encoding="utf-8")
+
     try:
-        parts = descriptors.convert_workload(path.read_text(encoding="utf-8"), "app", "issuer", "jwks")
+        parts = descriptors.convert_workload(path.read_text(encoding="utf-8"), "app", "issuer", "jwks", read_file)
     except DescriptorError as exc:
         return [Diagnostic("ERROR", WORKLOAD_FILE, exc.line, exc.message)]
     found = [Diagnostic("WARNING", WORKLOAD_FILE, 1, warning) for warning in parts.warnings]
