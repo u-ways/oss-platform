@@ -68,6 +68,7 @@ copied here.
 - The developer CLI `osp` is its own uv project in `cli/` (Python 3.14, its own ruff and mypy
   rules in `cli/pyproject.toml`), checked by `just check-cli`; `just check-lint python` leaves it
   out. Agents may run the verbs that change nothing: `osp --help`, `osp validate`, `osp doctor`,
-  `osp team list`, `osp app list` and any command with `--dry-run`. `osp app create` and
-  `osp app owner set` without `--dry-run` change GitHub and the platform: run them only when asked
-  (guide: [`docs/osp-cli.md`](docs/osp-cli.md)).
+  `osp team list` (including `--live`), `osp app list` and any command with `--dry-run`.
+  Run `osp app create`, `osp app owner set`, `osp team create` and `osp team delete` without
+  `--dry-run` only when asked. A live team rehearsal also needs explicit permission for
+  the lab target (guide in [`docs/osp-cli.md`](docs/osp-cli.md)).

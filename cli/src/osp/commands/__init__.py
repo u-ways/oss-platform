@@ -1,4 +1,4 @@
-"""The six commands. Each module exposes run(inv, options) -> int."""
+"""The osp commands share one invocation per run."""
 
 import logging
 from dataclasses import dataclass, field

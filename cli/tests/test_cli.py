@@ -10,7 +10,16 @@ import osp
 from osp.__main__ import main
 from osp.cli import build_parser
 
-LEAVES = [["team", "list"], ["app", "create"], ["app", "list"], ["app", "owner", "set"], ["validate"], ["doctor"]]
+LEAVES = [
+    ["team", "list"],
+    ["team", "create"],
+    ["team", "delete"],
+    ["app", "create"],
+    ["app", "list"],
+    ["app", "owner", "set"],
+    ["validate"],
+    ["doctor"],
+]
 
 
 @pytest.mark.parametrize("leaf", LEAVES, ids=[" ".join(x) for x in LEAVES])
@@ -108,7 +117,7 @@ def test_timeout_must_be_positive(world: World) -> None:
     assert world.run("app", "create", "orders-api", "--team", "payments", "--timeout", "soon").code == 2
 
 
-def test_parser_builds_six_commands() -> None:
+def test_parser_builds_eight_commands() -> None:
     parser = build_parser()
     assert parser.prog == "osp"
 
