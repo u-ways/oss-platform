@@ -101,6 +101,20 @@ failed_only() {
   [[ "$output" == *"the portal's workflow features are not disabled"* ]]
 }
 
+@test "a missing Teams entry in the portal's Support menu fails" {
+  sed -i 's|http://127.0.0.1:8765/|https://example.org/|' "$DIR/openchoreo-control-plane.yaml"
+  check_render
+  failed_only control-plane
+  [[ "$output" == *"Support menu needs the Teams link"* ]]
+}
+
+@test "the Teams overlay must be loaded by the Backstage container" {
+  sed -i 's|/app/app-config.extra.yaml|/app/wrong.yaml|' "$DIR/openchoreo-control-plane.yaml"
+  check_render
+  failed_only control-plane
+  [[ "$output" == *"does not load the Teams link configuration"* ]]
+}
+
 @test "the API's audit logging off fails" {
   sed -i 's/^      enabled: true$/      enabled: false/' "$DIR/openchoreo-control-plane.yaml"
   check_render

@@ -109,6 +109,14 @@ Three callbacks stay on the workstation itself and need no tunnel: `occ login` l
 `http://127.0.0.1:55152/auth-callback`, and interactive MCP clients on
 `http://localhost:8075/callback` or `http://127.0.0.1:19876/mcp/oauth/callback`.
 
+For [team requests](team-tenancy.md#team-journey), start `just serve-teams` on the workstation.
+In the signed-in portal open **Create → Import to Catalog → Support → Teams**. Leave the import
+form blank. The [Support button](https://github.com/openchoreo/backstage-plugins/blob/v1.3.3/packages/portal-app/src/components/catalog/CustomCatalogImportPage.tsx#L80)
+opens a menu with a link to `http://127.0.0.1:8765/` in a new tab. This view runs locally,
+needs no tunnel of its own and requires a one-time pairing code. **Back to OpenChoreo** returns
+to the portal. If you lack catalogue import permission, use **Support → Teams** on the
+[catalogue graph](http://openchoreo.localhost:8180/catalog-graph).
+
 The gateways speak plain HTTP; nothing leaves either machine unencrypted except through ssh.
 
 ## Logins

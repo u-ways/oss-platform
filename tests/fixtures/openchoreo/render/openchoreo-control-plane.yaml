@@ -14,6 +14,21 @@ data:
     audit:
       enabled: true
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backstage-extra-config
+data:
+  app-config.extra.yaml: |
+    app:
+      support:
+        url: https://github.com/u-ways/oss-platform/issues
+        items:
+          - title: Workstation tools
+            links:
+              - title: Teams
+                url: http://127.0.0.1:8765/
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,9 +36,19 @@ metadata:
 spec:
   template:
     spec:
+      volumes:
+        - name: extra-app-config
+          configMap:
+            name: backstage-extra-config
       containers:
         - name: backstage
           image: ghcr.io/openchoreo/openchoreo-ui:v1.3.3
+          args: ["node", "packages/backend", "--config", "app-config.extra.yaml"]
+          volumeMounts:
+            - name: extra-app-config
+              mountPath: /app/app-config.extra.yaml
+              subPath: app-config.extra.yaml
+              readOnly: true
           env:
             - name: OPENCHOREO_API_URL
               value: http://openchoreo-api.openchoreo-control-plane.svc.cluster.local:8080/api/v1

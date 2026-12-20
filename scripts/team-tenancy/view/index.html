@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Teams · oss-platform</title>
+  <link rel="stylesheet" href="/teams.css">
+  <script src="/teams.js" defer></script>
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="http://openchoreo.localhost:8180/" rel="noreferrer">← Back to OpenChoreo</a>
+      <span>oss-platform</span>
+    </nav>
+  </header>
+  <main>
+    <div class="bar">
+      <h1>Teams</h1>
+      <div class="buttons" id="actions" hidden>
+        <button id="refresh">Refresh</button>
+        <button id="create" class="primary" disabled>Create team</button>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to pair with the Teams API.</noscript>
+    <p id="error" role="alert"></p>
+    <form id="pair" method="post" class="card" hidden>
+      <h2>Pair with this workstation</h2>
+      <p>Run <code>just serve-teams</code> and enter the one-time code from your terminal.
+        Keep the command running while you manage teams.</p>
+      <label for="code">Pairing code</label>
+      <div class="buttons">
+        <input id="code" type="password" required autocomplete="one-time-code" maxlength="128">
+        <button type="submit" class="primary" id="pair-button">Pair</button>
+      </div>
+    </form>
+    <section id="workspace" hidden aria-label="Live teams">
+      <div class="card">
+        <div class="intro">
+          <strong id="target"></strong>
+          <p id="policy"></p>
+        </div>
+        <p id="progress" role="status"></p>
+        <div class="scroll">
+          <table aria-label="Team status">
+            <thead>
+              <tr><th>Team</th><th>Namespace</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="footer">
+          <span id="observed"></span>
+          <code id="snapshot"></code>
+        </div>
+      </div>
+      <details id="receipt" hidden>
+        <summary id="outcome"></summary>
+        <p id="next"></p>
+        <pre id="saved"></pre>
+      </details>
+      <details>
+        <summary>Teams API response</summary>
+        <pre id="response"></pre>
+      </details>
+    </section>
+  </main>
+  <dialog id="change" aria-labelledby="heading">
+    <form id="request" method="post" autocomplete="off">
+      <h2 id="heading"></h2>
+      <p id="context"></p>
+      <fieldset id="addition">
+        <label for="name">Team name</label>
+        <input id="name" placeholder="demo-orbit" required minlength="2" maxlength="24"
+          pattern="[a-z][a-z0-9]*(-[a-z0-9]+)*" aria-describedby="name-help">
+        <small id="name-help">Use 2–24 lower-case letters, digits or single hyphens. Start with a letter.</small>
+        <label for="display">Display name</label>
+        <input id="display" placeholder="Demo Orbit" required maxlength="64">
+        <label for="owners">Code owners</label>
+        <input id="owners" placeholder="u-ways" required maxlength="410" aria-describedby="owners-help">
+        <small id="owners-help">Separate GitHub handles with commas. Leave out the @ sign.</small>
+      </fieldset>
+      <fieldset id="removal">
+        <label for="confirm" id="prompt"></label>
+        <input id="confirm" required maxlength="24" spellcheck="false" autocapitalize="none">
+      </fieldset>
+      <pre id="diff" hidden></pre>
+      <p id="problem" role="alert"></p>
+      <div class="buttons">
+        <button type="button" id="cancel">Cancel</button>
+        <button type="submit" class="primary" id="preview">Preview change</button>
+        <button type="button" class="primary" id="submit" hidden></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

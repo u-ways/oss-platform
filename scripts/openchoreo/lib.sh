@@ -26,8 +26,8 @@
 #   oc_ca_bundle <ns> <secret>   print ca.crt of a Secret, decoded (needs kube.sh)
 #   oc_url_problems <file>…      print "<file>: <url>: <reason>" for every URL that breaks the
 #                                same-URL rule (design D3): gateway hosts only on their own
-#                                port, loopback only for the client callbacks and OpenBao's
-#                                in-pod address, in-cluster Service hosts on any port
+#                                port, loopback only for client callbacks, the portal's Teams
+#                                link and OpenBao's in-pod address, Service hosts on any port
 #   oc_published_problems <list> <file>…
 #                                print "<file>:<line>: <kind> <what>" for every value of the
 #                                published-defaults list found in the files: a secret as a
@@ -152,8 +152,26 @@ oc_ca_bundle() {
   printf '%s' "$encoded" | base64 -d
 }
 
-# Loopback URLs that may appear: the callbacks of occ and of interactive MCP clients (they
-# listen on the workstation itself), and OpenBao's own API address inside its pod.
+# The Teams link is permitted only once, as a portal link. Never allow an API path,
+# a query string or a reference in a different release.
+OC_TEAMS_LINK=http://127.0.0.1:8765/
+oc_teams_link() {
+  local config
+  case "$1" in
+    */control-plane/values-control-plane.yaml) config='.backstage.appConfig' ;;
+    */openchoreo-control-plane.yaml)
+      config='select(.kind == "ConfigMap" and .metadata.name == "backstage-extra-config") |
+        .data."app-config.extra.yaml" | from_yaml' ;;
+    *) return 1 ;;
+  esac
+  # Backstage reads both strings before it can render the nested links.
+  [[ "$(yq -Nr "$config"' | .app.support | select((.url | tag) == "!!str" and .url != "")
+    | .items[] | select((.title | tag) == "!!str" and .title != "")
+    | .links[] | select(.title == "Teams") | .url' "$1")" == "$OC_TEAMS_LINK" ]]
+}
+
+# The callbacks of occ and interactive MCP clients (they listen on the workstation
+# itself), and OpenBao's own API address inside its pod.
 OC_LOOPBACK_ALLOWED=(
   http://127.0.0.1:55152/auth-callback
   http://localhost:8075/callback
@@ -162,8 +180,9 @@ OC_LOOPBACK_ALLOWED=(
 )
 
 oc_url_problems() {
-  local file url hostport host port allowed ok
+  local file url hostport host port allowed ok teams_link
   for file in "$@"; do
+    teams_link=""
     while IFS= read -r url; do
       hostport="${url#*://}"
       hostport="${hostport%%/*}"
@@ -181,11 +200,15 @@ oc_url_problems() {
         openchoreoapis.localhost | *.openchoreoapis.localhost)
           [[ "$port" == 19080 ]] || printf '%s: %s: applications are on port 19080\n' "$file" "$url" ;;
         localhost | 127.0.0.1)
+          if [[ "$url" == "$OC_TEAMS_LINK" && -z "$teams_link" ]] && oc_teams_link "$file"; then
+            teams_link=1
+            continue
+          fi
           ok=""
           for allowed in "${OC_LOOPBACK_ALLOWED[@]}"; do
             if [[ "$url" == "$allowed" || "$url" == "$allowed/"* ]]; then ok=1; fi
           done
-          [[ -n "$ok" ]] || printf '%s: %s: loopback URLs are allowed only for the client callbacks\n' "$file" "$url" ;;
+          [[ -n "$ok" ]] || printf '%s: %s: loopback URLs are allowed only for the client callbacks, OpenBao and the Teams link\n' "$file" "$url" ;;
         *) ;; # in-cluster Services and external hosts: any port
       esac
     done < <(grep -ohE 'https?://[A-Za-z0-9._*@-]+(:[0-9]+)?(/[^][:space:]"'\''`,;)<>{}|\\^]*)?' "$file" 2>/dev/null || true)

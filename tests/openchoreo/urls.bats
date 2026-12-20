@@ -15,6 +15,30 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
+@test "only the Teams link in the portal configuration may use the workstation URL" {
+  values="$ROOT_COPY/platform/openchoreo/control-plane/values-control-plane.yaml"
+  sed -i 's|127.0.0.1:8765/|127.0.0.1:8765/api/teams|' "$values"
+  run_checks urls
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"http://127.0.0.1:8765/api/teams: loopback URLs"* ]]
+  sed -i 's|8765/api/teams|8765/|' "$values"
+  printf 'extra: http://127.0.0.1:8765/\n' >>"$values"
+  run_checks urls
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"http://127.0.0.1:8765/: loopback URLs"* ]]
+}
+
+@test "the Teams link needs a Backstage support URL and a named group" {
+  values="$ROOT_COPY/platform/openchoreo/control-plane/values-control-plane.yaml"
+  for field in url 'items[0].title'; do
+    cp "$REPO_ROOT/platform/openchoreo/control-plane/values-control-plane.yaml" "$values"
+    yq -i "del(.backstage.appConfig.app.support.$field)" "$values"
+    run_checks urls
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"http://127.0.0.1:8765/: loopback URLs"* ]]
+  done
+}
+
 @test "the observer on the console's port in a plane manifest fails and is named" {
   sed -i "s|observer.openchoreo.localhost:11080|observer.openchoreo.localhost:$((8000 + 180))|" \
     "$ROOT_COPY/platform/openchoreo/observability-plane/cluster-observability-plane.yaml"

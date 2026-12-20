@@ -11,7 +11,7 @@ Run `just check` before ticking each task. Keep the tests and guidance with the 
 - [x] 2.1 Add delegated observation and conditional lab publication under the server lock. Test incomplete inventory, collisions, unrelated actions, races and removal guards with `just check-teams`.
 - [x] 2.2 Serve the paired API with atomic single-file review, private recovery and guarded lab mode. Test authorisation, validation, retries, stale revisions and cleanup with `just check-teams` and document the journey.
 - [x] 2.3 Extend `osp` with live list and both writes, retaining offline output. Document the commands and test output, confirmation, previews and failures with `just check-cli`.
-- [ ] 2.4 Link and implement the Teams view, check the rendered configuration with `just check-openchoreo` and exercise browser interactions against an isolated backend.
+- [x] 2.4 Link and implement the Teams view, check the rendered configuration with `just check-openchoreo` and exercise browser interactions against an isolated backend.
 
 ## 3. Evidence
 
