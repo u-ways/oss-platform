@@ -125,6 +125,22 @@ class Changes(unittest.TestCase):
                     f.api.change("demo-orbit", removal(ready), "cli")
                 live["teams"]["demo-orbit"].update(fingerprint="replaced")
                 self.assertEqual(f.row()["phase"], "Failed")
+            self.assertEqual(f.row()["phase"], "Awaiting review")
+            # A second reviewed publication restores the original hash. An old pass
+            # cannot remove the row, even across a restart.
+            removed = f.env.kube.put({**saved, "data": {"teams.json": ttlib.render_teams(str(f.directory))[1]}})
+            removed["metadata"]["annotations"]["oss-platform.dev/source-sha256"] = original["hash"]
+            f.restart()
+            self.assertEqual(f.row()["phase"], "Deleting")
+            f.pass_once()
+            self.assertEqual(f.row()["phase"], "Deleting")
+            f.drop_cells()
+            f.pass_once()
+            final = f.api.listing()
+            self.assertEqual(final["hash"], original["hash"])
+            self.assertEqual(final["operation"]["phase"], "Deleted")
+            self.assertEqual(f.api.change("demo-orbit", removal(ready), "cli")["phase"], "Deleted")
+            self.assertFalse(f.publications or f.file.exists())
 
     def test_bad_inputs_and_file_conflicts_never_edit(self):
         with Fixture(lab=False) as f:

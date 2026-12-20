@@ -188,6 +188,8 @@ def follow(samples: Record, client: str, action: str, budget_end: float) -> None
         view = observe()
         require(view["session"] == samples["initial"]["session"], "the lab session changed")
         op = view["operation"]
+        if action == "create" and op and op["action"] == "delete":
+            raise CheckFailed("Deletion began before the observer could record readiness. Verify cleanup and repeat in a fresh session")
         if op and op["action"] == action:
             require(op["name"] == TEAM and op["client"] == client, f"expected {action} through {client}")
             if not published:

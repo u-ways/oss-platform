@@ -201,6 +201,11 @@ class TeamDemoTest(unittest.TestCase):
         caplib.utcnow.return_value += datetime.timedelta(days=15)
         self.assertEqual(self.evidence(), {"teams-browser": "manual", "teams-portal": "skip", "teams-cli": "skip"})
 
+    def test_early_delete_cannot_skip_the_ready_observation(self) -> None:
+        with mock.patch.object(demo, "observe", return_value=view("revoked")):
+            with self.assertRaisesRegex(caplib.CheckFailed, "record readiness"):
+                demo.follow({"initial": view("initial")}, "portal", "create", 135)
+
     def test_timeout_leaves_cleanup_pending_and_prints_the_budget_fallback(self) -> None:
         # The first poll observes core provision. The second leaves a namespace terminating.
         times = iter((100, 330))

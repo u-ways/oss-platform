@@ -93,8 +93,9 @@ pair privately during preparation. Keep the paired tab open for the 30-minute se
    the UID, `oss-platform.dev/team=demo-orbit` and
    `app.kubernetes.io/managed-by=oss-platform-teams`. From publication allow 30 s
    for the namespace, project, access and group and 120 s for the three Ready cells.
-4. At **Ready**, choose **Delete**, check the namespace, type `demo-orbit`, preview
-   and confirm. From publication allow 30 s for revocation and deletion to start.
+4. Wait for **Ready** and the observer's deletion cue. Choose **Delete**, check the
+   namespace, type `demo-orbit`, preview and confirm. From publication allow 30 s
+   for revocation and deletion to start.
    **Deleting** remains pending. Allow another 180 s for the namespace and observed
    cells to disappear.
 5. Refresh the table and API, repeat the live list and use **Back to OpenChoreo**.
