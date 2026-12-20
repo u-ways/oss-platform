@@ -561,7 +561,7 @@ def test_ci_dispatched_once_when_no_run_appears(world: World) -> None:
     assert len([m for m in world.github.mutations if m[0] == "dispatch"]) == 1
 
 
-def test_workload_inlines_the_schema_from_the_image_commit(world: World) -> None:
+def test_publish_a_referenced_definition(world: World) -> None:
     assert world.create_app().code == 0
     head = world.github.repo("orders-api").head()
     path = "docs/api/openapi.json"
@@ -579,7 +579,7 @@ def test_rerun_adds_the_schema_to_an_existing_workload(world: World) -> None:
     assert world.oc.store[key]["spec"]["endpoints"]["http"]["schema"] == schema
 
 
-def test_missing_schema_file_stops_before_writing_the_workload(world: World) -> None:
+def test_invalid_or_missing_reference(world: World) -> None:
     del world.github.repo(TEMPLATE).head().files["docs/api/openapi.json"]
     result = world.create_app()
     assert result.code == 1

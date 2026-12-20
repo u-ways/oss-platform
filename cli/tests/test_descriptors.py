@@ -158,6 +158,11 @@ def test_schema_must_be_in_the_repository(path: str) -> None:
         descriptors.convert_workload(f"endpoints: [{{name: http, schemaFile: '{path}'}}]", "app", "i", "j")
 
 
+def test_no_definition_supplied() -> None:
+    parts = descriptors.convert_workload("endpoints: [{name: http, type: HTTP}]", "app", "i", "j")
+    assert "schema" not in parts.endpoints["http"]
+
+
 def test_missing_descriptor_uses_the_default_endpoint() -> None:
     parts = descriptors.convert_workload(None, "orders-api", "i", "j")
     assert parts.endpoints == {"http": {"type": "HTTP", "port": 8080, "visibility": ["external"]}}
