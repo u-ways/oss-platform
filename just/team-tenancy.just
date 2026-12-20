@@ -99,3 +99,17 @@ verify-teams *args:
 [positional-arguments]
 test-team-tenancy *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Inspect the published source, last controller pass and live team inventory as JSON
+[group('server')]
+[group('team-tenancy')]
+[positional-arguments]
+inspect-team-state *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Conditionally publish one reviewed lab change for serve-teams (ADR 017)
+[group('server')]
+[group('team-tenancy')]
+[positional-arguments]
+publish-team-lab *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
