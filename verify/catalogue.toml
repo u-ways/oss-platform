@@ -338,28 +338,24 @@ note = "Measured deviation: the namespace itself reaches NotFound about 20 s aft
 [[item]]
 id = "AREA-5"
 group = "area"
-item = "CLI and portal both work; a team is created end to end"
+item = "Create, list and delete an empty team through the portal and the CLI"
 source = "M7 area: user interfaces"
-delivered_by = ["add-osp-cli", "add-team-tenancy", "add-capstone-demo"]
-code = ["cli/", "teams/"]
-checks = [
-  "layer:osp-cli", "golden-path.teams-consistent", "golden-path-run.create", "team-lifecycle.team-appears-30s",
-  "golden-path.portal-shows-app",
-]
-recipe = "just verify osp-cli golden-path"
-expected = "osp doctor ok; osp team list equals OpenChoreo's team namespaces; osp app create took the app to development"
-note = "Deviation: a team is a reviewed change to teams/<name>.yaml published with just apply-teams, not a form in the portal; the portal shows the result, and does not list ThunderID groups yet (team-tenancy.portal-groups SKIP)."
+delivered_by = ["add-osp-cli", "add-team-tenancy", "add-capstone-demo", "add-team-lifecycle-interfaces"]
+code = ["cli/", "scripts/team-tenancy/view/", "scripts/capstone-demo/team_demo.py"]
+checks = ["layer:osp-cli", "golden-path.teams-consistent", "evidence.teams-portal", "evidence.teams-cli", "evidence.teams-browser"]
+recipe = "just verify osp-cli golden-path evidence"
+expected = "Both client rehearsals reach Ready and verified cleanup in separate lab sessions. The presenter checks the signed-in portal link and matching rows."
 
 [[item]]
 id = "AREA-6"
 group = "area"
-item = "Portal, API, controllers and Kubernetes connected, with one state shown alike in every interface"
+item = "One team across the portal, API, controller, Kubernetes and CLI"
 source = "M7 area: integration"
-delivered_by = ["add-capstone-demo"]
-code = ["scripts/capstone-demo/checks.py"]
-checks = ["golden-path.registered", "golden-path.owner-consistent", "golden-path.teams-consistent"]
-recipe = "just verify golden-path"
-expected = "The owning team agrees in the repository, OpenChoreo and osp; teams agree in osp and OpenChoreo"
+delivered_by = ["add-capstone-demo", "add-team-lifecycle-interfaces"]
+code = ["scripts/team-tenancy/", "platform/team-tenancy/controller/", "scripts/capstone-demo/team_demo.py"]
+checks = ["golden-path.registered", "golden-path.owner-consistent", "team-tenancy.teams-in-sync", "evidence.teams-portal", "evidence.teams-browser"]
+recipe = "just verify golden-path team-tenancy evidence"
+expected = "One file, a fresh controller pass for each publication, the labelled namespace and three Ready cells, then the original hash and identities after removal"
 
 # --- rubric (seeded) ------------------------------------------------------------------------------
 
@@ -706,25 +702,24 @@ expected = "The shell and root alerts for the demo pod"
 [[item]]
 id = "OUT-api"
 group = "output"
-item = "The platform API returns the team list"
+item = "The Teams API returns published teams and observed status"
 source = "M8 expected outputs"
-delivered_by = ["add-openchoreo-core", "add-team-tenancy"]
-code = ["platform/openchoreo/control-plane/"]
-checks = ["platform-core.api", "golden-path.teams-consistent"]
-recipe = "just verify platform-core golden-path"
-expected = "The team namespaces from the API equal `osp team list`"
+delivered_by = ["add-openchoreo-core", "add-team-tenancy", "add-team-lifecycle-interfaces"]
+code = ["scripts/team-tenancy/", "scripts/capstone-demo/team_demo.py"]
+checks = ["platform-core.api", "team-tenancy.teams-in-sync", "evidence.teams-portal", "evidence.teams-cli"]
+recipe = "just verify platform-core team-tenancy evidence"
+expected = "Authenticated `GET /api/teams` through `osp team list --live` shows the namespace, access, group and cells, then their absence"
 
 [[item]]
 id = "OUT-cli"
 group = "output"
-item = "The CLI lists teams and creates apps; teams come and go"
+item = "The CLI creates, lists and deletes teams and creates apps"
 source = "M8 expected outputs"
-delivered_by = ["add-osp-cli", "add-team-tenancy"]
-code = ["cli/"]
-checks = ["golden-path.teams-consistent", "team-lifecycle.team-appears-30s", "team-lifecycle.team-disappears-30s"]
-recipe = "just prove-capstone"
-expected = "`osp team list` matches OpenChoreo; a throwaway team appears and goes within 30 s"
-note = "Deviation: teams are created and deleted as reviewed files in teams/ (just apply-teams), not by the CLI; osp creates apps."
+delivered_by = ["add-osp-cli", "add-team-tenancy", "add-team-lifecycle-interfaces"]
+code = ["cli/", "scripts/capstone-demo/team_demo.py"]
+checks = ["golden-path.teams-consistent", "golden-path-run.create", "evidence.teams-cli"]
+recipe = "just verify golden-path evidence"
+expected = "`just run-demo teams cli` records both writes from osp, live status and full cleanup. The offline list still matches OpenChoreo."
 
 [[item]]
 id = "OUT-automation"
@@ -740,13 +735,13 @@ expected = "Each within 30 s, with the measured time"
 [[item]]
 id = "OUT-ui"
 group = "output"
-item = "The portal shows the team's app and its owner"
+item = "Open Teams from the portal, manage a team and see the app owner"
 source = "M8 expected outputs"
-delivered_by = ["add-openchoreo-core", "add-capstone-demo"]
-code = ["platform/openchoreo/control-plane/"]
-checks = ["golden-path.portal-shows-app", "platform-core.portal"]
-recipe = "just verify golden-path platform-core"
-expected = "The demo app in the portal's catalogue, owner team-payments (checked by the presenter)"
+delivered_by = ["add-openchoreo-core", "add-capstone-demo", "add-team-lifecycle-interfaces"]
+code = ["platform/openchoreo/control-plane/", "scripts/team-tenancy/view/", "docs/demo-script.md"]
+checks = ["golden-path.portal-shows-app", "platform-core.portal", "evidence.teams-portal", "evidence.teams-browser"]
+recipe = "just verify golden-path platform-core evidence"
+expected = "The presenter follows the Teams link, submits both changes, checks the live table and returns to the catalogue to show owner team-payments."
 
 # --- modules ----------------------------------------------------------------------------------------
 

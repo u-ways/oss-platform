@@ -76,19 +76,13 @@ class DemoStepTest(unittest.TestCase):
         self.assertEqual(kube.calls[0][0], "create")
         self.assertEqual(kube.calls[-1][:2], ("delete", "namespace"))
 
-    def test_teams_reports_the_restore_time(self) -> None:
-        class Restoring(caphelp.FakeKube):
-            reads = 0
-
-            def get(self, *args: str) -> dict[str, Any] | None:
-                Restoring.reads += 1
-                labels = {} if Restoring.reads == 2 else {"app.kubernetes.io/managed-by": "oss-platform-teams"}
-                return {"metadata": {"labels": labels}}
-
-        clock = iter(range(100))
-        status, text = quiet(lambda: demo.demo_teams(Restoring(), sleep=lambda s: None, clock=lambda: float(next(clock))))
-        self.assertEqual(status, 0)
-        self.assertIn("restored after", text)
+    def test_team_walkthroughs_stay_on_the_workstation(self) -> None:
+        with mock.patch("team_demo.main", return_value=0) as observe:
+            for args, client in ((["teams"], "portal"), (["teams", "cli"], "cli")):
+                self.assertEqual(demo.main(args, call=mock.Mock(side_effect=AssertionError)), 0)
+                observe.assert_called_with(client)
+        with self.assertRaises(caplib.UsageError):
+            demo.step_main(["teams"])
 
 
 def two_releases() -> Any:

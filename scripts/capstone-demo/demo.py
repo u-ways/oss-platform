@@ -13,7 +13,6 @@ import json
 import pathlib
 import secrets
 import subprocess
-import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -26,7 +25,7 @@ STEPS: dict[str, str] = {
     "verify": "the latest just verify: rubric and RESULT",
     "denials": "Gatekeeper denies a vulnerable image, a plain Deployment and a Rollout without a strategy in production",
     "falco": "a root shell in a watched pod, then its Falco alerts (needs a terminal)",
-    "teams": "osp team list, then the teams controller restoring a stripped label",
+    "teams": "follow Demo Orbit from the portal to verified cleanup (teams cli for the separate CLI rehearsal)",
     "golden-path": "the demo app: repository, CI, osp app list",
     "canary": "the paused canary: traffic split and the Rollouts dashboard",
     "promote": "promote the canary to Healthy",
@@ -37,7 +36,7 @@ STEPS: dict[str, str] = {
 }
 TIMED_STEPS = tuple(s for s in STEPS if s != "reset")
 LIVE_STEPS = ("verify", "denials", "falco", "teams", "golden-path", "canary", "promote", "abort", "auto-abort")
-CLUSTER_STEPS = ("denials", "teams", "canary", "promote", "abort", "auto-abort", "reset")
+CLUSTER_STEPS = ("denials", "canary", "promote", "abort", "auto-abort", "reset")
 # The verify layers prepare-demo runs after the reset. Each accepts the start state, a production
 # Rollout paused at step 1 (progressive-delivery's production-rollouts-healthy does not).
 FAST_LAYERS = ("docs", "evidence", "capstone")
@@ -126,6 +125,10 @@ def main(args: Sequence[str], call: Callable[..., int] = subprocess.call) -> int
     if not args:
         say("Demo steps (just run-demo <step>):\n" + list_steps())
         return 0
+    if list(args) in (["teams"], ["teams", "cli"]):
+        import team_demo
+
+        return team_demo.main("cli" if len(args) == 2 else "portal")
     if len(args) != 1 or args[0] not in STEPS:
         raise UsageError(f"unknown step {' '.join(args)}; one of: {', '.join(STEPS)}")
     step = args[0]
@@ -192,28 +195,6 @@ def demo_denials(kube: Any) -> int:
     return 1 if admitted else 0
 
 
-def demo_teams(kube: Any, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
-               timeout: float = 60) -> int:
-    label = "app.kubernetes.io/managed-by"
-    namespace = "team-catalogue"
-    before = ((kube.get("namespace", namespace) or {}).get("metadata", {}).get("labels") or {}).get(label)
-    if not before:
-        say(f"{namespace} carries no {label} label; nothing to show")
-        return 1
-    kube.run("label", "namespace", namespace, f"{label}-")
-    say(f"removed {label} from {namespace}; waiting for the teams controller")
-    start = clock()
-    while clock() - start < timeout:
-        labels = ((kube.get("namespace", namespace) or {}).get("metadata", {}).get("labels") or {})
-        if labels.get(label) == before:
-            say(f"restored after {clock() - start:.0f}s: the loop compares the cluster's state, not its own memory")
-            return 0
-        sleep(2)
-    say(f"not restored within {timeout:.0f}s; restoring it by hand")
-    kube.run("label", "namespace", namespace, f"{label}={before}", "--overwrite")
-    return 1
-
-
 def demo_state(drill: Any) -> str:
     s = drill.current()
     return f"phase {s.phase}, step {s.step}, canary {s.canary} ({s.canary_ready} ready), stable {s.stable} ({s.stable_ready} ready)"
@@ -254,8 +235,6 @@ def step_main(args: Sequence[str]) -> int:
     kube = cluster.Kube(True)
     if step == "denials":
         return demo_denials(kube)
-    if step == "teams":
-        return demo_teams(kube)
     drill = canary_drill.Drill(caplib.load_settings(), kube, caplib.RowWriter(path=""))
     drill.load_record()
     drill.snapshot = drill.binding()

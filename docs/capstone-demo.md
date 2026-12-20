@@ -132,6 +132,20 @@ newer, the committed `docs/evidence/capstone-proof.json`) and re-reports its `go
 most 14 days old (`[evidence] max_age_days`), SKIP when it is older or absent, and FAIL when the
 newest proof failed, naming the failed checks.
 
+The same layer reads the newest local reports from the [two team rehearsals](demo-script.md#team-walkthrough).
+Run `just verify evidence` in the rehearsal worktree. It never starts a session or submits a change.
+
+| Check | Evidence |
+| --- | --- |
+| `evidence.teams-portal` | `just run-demo teams` observes both requests from the paired portal view |
+| `evidence.teams-cli` | `just run-demo teams cli` observes both requests from `osp` in a separate session |
+| `evidence.teams-browser` | MANUAL. Follow the link from the signed-in portal, compare the table with the API and CLI at each stage, then return |
+
+The first two checks replay the timing, identity, hash and absence checks on each client's
+latest `.evidence/capstone/*-teams-<client>/report.json`. A missing or expired report is SKIP
+under the same 14-day limit. A failed or incomplete recent run is FAIL. Each client needs
+its own recording. The historical controller suite still proves drift repair independently.
+
 ## Golden path
 
 ```sh

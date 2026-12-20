@@ -21,8 +21,9 @@ prints.
   and puts each commit's image in development; `occ component deploy` promotes to staging;
   `just release-canary` records production in git and starts a canary that aborts on its own when
   its error rate rises.
-- **Teams as code.** A reviewed file in `teams/` becomes a team namespace, project, cells, quota,
-  access and identity group within 30 s, reconciled from the cluster's actual state.
+- **Teams as code.** The linked Teams view and `osp` prepare one declaration for review.
+  From publication the controller has 30 s for the namespace, project, access and group,
+  and 120 s for three Ready environment cells.
 - **One command proves it.** `just verify` runs every layer's checks into one table with this
   rubric; `just prove-capstone` runs the end-to-end proof.
 
@@ -33,7 +34,8 @@ change or repository that delivers it, the code, the command and check ids that 
 a passing run shows. Check ids are `<layer>.<check>` from [`verify/layers.toml`](../verify/layers.toml);
 `layer:<id>` means every check of a layer. Rows whose proof is end to end (`golden-path-run.*`,
 `team-lifecycle.*`, `drill.*`) are proven by `just prove-capstone` and re-reported by `just verify`
-while the proof is recent. The map is generated from [`verify/catalogue.toml`](../verify/catalogue.toml)
+while the proof is recent. The [team walkthrough](demo-script.md#team-walkthrough) records
+each client separately for the `evidence` layer. The map is generated from [`verify/catalogue.toml`](../verify/catalogue.toml)
 by `just render-capstone`; `just check` fails when they drift.
 
 ## Capstone map
@@ -96,8 +98,8 @@ by `just render-capstone`; `just check` fails when they drift.
 | AREA-2 | Gatekeeper blocks a non-compliant workload; Falco watches at runtime | M7 area: security | `add-policy-guardrails`, `add-runtime-security` | [`policies/`](../policies/), [`platform/runtime-security/`](../platform/runtime-security/) | `just verify policy-guardrails runtime-security`: `policy-guardrails.deny-vulnerable-image-deployment`, `runtime-security.detect-shell-and-root` | The vulnerable image is denied; a root shell raises the Falco alerts |
 | AREA-3 | Platform API answers; at least three teams, each with its namespaces | M7 area: platform services | `add-openchoreo-core`, `add-team-tenancy` | [`teams/`](../teams/), [`platform/team-tenancy/`](../platform/team-tenancy/) | `just verify platform-core team-tenancy`: `platform-core.api`, `team-tenancy.teams-in-sync`, `team-tenancy.cells-ready` | `team-platform`, `team-payments` and `team-catalogue`, each with three Ready cells |
 | AREA-4 | A team's namespace appears within 30 s of creating the team and goes when the team is deleted | M7 area: automation | `add-team-tenancy` | [`platform/team-tenancy/controller/`](../platform/team-tenancy/controller/) | `just prove-capstone`: `team-lifecycle.team-appears-30s`, `team-lifecycle.team-disappears-30s` | Both rows PASS with their measured seconds Measured deviation: the namespace itself reaches NotFound about 20 s after removal starts (OpenChoreo's finalizers), see docs/team-tenancy.md. |
-| AREA-5 | CLI and portal both work; a team is created end to end | M7 area: user interfaces | `add-osp-cli`, `add-team-tenancy`, `add-capstone-demo` | [`cli/`](../cli/), [`teams/`](../teams/) | `just verify osp-cli golden-path`: `layer:osp-cli`, `golden-path.teams-consistent`, `golden-path-run.create`, `team-lifecycle.team-appears-30s`, `golden-path.portal-shows-app` | osp doctor ok; osp team list equals OpenChoreo's team namespaces; osp app create took the app to development Deviation: a team is a reviewed change to teams/<name>.yaml published with just apply-teams, not a form in the portal; the portal shows the result, and does not list ThunderID groups yet (team-tenancy.portal-groups SKIP). |
-| AREA-6 | Portal, API, controllers and Kubernetes connected, with one state shown alike in every interface | M7 area: integration | `add-capstone-demo` | [`scripts/capstone-demo/checks.py`](../scripts/capstone-demo/checks.py) | `just verify golden-path`: `golden-path.registered`, `golden-path.owner-consistent`, `golden-path.teams-consistent` | The owning team agrees in the repository, OpenChoreo and osp; teams agree in osp and OpenChoreo |
+| AREA-5 | Create, list and delete an empty team through the portal and the CLI | M7 area: user interfaces | `add-osp-cli`, `add-team-tenancy`, `add-capstone-demo`, `add-team-lifecycle-interfaces` | [`cli/`](../cli/), [`scripts/team-tenancy/view/`](../scripts/team-tenancy/view/), [`scripts/capstone-demo/team_demo.py`](../scripts/capstone-demo/team_demo.py) | `just verify osp-cli golden-path evidence`: `layer:osp-cli`, `golden-path.teams-consistent`, `evidence.teams-portal`, `evidence.teams-cli`, `evidence.teams-browser` | Both client rehearsals reach Ready and verified cleanup in separate lab sessions. The presenter checks the signed-in portal link and matching rows. |
+| AREA-6 | One team across the portal, API, controller, Kubernetes and CLI | M7 area: integration | `add-capstone-demo`, `add-team-lifecycle-interfaces` | [`scripts/team-tenancy/`](../scripts/team-tenancy/), [`platform/team-tenancy/controller/`](../platform/team-tenancy/controller/), [`scripts/capstone-demo/team_demo.py`](../scripts/capstone-demo/team_demo.py) | `just verify golden-path team-tenancy evidence`: `golden-path.registered`, `golden-path.owner-consistent`, `team-tenancy.teams-in-sync`, `evidence.teams-portal`, `evidence.teams-browser` | One file, a fresh controller pass for each publication, the labelled namespace and three Ready cells, then the original hash and identities after removal |
 
 ### Rubric
 
@@ -143,10 +145,10 @@ by `just render-capstone`; `just check` fails when they drift.
 | --- | --- | --- | --- | --- | --- | --- |
 | OUT-vulnerable | Gatekeeper blocks a vulnerable deployment | M8 expected outputs | `add-policy-guardrails` | [`policies/vulnerability-scan/`](../policies/vulnerability-scan/) | `just run-demo denials`: `policy-guardrails.deny-vulnerable-image-deployment` | The `httpd:2.4` Deployment denied: 2 critical and 4 high CVEs |
 | OUT-falco | Falco logs a runtime violation | M8 expected outputs | `add-runtime-security` | [`platform/runtime-security/falco/`](../platform/runtime-security/falco/) | `just run-demo falco`: `runtime-security.detect-shell-and-root` | The shell and root alerts for the demo pod |
-| OUT-api | The platform API returns the team list | M8 expected outputs | `add-openchoreo-core`, `add-team-tenancy` | [`platform/openchoreo/control-plane/`](../platform/openchoreo/control-plane/) | `just verify platform-core golden-path`: `platform-core.api`, `golden-path.teams-consistent` | The team namespaces from the API equal `osp team list` |
-| OUT-cli | The CLI lists teams and creates apps; teams come and go | M8 expected outputs | `add-osp-cli`, `add-team-tenancy` | [`cli/`](../cli/) | `just prove-capstone`: `golden-path.teams-consistent`, `team-lifecycle.team-appears-30s`, `team-lifecycle.team-disappears-30s` | `osp team list` matches OpenChoreo; a throwaway team appears and goes within 30 s Deviation: teams are created and deleted as reviewed files in teams/ (just apply-teams), not by the CLI; osp creates apps. |
+| OUT-api | The Teams API returns published teams and observed status | M8 expected outputs | `add-openchoreo-core`, `add-team-tenancy`, `add-team-lifecycle-interfaces` | [`scripts/team-tenancy/`](../scripts/team-tenancy/), [`scripts/capstone-demo/team_demo.py`](../scripts/capstone-demo/team_demo.py) | `just verify platform-core team-tenancy evidence`: `platform-core.api`, `team-tenancy.teams-in-sync`, `evidence.teams-portal`, `evidence.teams-cli` | Authenticated `GET /api/teams` through `osp team list --live` shows the namespace, access, group and cells, then their absence |
+| OUT-cli | The CLI creates, lists and deletes teams and creates apps | M8 expected outputs | `add-osp-cli`, `add-team-tenancy`, `add-team-lifecycle-interfaces` | [`cli/`](../cli/), [`scripts/capstone-demo/team_demo.py`](../scripts/capstone-demo/team_demo.py) | `just verify golden-path evidence`: `golden-path.teams-consistent`, `golden-path-run.create`, `evidence.teams-cli` | `just run-demo teams cli` records both writes from osp, live status and full cleanup. The offline list still matches OpenChoreo. |
 | OUT-automation | The operator creates and removes team namespaces on its own | M8 expected outputs | `add-team-tenancy` | [`platform/team-tenancy/controller/`](../platform/team-tenancy/controller/) | `just prove-capstone`: `team-lifecycle.team-appears-30s`, `team-lifecycle.team-disappears-30s`, `team-lifecycle.drift-repaired` | Each within 30 s, with the measured time |
-| OUT-ui | The portal shows the team's app and its owner | M8 expected outputs | `add-openchoreo-core`, `add-capstone-demo` | [`platform/openchoreo/control-plane/`](../platform/openchoreo/control-plane/) | `just verify golden-path platform-core`: `golden-path.portal-shows-app`, `platform-core.portal` | The demo app in the portal's catalogue, owner team-payments (checked by the presenter) |
+| OUT-ui | Open Teams from the portal, manage a team and see the app owner | M8 expected outputs | `add-openchoreo-core`, `add-capstone-demo`, `add-team-lifecycle-interfaces` | [`platform/openchoreo/control-plane/`](../platform/openchoreo/control-plane/), [`scripts/team-tenancy/view/`](../scripts/team-tenancy/view/), [`docs/demo-script.md`](../docs/demo-script.md) | `just verify golden-path platform-core evidence`: `golden-path.portal-shows-app`, `platform-core.portal`, `evidence.teams-portal`, `evidence.teams-browser` | The presenter follows the Teams link, submits both changes, checks the live table and returns to the catalogue to show owner team-payments. |
 
 ### Modules
 
@@ -175,16 +177,14 @@ by `just render-capstone`; `just check` fails when they drift.
 
 ## Deviations
 
-- **Team creation.** The course creates a team in its UI. Here a team is a reviewed change to
-  `teams/<name>.yaml`, published with `just apply-teams`, which the teams controller reconciles;
-  `osp team list`, the OpenChoreo API and the portal show the result. `OUT-cli`, `OUT-ui`, `AREA-5`
-  and `AREA-6` map to `team-lifecycle.team-appears-30s`, `team-lifecycle.team-disappears-30s`,
-  `golden-path.teams-consistent`, `golden-path.portal-shows-app` and the golden path's `create`
-  stage. The portal does not list ThunderID groups in OpenChoreo v1.3.3
-  (`team-tenancy.portal-groups` SKIP).
-- **Course vocabulary.** Teams API → the OpenChoreo API and `osp`; teams operator → OpenChoreo's
-  controllers and the teams controller; team UI → the OpenChoreo portal; Keycloak → ThunderID;
-  local registry → GHCR, pulled anonymously.
+- **Team lifecycle.** The portal links to a paired workstation view. It shares the Teams API
+  with `osp`. A normal change awaits review of one file. The timed run needs the
+  [ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md) exception and
+  an authorised lab. The signed-in browser path and both live rehearsals remain unproven
+  until observed. Historical controller timings cover the independent tenancy suite.
+  OpenChoreo v1.3.3 still omits ThunderID groups (`team-tenancy.portal-groups` SKIP).
+- **Course vocabulary.** The team operator is the teams controller working with OpenChoreo.
+  ThunderID supplies identity and GHCR serves images anonymously.
 - **Demo app identity.** ThunderID issues client-credentials tokens with the client id as their
   audience, so the demo app's release bindings carry an `OIDC_AUDIENCE` override (design D15 of
   `add-capstone-demo`); the Workload keeps the app's own audience.

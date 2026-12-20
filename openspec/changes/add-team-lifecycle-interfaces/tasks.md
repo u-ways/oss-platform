@@ -15,7 +15,7 @@ Run `just check` before ticking each task. Keep the tests and guidance with the 
 
 ## 3. Evidence
 
-- [ ] 3.1 Guide the workstation rehearsals and register redacted evidence. Update the 600-second script and map, run `just render-capstone` and test timing, incomplete and stale runs with `just check-capstone`.
+- [x] 3.1 Guide the workstation rehearsals and register redacted evidence. Update the 600-second script and map, run `just render-capstone` and test timing, incomplete and stale runs with `just check-capstone`.
 - [ ] 3.2 Exercise both clients together through the real API against a controlled platform fixture, review safeguards and run the full `just check`.
 
 ## Workflow follow-up

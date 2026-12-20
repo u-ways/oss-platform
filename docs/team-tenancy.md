@@ -377,6 +377,26 @@ Suggested capstone mapping for `add-capstone-demo` (it owns the matrix): `GAP-re
 `teams-in-sync`. Separate `evidence.teams-portal` and `evidence.teams-cli` recordings
 cover the client journeys. `evidence.teams-browser` remains a manual observation.
 
+### Isolated client rehearsal
+
+On 20 December 2026, a headless browser and the installed checkout CLI each created
+and removed Demo Orbit in a separate session. They used the real Teams API, planner,
+controller and [observer](../scripts/capstone-demo/team_demo.py) against the
+[disposable fixture](../tests/team-tenancy/lifecycle_fixture.py). Kubernetes and
+ThunderID were test servers. The fixture supplied OpenChoreo's binding and cell
+observations. The following identifiers are shortened.
+
+| Client | Namespace UID | Source versions | Controller create and remove logs (UTC) |
+| --- | --- | --- | --- |
+| Linked view | `fda0de51` | 8 → 54 → 72 | 22:51:00 and 22:51:03 |
+| `osp` | `e5597cdd` | 72 → 76 → 94 | 22:51:07 and 22:51:11 |
+
+Both clients observed `4f7d0875c24f` → `a6a554e7c57e` → `4f7d0875c24f`. Each run
+confirmed the three cells for development, staging and production had gone and the
+other team identities were intact. These are controlled observations. Only an
+authorised live run can establish the signed-in menu path, delegated publication,
+actual provisioning and cleanup times, and the ten-minute budget.
+
 ### Recorded timings
 
 Measured by `just test-team-tenancy` on the platform cluster, 2026-12-02: run `b7469f`, after the
