@@ -43,6 +43,9 @@ the labels, not the name, carry the namespace and project.
 | `just test-team-model [unittest\|bats]` | anywhere | The layer's unit tests and bats tests on their own |
 | `just install-team-tenancy` | server | Installs or converges the controller, its RBAC, the admission policies, the agent quota role and the `team-project` type |
 | `just uninstall-team-tenancy [remove-teams]` | server | Removes the controller, its RBAC and its scope guard; every team stays, still fenced by the `team-project` type, its admission policy and the agent quota role, unless given `remove-teams`, which removes the teams and then those fences (and fails, keeping them, while a team namespace is still terminating) |
+| `just serve-teams [--lab CLUSTER_UID]` | workstation | Serves the linked view and the Teams API for one checkout. Ordinary changes await review |
+| `just inspect-team-state` | server | Checks the published source, controller pass and live inventory. Prints the target and status as JSON |
+| `just publish-team-lab` | server | Internal conditional publisher for the approved rehearsal. The companion supplies the preconditions |
 | `just apply-teams` | server | Publishes `teams/` and waits until the controller has observed it |
 | `just plan-teams` | server | Previews what publishing `teams/` would change, without changing anything |
 | `just approve-team-removal HASH` | server | Approves removing more than two teams, bound to the published snapshot's hash |
@@ -55,33 +58,87 @@ the labels, not the name, carry the namespace and project.
 
 ## Team journey
 
-This is how a team is created and removed, end to end, and where each step shows its result. It
-stands in for "a team created through the UI": teams are reviewed files, and every interface shows
-the result.
+Both clients use [the same workstation API](../scripts/team-tenancy/serve_teams.py).
+The API writes one declaration locally. The controller reconciles only the published
+snapshot. Here is a complete ordinary change for an empty team called `billing`.
 
-1. **Pull request.** Add `teams/billing.yaml` (only `name`, `displayName` and `codeowners` are
-   required) in a pull request; CI runs `just check`, which validates it, and a reviewer approves.
-2. **Preview.** From an up-to-date `main`, `just plan-teams` prints the snapshot hash and the
-   creations it would make, each marked `+`.
-3. **Publish.** `just apply-teams` publishes the snapshot, waits for the controller and prints
-   `billing` with its state (`progressing`, then `ready`); `just show-team-status` shows it again
-   later.
-4. **Controller log.** `kubectl -n oss-platform-teams logs deploy/teams-controller` holds
-   `action=create kind=Namespace name=team-billing team=billing` and the pass summary
-   `action=pass outcome=applied`.
-5. **Namespace.** `kubectl get ns team-billing --show-labels` shows the marks; the OpenChoreo API
-   lists `team-billing` (`occ` and the portal's namespace picker at <http://openchoreo.localhost:8180>
-   through `just open-tunnels`), with the project `billing` and its three environments.
-6. **Group.** The ThunderID console (`just show-openchoreo-credentials` prints its login) shows the
-   group `team-billing` with the file's members. The portal does not list it as a Group yet: see
-   the spike results (portal group sync).
-7. **Tools.** `osp team list` (from `add-osp-cli`) lists `billing` from the same files.
-8. **Removal.** Delete `teams/billing.yaml` in a pull request, then `just plan-teams` (it prints
-   `- team billing`) and `just apply-teams`; the access binding and the group go first, then the
-   namespace. A team that still has Components is held until they are moved or deleted.
+### Open Teams
 
-`just verify-teams` (`teams-in-sync`) confirms that the files, the published snapshot, the
-namespaces, the OpenChoreo API, the access bindings and the ThunderID groups list the same teams.
+1. Start with the [workstation tools and logins](osp-cli.md#before-you-begin), a branch
+   based on updated `main` and a working server connection. Run `just verify-teams`.
+   Before first use, the platform operator rolls out the reviewed portal configuration
+   with `just install-openchoreo control-plane` and the updated ThunderID client with
+   `just install-team-tenancy` in an authorised maintenance window.
+2. Run `just serve-teams` in a private terminal in this checkout. Leave it running.
+   The CLI uses an owner-only Unix socket. Run `just run-osp team list --live --format json`
+   from the same checkout. An unavailable live source fails the request.
+3. With `just open-portal` running, sign in to [OpenChoreo](http://openchoreo.localhost:8180).
+   Open **Create → Import to Catalog → Support → Teams**. Leave the import form blank.
+   **Support → Teams** also appears on the [catalogue graph](http://openchoreo.localhost:8180/catalog-graph).
+   The link opens a separate workstation tab at `http://127.0.0.1:8765/`. **Back to
+   OpenChoreo** returns to the portal. Verify the link and return in the browser.
+4. Pair with the single-use code within five minutes. The browser session lasts 30 minutes.
+   The link confers no access. Never send GitHub or OpenChoreo tokens to the view or
+   record the pairing terminal. Restart the companion to pair again. **Teams API response**
+   shows the authenticated `GET /api/teams` result with the session identifier omitted.
+
+### Create, observe and remove
+
+1. In **Create team**, enter `billing`, `Billing` and `u-ways`. Preview the diff,
+   then submit. Alternatively run
+   `just run-osp team create billing --display-name Billing --codeowner u-ways`.
+   `POST /api/teams` validates the candidate set with `just validate-teams` and
+   prepares `teams/billing.yaml`. Review the diff and **Awaiting review** in both
+   clients. `osp team list` already sees the local file.
+2. Open a [pull request](../teams/README.md#adding-changing-or-removing-a-team) for
+   the one file. After review, green checks and merge, the operator runs
+   `just plan-teams` from updated `main`. Check for the single intended creation,
+   then run `just apply-teams`. The companion never commits or publishes ordinary changes.
+3. Refresh Teams or `osp team list --live`. Compare the hash with `just show-team-status --json`.
+   `just run-kubectl -n oss-platform-teams logs deployment/teams-controller` shows
+   `action=create kind=Namespace name=team-billing team=billing`. **Reconciling**
+   includes the wait for a fresh pass, the three cells and Ready release bindings.
+4. At **Ready**, `just run-kubectl get ns team-billing --show-labels` shows the
+   team and management labels. Check `team-billing`, project `billing` and the
+   three environments in OpenChoreo. The ThunderID console shows group `team-billing`.
+   OpenChoreo's portal still lacks ThunderID Group synchronisation. The Teams
+   view reads this evidence through the API.
+5. With the team still empty, choose **Delete**, check `team-billing`, type `billing`,
+   preview and confirm. The [CLI](osp-cli.md#request-a-team-change) equivalent is
+   `just run-osp team delete billing --confirm billing`. `DELETE /api/teams/billing`
+   is bound to the displayed revision. A replacement, members, Components, other
+   projects, unexpected resources or incomplete checks prevent removal. The three
+   seeded teams are permanent.
+6. Review the file removal in its own pull request. Recheck the live row before
+   publication. After merge, run `just plan-teams` and `just apply-teams` from
+   updated `main`. Look for `action=remove kind=Namespace name=team-billing` in
+   the log. **Deleting** includes termination. Wait for the recorded cells, access,
+   group and namespace to disappear. Refresh the portal, API and CLI. Check the
+   namespace picker and `just verify-teams` for agreement.
+
+### Approved lab and recovery
+
+[ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md) limits the
+exception to the [exact disposable declaration](../platform/team-tenancy/demo-orbit.yaml)
+and its inverse. Follow the [workstation walkthrough](demo-script.md#team-walkthrough)
+only with explicit permission for that target. Use `just inspect-team-state` to compare
+`target` with the authorised `kube-system` UID. In the clean detached worktree at
+reviewed `origin/main`, use `just serve-teams --lab <authorised-UID>`, then
+`just run-demo teams`. After verified cleanup, start a fresh session for
+`just run-demo teams cli`. Never overlap with another publisher or proof.
+
+A locked server operation compares the target, source UID, version, hashes, live
+ownership and controller plan before a conditional update. It cannot approve removal.
+A restored hash alone says nothing about deletion. Both clients wait for a new pass
+and live absence. A timeout leaves cleanup outstanding.
+
+Keep the checkout and the owner-only record under `~/.local/state/oss-platform/teams/`.
+Restart in the same worktree, mode and target. Refresh first. An identical retry reports
+the observed result. An interrupted edit can resume if publication had not started and
+the original state still matches. For **Held**, **Failed** or an uncertain reply, inspect
+`git status`, `just inspect-team-state` and `just show-team-status --json`. Check the
+source, namespace UID and recorded cells with the operator. Stop on a mismatch. Never
+force publication, approve a bulk removal or restore a stale snapshot to recover one team.
 
 ## Operating the layer
 
@@ -317,7 +374,8 @@ Suggested capstone mapping for `add-capstone-demo` (it owns the matrix): `GAP-re
 `RUB-T4`, `AREA-automation` and `AREA-4` → `controller-ready`, `action-log`, `team-appears-30s`,
 `team-disappears-30s`; `RUB-I-consistency` → `teams-in-sync`, `groups-in-sync`, `portal-groups`;
 `OPT-tenancy` → `authz-allow`, `authz-deny`, `cell-isolation`, `cell-quota`; `AREA-3` →
-`teams-in-sync`. The team journey above stands in for "a team created through the UI".
+`teams-in-sync`. Separate `evidence.teams-portal` and `evidence.teams-cli` recordings
+cover the client journeys. `evidence.teams-browser` remains a manual observation.
 
 ### Recorded timings
 

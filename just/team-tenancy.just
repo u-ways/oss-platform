@@ -113,3 +113,10 @@ inspect-team-state *args:
 [positional-arguments]
 publish-team-lab *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
+
+# Serve the linked Teams view and shared local API (review by default, --lab CLUSTER_UID for the rehearsal)
+[group('team-tenancy')]
+[group('workstation')]
+[positional-arguments]
+serve-teams *args:
+    @scripts/team-tenancy/serve-teams.sh "$@"
