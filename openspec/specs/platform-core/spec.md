@@ -540,8 +540,9 @@ host names and on loopback hosts MUST NOT use port 8080.
   manifests under `platform/openchoreo/` apart from the vendored upstream files
 - **THEN** it fails on any `openchoreo.localhost` or `openchoreoapis.localhost` URL that does not use
   its gateway's port (8180, 11080 or 19080), and on any `localhost` or `127.0.0.1` URL other than the
-  three client callbacks of `occ` and the interactive MCP clients and OpenBao's in-pod API address
-  `http://127.0.0.1:8200`
+  three client callbacks of `occ` and the interactive MCP clients, OpenBao's in-pod API address
+  `http://127.0.0.1:8200` and the exact workstation Teams link `http://127.0.0.1:8765/` in the
+  portal configuration
 - **AND** it passes an in-cluster Service URL such as
   `http://openchoreo-api.openchoreo-control-plane.svc.cluster.local:8080`
 
@@ -707,3 +708,20 @@ rather than hand-run commands.
 - **WHEN** `just check` runs
 - **THEN** it fails if `docs/platform-core.md` lacks a section on access, logins, occ, MCP, the
   namespace contract or the runbooks, or names a `just` recipe that does not exist
+
+### Requirement: Teams link in the portal
+
+The pinned portal SHALL offer a Teams link to the workstation view through supported
+configuration. The link SHALL convey no authority or credentials. The view SHALL link back
+to the portal and use the same Teams API as `osp` for a refreshing table, a creation form
+and deletion with a preview and typed confirmation for the displayed team and namespace.
+
+#### Scenario: Follow the Teams link
+
+- **WHEN** a signed-in operator follows Teams with the companion running
+- **THEN** the view offers pairing, shows the team phases after pairing and links back to OpenChoreo
+
+#### Scenario: Delete from a stale view
+
+- **WHEN** an operator confirms the name after the displayed revision has changed
+- **THEN** the request fails with a refresh instruction and the replacement remains untouched

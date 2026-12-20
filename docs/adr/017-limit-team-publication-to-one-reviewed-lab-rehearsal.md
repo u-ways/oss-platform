@@ -2,7 +2,7 @@
 
 | Status | Date | Owner | Deciders | Ticket |
 | --- | --- | --- | --- | --- |
-| Proposed | 2026-12-20 | u-ways | u-ways | none |
+| Accepted | 2026-12-20 | u-ways | u-ways | none |
 
 ## Problem statement
 
@@ -52,5 +52,5 @@ outcome and reconcile the private operation record against the live source befor
 
 ## Related documents
 
-- OpenSpec change `add-team-lifecycle-interfaces`.
+- [OpenSpec change `add-team-lifecycle-interfaces`](../../openspec/changes/archive/2026-12-20-add-team-lifecycle-interfaces/).
 - [Team tenancy](../team-tenancy.md) and [demo script](../demo-script.md).
