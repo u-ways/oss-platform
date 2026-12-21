@@ -93,7 +93,7 @@ seed-teams *args:
 verify-teams *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
 
-# Prove the team tenancy live with throwaway teams (30 s appear and remove, drift, guards), then restore
+# Prove the controller live with throwaway teams (creation, revocation, cleanup, drift and guards), then restore
 [group('server')]
 [group('team-tenancy')]
 [positional-arguments]

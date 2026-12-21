@@ -40,10 +40,10 @@ just show-openchoreo-credentials  # the console logins, generated per cluster
 just verify             # every layer's live checks in one table, with the capstone rubric
 just run-golden-path --confirm=yes  # the demo app from osp app create to a production canary
 just drill-capstone     # the canary drill on the demo app: split, promote, abort, automatic abort
-just prove-capstone     # platform verify, golden path, team lifecycle, drill and a full verify
+just prove-capstone     # platform verify, golden path, teams controller proof, drill and a full verify
 ```
 
-Every host port binds `127.0.0.1` on the server, and UIs are reached through ssh tunnels on the
+Every cluster host port binds `127.0.0.1` on the server. Reach cluster UIs through ssh tunnels on the
 same port: see [`docs/access.md`](docs/access.md). The cluster layer, its health check, teardown
 and reboot behaviour are described in [`docs/platform-foundation.md`](docs/platform-foundation.md),
 OpenChoreo's planes, logins, occ, MCP and runbooks in
@@ -64,6 +64,18 @@ never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERV
 `just show-ports --update-docs`, which regenerates the ports table in `docs/access.md`. Recipes in
 the `workstation` group, such as `just open-tunnels`, run only on the workstation.
 
+## Manage teams
+
+Run `just serve-teams` on the workstation. In the signed-in OpenChoreo portal, follow
+**Create → Import to Catalog → Support → Teams** and pair the new tab with the code
+from the terminal. From the same checkout, `just run-osp team list --live` shows the
+same status. Plain `osp team list` still reads local files offline.
+
+Both clients prepare one team file for review. After merge, the operator checks the
+plan and publishes from updated `main`. The controller creates the resources or
+removes the empty team. Follow the [team journey](docs/team-tenancy.md#team-journey)
+or the [CLI examples](docs/osp-cli.md#request-a-team-change).
+
 ## Developer CLI
 
 `osp` is the developer's command line on the workstation: `osp app create orders-api --team payments`
@@ -80,7 +92,9 @@ The portal lists the component under **Catalog**. To list its HTTP API under **A
 The platform doubles as a platform-engineering capstone. [`docs/capstone.md`](docs/capstone.md)
 maps every capstone item to its code and proof. `just verify` reports the platform checks in one
 table, and `just prove-capstone` runs the end-to-end proof. The
-[recorded clean-rebuild proof](docs/evidence/capstone-proof.md) captures the live results. The ten-minute demo is
+[recorded clean-rebuild proof](docs/evidence/capstone-proof.md) covers the controller.
+The [portal and CLI rehearsals](docs/demo-script.md#team-walkthrough) require separate
+lab permission and recordings. The ten-minute demo is
 [`docs/demo-script.md`](docs/demo-script.md), the operator guide
 [`docs/capstone-demo.md`](docs/capstone-demo.md), and what we learnt
 [`docs/retrospective.md`](docs/retrospective.md).
@@ -97,7 +111,7 @@ table, and `just prove-capstone` runs the end-to-end proof. The
 │                      runtime-security.just (Falco install, alerts, live test, demo),
 │                      observability.just (metrics, Grafana, PromQL checks, verify),
 │                      progressive-delivery.just (Argo Rollouts, canaries, releases, drill),
-│                      team-tenancy.just (team files, controller, publishing, verify, live proof),
+│                      team-tenancy.just (team files, Teams API, controller, publishing and checks),
 │                      osp-cli.just (the osp CLI's checks, install and run),
 │                      capstone-demo.just (verify, golden path, drill, proof, demo)
 ├── versions.env       every tool and image pin, with its checksum or digest
@@ -128,7 +142,7 @@ table, and `just prove-capstone` runs the end-to-end proof. The
 │   ├── runtime-security/  the Falco recipes, the alert reader and the live checks (Python)
 │   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   ├── progressive-delivery/  the delivery recipes, the release helpers and the canary drill
-│   ├── team-tenancy/  the team recipes, the snapshot renderer and the live checks (Python)
+│   ├── team-tenancy/  the local Teams view and API, snapshot renderer and live checks
 │   ├── capstone-demo/ the verify runner, capstone checks, golden path, drill and demo (Python)
 │   └── lib/           shared helpers: common, report, delegate, kube, ports, tools
 ├── tests/             bats tests mirroring scripts/ (unittest modules for Python recipe logic),
@@ -158,6 +172,7 @@ Done once its change is archived.
 | `add-capstone-demo` | One `just verify` across every layer with the capstone rubric, the golden path from `osp app create` to a production canary, the canary drill on the demo app, the end-to-end proof and its evidence, the capstone map, demo script, retrospective and the as-built masterplan | Done |
 | `publish-osp-api-schema` | Publish HTTP endpoint definitions in the portal from the OpenAPI files referenced by `workload.yaml` | Done |
 | `add-team-lifecycle-interfaces` | Create, list and remove empty teams through the linked portal view and `osp`, with one reviewed file and observed reconciliation | Done |
+| `clarify-team-evidence` | Align the guides, CLI hints and capstone evidence with reviewed publication and verified removal | Done |
 
 ## Contributing
 

@@ -422,6 +422,16 @@ def test_missing_team_project_with_access(world: World) -> None:
     assert world.oc.mutations == []
 
 
+def test_a_project_has_the_wrong_type(world: World) -> None:
+    world.oc.store[("team-payments", "projects", "payments")]["spec"]["type"]["name"] = "default"
+    result = world.run("app", "create", "orders-api", "--team", "payments", "--dry-run")
+    assert result.code == 1
+    hint = result.last()["hint"]
+    assert "operator" in hint and "project-type-mismatch" in hint and "docs/team-tenancy.md" in hint
+    assert "just apply-teams" not in hint and "just plan-teams" not in hint
+    assert world.oc.mutations == [] and world.github.mutations == []
+
+
 def test_missing_development_binding_waits_then_fails(world: World) -> None:
     del world.oc.store[("team-payments", "projectreleasebindings", "payments-development")]
     result = world.run("app", "create", "orders-api", "--team", "payments")

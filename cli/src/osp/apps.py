@@ -29,15 +29,12 @@ from osp.settings import (
     IMAGE_REF,
     IMAGE_TIMEOUT,
     IMAGE_WORKFLOW,
-    LOGIN_RECIPE,
     MANAGED_BY_LABEL,
     MANAGED_BY_VALUE,
     OWNER_ANNOTATION,
     PROJECT_BINDING_TIMEOUT,
     PUBLISH_JOB,
     SLUG_ANNOTATION,
-    TEAMS_APPLY_RECIPE,
-    TEAMS_STATUS_RECIPE,
     WORKLOAD_FILE,
     Settings,
 )
@@ -208,17 +205,13 @@ def permission_check(oc: OpenChoreo, scopes: Scopes) -> Obs | None:
         return None
     (namespace, project), actions = next(iter(denied.items()))
     hint = denied_hint(actions, namespace)
+    if len(scopes) > 1:
+        hint += ". A transfer needs access to both teams or a platform-engineer login"
     wanted = next(list(a) for ns, p, a in scopes if (ns, p) == (namespace, project))
     if len(actions) == len(wanted):
-        # Nothing at all is allowed there: the usual cause is a team that is not published yet, because its
-        # access binding and group exist only once `just apply-teams` has run.
+        # The access binding or group may still be awaiting publication.
         team = teams.team_from_namespace(namespace) or namespace
-        hint += (
-            f"; if team {team} was added recently, publish it with `{TEAMS_APPLY_RECIPE}`, check "
-            f"`{TEAMS_STATUS_RECIPE}`, then run `{LOGIN_RECIPE}` again so the token carries the new group"
-        )
-    if len(scopes) > 1:
-        hint += "; a transfer between teams needs both teams, or a platform-engineer login"
+        hint += f". For recent changes to team {team}, {teams.ACCESS_HINT}"
     return Obs(
         False,
         f"{namespace}/{project}",
@@ -549,7 +542,7 @@ class TeamProjectCheck(BaseStep[AppCtx]):
 
     def observe(self, ctx: AppCtx) -> Obs:
         target = f"{ctx.namespace}/{ctx.project}"
-        hint = f"publish the teams with `{TEAMS_APPLY_RECIPE}`, then check `{TEAMS_STATUS_RECIPE}`"
+        hint = teams.PUBLICATION_HINT
         project = ctx.oc.get(ctx.namespace, "projects", ctx.project)
         if project is None:
             return Obs(
@@ -561,7 +554,10 @@ class TeamProjectCheck(BaseStep[AppCtx]):
         kind = ((project.get("spec") or {}).get("type") or {}).get("name")
         if kind != teams.PROJECT_TYPE:
             return Obs(
-                False, target, blocking=f"project {target} is of type {kind}, not {teams.PROJECT_TYPE}", hint=hint
+                False,
+                target,
+                blocking=f"project {target} is of type {kind}, not {teams.PROJECT_TYPE}",
+                hint="ask the operator to follow the `project-type-mismatch` guidance in docs/team-tenancy.md",
             )
         bindings = ctx.oc.list_resources(ctx.namespace, "projectreleasebindings")
         for binding in bindings:
@@ -575,10 +571,7 @@ class TeamProjectCheck(BaseStep[AppCtx]):
         return Obs(False, target, detail=detail)
 
     def timed_out(self, ctx: AppCtx, obs: Obs, waited: float) -> OspError:
-        return OspError(
-            obs.detail,
-            hint=f"publish the teams with `{TEAMS_APPLY_RECIPE}`, then check `{TEAMS_STATUS_RECIPE}`",
-        )
+        return OspError(obs.detail, hint=teams.PUBLICATION_HINT)
 
 
 # --- component ---------------------------------------------------------------------------------------------------

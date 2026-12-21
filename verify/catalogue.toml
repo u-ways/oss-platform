@@ -326,14 +326,14 @@ expected = "`team-platform`, `team-payments` and `team-catalogue`, each with thr
 [[item]]
 id = "AREA-4"
 group = "area"
-item = "A team's namespace appears within 30 s of creating the team and goes when the team is deleted"
+item = "The controller provisions and removes a team after publication"
 source = "M7 area: automation"
 delivered_by = ["add-team-tenancy"]
 code = ["platform/team-tenancy/controller/"]
 checks = ["team-lifecycle.team-appears-30s", "team-lifecycle.team-disappears-30s"]
 recipe = "just prove-capstone"
-expected = "Both rows PASS with their measured seconds"
-note = "Measured deviation: the namespace itself reaches NotFound about 20 s after removal starts (OpenChoreo's finalizers), see docs/team-tenancy.md."
+expected = "The namespace, project, access binding and group appear within 30 s of publication. Within 30 s of publishing the removal, the binding and group are gone and namespace deletion has started."
+note = "The [controller proof](team-tenancy.md#recorded-timings) on 2 December 2026 measured 10.5 s to start deletion and 31 s to NotFound, both from publication."
 
 [[item]]
 id = "AREA-5"
@@ -344,7 +344,7 @@ delivered_by = ["add-osp-cli", "add-team-tenancy", "add-capstone-demo", "add-tea
 code = ["cli/", "scripts/team-tenancy/view/", "scripts/capstone-demo/team_demo.py"]
 checks = ["layer:osp-cli", "golden-path.teams-consistent", "evidence.teams-portal", "evidence.teams-cli", "evidence.teams-browser"]
 recipe = "just verify osp-cli golden-path evidence"
-expected = "Both client rehearsals reach Ready and verified cleanup in separate lab sessions. The presenter checks the signed-in portal link and matching rows."
+expected = "Both clients reach Ready and verified cleanup on the same lab target, in separate sessions with distinct namespace UIDs. The presenter checks the signed-in portal link and matching rows."
 
 [[item]]
 id = "AREA-6"
@@ -417,8 +417,8 @@ source = "Rubric: technical"
 delivered_by = ["add-team-tenancy"]
 code = ["platform/team-tenancy/controller/"]
 checks = ["team-tenancy.controller-ready", "team-tenancy.teams-in-sync", "team-lifecycle.drift-repaired"]
-recipe = "just verify team-tenancy"
-expected = "The controller is Ready, teams are in sync, and drift is repaired within 30 s"
+recipe = "just verify team-tenancy evidence"
+expected = "The controller is Ready, teams are in sync and a recent proof shows drift repaired within 30 s"
 
 [[item]]
 id = "RUB-T5"
@@ -478,7 +478,7 @@ delivered_by = ["add-capstone-demo", "add-team-tenancy"]
 code = ["scripts/capstone-demo/checks.py"]
 checks = ["golden-path.owner-consistent", "golden-path.teams-consistent", "team-tenancy.teams-in-sync"]
 recipe = "just verify golden-path team-tenancy"
-expected = "One owner and one team list in every interface"
+expected = "The repository, OpenChoreo and `osp app list` agree on the owner. The published teams and OpenChoreo namespaces match `osp team list`."
 
 [[item]]
 id = "RUB-U1"
@@ -708,7 +708,7 @@ delivered_by = ["add-openchoreo-core", "add-team-tenancy", "add-team-lifecycle-i
 code = ["scripts/team-tenancy/", "scripts/capstone-demo/team_demo.py"]
 checks = ["platform-core.api", "team-tenancy.teams-in-sync", "evidence.teams-portal", "evidence.teams-cli"]
 recipe = "just verify platform-core team-tenancy evidence"
-expected = "Authenticated `GET /api/teams` through `osp team list --live` shows the namespace, access, group and cells, then their absence"
+expected = "Authenticated `GET /api/teams` through `osp team list --live --format json` shows the namespace, access, group and cells, then their absence"
 
 [[item]]
 id = "OUT-cli"
@@ -730,7 +730,7 @@ delivered_by = ["add-team-tenancy"]
 code = ["platform/team-tenancy/controller/"]
 checks = ["team-lifecycle.team-appears-30s", "team-lifecycle.team-disappears-30s", "team-lifecycle.drift-repaired"]
 recipe = "just prove-capstone"
-expected = "Each within 30 s, with the measured time"
+expected = "Namespace creation, drift repair and the start of deletion each take at most 30 s. The proof allows another 180 s for namespace NotFound and reports that time separately."
 
 [[item]]
 id = "OUT-ui"

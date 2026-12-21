@@ -14,9 +14,12 @@ context: |
   Developers use the osp CLI (Python, uv) on their workstation: it creates an app repository from
   u-ways/fastapi-app-template with the local gh login, assigns an owning team, and registers the app
   with OpenChoreo. Apps' CI calls u-ways/oss-security-workflows security.yml.
-  The workstation reaches the server only over ssh (port 22); every UI is opened with same-port ssh -L
-  tunnels to host ports bound to 127.0.0.1: OpenChoreo's gateways on 8180, 11080 and 19080, other UIs
-  on NodePorts. The server has docker, kubectl, helm, k3d/kind, yq, jq and make, but no
+  The workstation reaches the server only over ssh (port 22). Cluster UIs use same-port ssh -L
+  tunnels to loopback ports, with OpenChoreo on 8180, 11080 and 19080 and other UIs on NodePorts.
+  The portal links to a paired workstation Teams view. It and osp use the same local Teams API.
+  Ordinary team changes require review and publication from updated main. ADR 017 limits direct
+  publication to one authorised lab rehearsal of Demo Orbit and its removal.
+  The server has docker, kubectl, helm, k3d/kind, yq, jq and make, but no
   sudo for automation: extra tools install user-space into ~/.local/bin with pinned versions + sha256.
   The server never holds GitHub credentials; the workstation rsyncs the working tree to it.
   Conventions: just is the only command surface (recipes named [verb]-[noun], default lists recipes),

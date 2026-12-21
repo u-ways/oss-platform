@@ -1,5 +1,6 @@
 """`osp doctor`: read-only checks with a status and a hint each."""
 
+import pytest
 from conftest import World
 
 from osp.github import Completed
@@ -81,6 +82,28 @@ def test_no_write_access_warns(world: World) -> None:
     rows = _rows(world)
     assert {rows[f"team {t}"]["status"] for t in ("catalogue", "payments", "platform")} == {"warn"}
     assert "just apply-teams" in rows["team catalogue"]["hint"] and "just login-occ" in rows["team catalogue"]["hint"]
+
+
+@pytest.mark.parametrize("has_access", [True, False])
+def test_a_local_team_has_no_namespace_yet(world: World, has_access: bool) -> None:
+    if has_access:
+        del world.oc.store[("team-payments", "projects", "payments")]
+    else:
+        world.oc.remove_team("payments")
+        world.env["OSP_OPENCHOREO_TOKEN"] = "explicit-test-token"
+    row = _rows(world)["team payments"]
+    app = world.run("app", "create", "orders-api", "--team", "payments", "--dry-run")
+    assert row["status"] == "warn" and app.code == 1
+    for hint in (row["hint"], app.last()["hint"]):
+        assert "operator" in hint and "updated `main`" in hint
+        assert hint.index("just show-team-status") < hint.index("review and merge") < hint.index("just plan-teams")
+        assert hint.index("just plan-teams") < hint.index("just apply-teams")
+        assert ("just login-occ" in hint) == (not has_access)
+        if not has_access:
+            override = hint.index("OSP_OPENCHOREO_TOKEN")
+            assert hint.index("membership reconciliation") < override < hint.index("just login-occ")
+            assert "unset" in hint and "explicit-test-token" not in hint
+    assert world.oc.mutations == [] and world.github.mutations == []
 
 
 def test_unpublished_team_of_a_listed_member_warns(world: World) -> None:

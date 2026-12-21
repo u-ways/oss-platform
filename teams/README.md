@@ -1,6 +1,6 @@
 # Teams
 
-One file per team: `teams/<name>.yaml`. A team exists on the platform because its file says so.
+Each team has one file, `teams/<name>.yaml`. Its declaration takes effect after publication.
 The teams controller keeps the cluster and ThunderID in line with the published files on every
 10-second pass (see [`docs/team-tenancy.md`](../docs/team-tenancy.md)).
 
@@ -74,14 +74,19 @@ Tools that read teams or create projects in team namespaces must:
 ## Adding, changing or removing a team
 
 `just serve-teams` lets the [portal view and CLI](../docs/team-tenancy.md#team-journey)
-prepare a single file for a new team or an eligible empty team's removal. Review and
-publish that diff as usual. Only the [approved rehearsal](../docs/demo-script.md#team-walkthrough)
-can publish its exact disposable team and its inverse directly.
+prepare a single file for a new team or an eligible empty team's removal. The clients
+protect the seeded teams `platform`, `payments` and `catalogue`. Only the
+[authorised rehearsal](../docs/demo-script.md#team-walkthrough) can publish the
+reviewed Demo Orbit declaration and its removal directly.
 
-1. Open a pull request that adds, edits or deletes `teams/<name>.yaml`; `just check` validates it.
-2. After review, from an up-to-date `main`, preview the effect: `just plan-teams`.
-3. Publish: `just apply-teams`. It waits until the controller has observed the new snapshot and
-   prints each team's state.
+1. Open a pull request that adds, edits or deletes `teams/<name>.yaml`. `just check` validates it.
+2. After review and merge, refresh the request in Teams. Stop if the refresh fails,
+   the team's identity or eligibility has changed, or the name is now occupied.
+   The operator runs `just plan-teams` from a clean, updated `main`. Stop on unexpected changes.
+3. From that same checkout, the operator runs `just apply-teams`. It publishes the whole
+   folder and waits until the controller has observed the new snapshot. It does
+   not repeat the client checks. Follow the
+   [team journey](../docs/team-tenancy.md#create-observe-and-remove) for readiness and cleanup.
 4. Removing more than two teams at once is blocked until you approve that exact snapshot, after
    publishing it: `just approve-team-removal <hash>` with the published hash that `just apply-teams`
    and `just show-team-status` print. A team that still has Components is held until they are
