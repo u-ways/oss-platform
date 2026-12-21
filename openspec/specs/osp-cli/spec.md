@@ -2,10 +2,12 @@
 
 ## Purpose
 
-`osp` is the developer command-line interface of oss-platform. From the developer's workstation it creates an app
-repository from the FastAPI template, records and transfers the owning team, registers the app with OpenChoreo so it
-appears in the portal and runs in `development`, lists teams and apps, validates descriptors and diagnoses the
-workstation's access to GitHub and the platform.
+`osp` is the developer command-line interface of oss-platform. It lists team files
+offline and uses the workstation Teams API to request creation or removal of empty
+teams and show live status. It creates an app repository from the FastAPI template,
+records and transfers ownership, and registers the app with OpenChoreo so it appears
+in the portal and runs in `development`. It also lists apps, validates descriptors
+and diagnoses the workstation's access to GitHub and the platform.
 
 ## Requirements
 
@@ -774,3 +776,24 @@ report the diff, phase and next action. Deletion MUST bind to the observed revis
 
 - **WHEN** a user previews a valid create or delete
 - **THEN** only the proposed change is shown and a blocked operation exits non-zero with a hint
+
+### Requirement: Team publication guidance
+
+When `osp doctor` or app registration suggests publishing team files, the hint SHALL
+direct the user to check status and have the operator inspect the plan and publish
+only from updated `main` after review and merge. The CLI MUST NOT publish for them.
+
+#### Scenario: A local team has no namespace yet
+
+- **WHEN** a developer runs `osp doctor` or tries to register an app for a team
+  that exists locally but has yet to be published
+- **THEN** the publication hint names `just show-team-status`, review and merge,
+  `just plan-teams` and `just apply-teams` from updated `main`
+- **AND** a caller who needs fresh access is told to wait for membership reconciliation
+  and refresh the token, accounting for `OSP_OPENCHOREO_TOKEN` taking precedence
+
+#### Scenario: A project has the wrong type
+
+- **WHEN** the team's project exists with a type other than `team-project`
+- **THEN** registration directs the caller to the operator's `project-type-mismatch`
+  guidance and does not suggest republishing the team

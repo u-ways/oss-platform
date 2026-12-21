@@ -172,7 +172,7 @@ Done once its change is archived.
 | `add-capstone-demo` | One `just verify` across every layer with the capstone rubric, the golden path from `osp app create` to a production canary, the canary drill on the demo app, the end-to-end proof and its evidence, the capstone map, demo script, retrospective and the as-built masterplan | Done |
 | `publish-osp-api-schema` | Publish HTTP endpoint definitions in the portal from the OpenAPI files referenced by `workload.yaml` | Done |
 | `add-team-lifecycle-interfaces` | Create, list and remove empty teams through the linked portal view and `osp`, with one reviewed file and observed reconciliation | Done |
-| `clarify-team-evidence` | Align the guides, CLI hints and capstone evidence with reviewed publication and verified removal | Planned |
+| `clarify-team-evidence` | Align the guides, CLI hints and capstone evidence with reviewed publication and verified removal | Done |
 
 ## Contributing
 

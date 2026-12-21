@@ -2,10 +2,10 @@
 
 ## Purpose
 
-Proves, on demand and end to end, that the platform meets the platform-engineering capstone: one
-verification entry point across every layer, a golden-path run from a new app to a production
-canary, the team lifecycle and canary drills, and the evidence, demo and retrospective material that
-presents the result.
+The capstone has one verification entry point across every layer. The end-to-end
+proof covers the golden path from a new app to a production canary, the teams
+controller and the canary drill. Separate portal and CLI rehearsals follow team
+requests to verified cleanup. The demo and retrospective present the evidence.
 
 ## Requirements
 
@@ -462,9 +462,12 @@ drill and record its rows and timings in the proof report.
 #### Scenario: Throwaway team appears, disappears and is repaired
 
 - **WHEN** `just prove-capstone` runs on a healthy platform
-- **THEN** the report shows a throwaway team's namespace created within 30 s and removed within 30 s
-  of the team leaving the snapshot, and a deleted team namespace restored within 30 s, each as a
-  `team-lifecycle.*` row with its measured time
+- **THEN** its `team-lifecycle.*` rows show the namespace, project, access binding and group
+  within 30 s of publication and a deleted, still-declared namespace restored within 30 s
+- **AND** within 30 s of publishing the removal, the access binding and group are gone
+  and namespace deletion has started
+- **AND** the proof waits up to another 180 s for namespace NotFound and reports the
+  measured time separately
 
 ### Requirement: Canary promote drill
 
@@ -602,8 +605,10 @@ attached and its output not captured, so the delegated command gets a pseudo-ter
 
 ### Requirement: Demo preparation
 
-`just prepare-demo` SHALL bring production to the demo's start state, check that every UI answers
-through its tunnel, run the fast verify layers, and print what is not ready.
+`just prepare-demo` SHALL bring production to the demo's start state, check the portal,
+Grafana, Rollouts dashboard and application gateway through their tunnels, run the fast
+verify layers and print what is not ready. The script SHALL cover the local Teams
+companion and the observer's preflight separately.
 
 #### Scenario: Tunnel not open
 

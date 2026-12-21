@@ -17,8 +17,11 @@ Use the usual workstation checkout for the main demo and a dedicated worktree fo
 [team walkthrough](#team-walkthrough). Reports in `.evidence/` belong to each checkout.
 
 1. Run `just open-tunnels` in its own terminal (portal, API, applications, observer,
-   Grafana, Rollouts). Check `just run-demo verify` here. If you need a fresh complete
-   report, run `just verify` while production is still Healthy, before the reset.
+   Grafana, Rollouts). The full demo uses the installed CLI. On a new workstation,
+   [install it](osp-cli.md#install) with `just install-osp` and check the
+   [logins](osp-cli.md#before-you-begin), including `just login-occ`. Check
+   `just run-demo verify` in the main checkout. For a fresh complete report, run
+   `just verify` while production is still Healthy, before the reset.
 2. Run `just prepare-demo`. It resets production to the start state (`just run-demo-step reset`), checks
    the demo app's policy data, checks that the portal, Grafana, the Rollouts dashboard and the
    application gateway answer through their tunnels, runs the fast verify layers that accept the
