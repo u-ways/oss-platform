@@ -165,9 +165,7 @@ Plan: 5 to create, 1 to change, 0 to delete. Waits: bootstrap, CI image, develop
 10. **workload**: the Workload `<name>-workload` with that image, the endpoints and environment of
     the repository's `workload.yaml`, the identity settings (`OIDC_ISSUER`, `OIDC_AUDIENCE`,
     `OIDC_JWKS_URL`) when `workload.yaml` does not set them, and the commit as its source.
-    For an HTTP endpoint with `schemaFile: docs/api/openapi.json`, `osp` embeds the OpenAPI
-    document from the image commit so the portal can list it under **APIs**. The path is
-    relative to the repository root. A missing or empty file stops registration.
+    For HTTP endpoints with a `schemaFile`, `osp` also [publishes the API definition](#publish-an-api-definition).
 11. **development**: waits until `<name>-development` is Ready on that image (up to 600 s), counting
     only a Ready condition that the binding's controller reported after the change.
 
@@ -205,6 +203,36 @@ another way.
 **Apply the repository rules.** `osp` does not apply the template's rulesets. Clone the new
 repository and run its `configure-repository` recipe (the template's documented step). From then on
 `osp` makes ownership changes through pull requests automatically.
+
+### Publish an API definition
+
+The portal lists components under **Catalog** and their API definitions under **APIs**.
+An HTTP endpoint can serve requests without an API entry. To publish one, set `schemaFile`
+on the endpoint in `workload.yaml`, as the FastAPI template does.
+
+```yaml
+endpoints:
+  - name: http
+    type: HTTP
+    port: 8080
+    visibility: [external]
+    schemaFile: docs/api/openapi.json
+```
+
+Commit the OpenAPI document at that path relative to the repository root. `osp app create`
+embeds the document in the Workload from the same commit as the image. Omitting `schemaFile`
+leaves the endpoint without a schema.
+
+For an existing app that already has both files, rerun registration with the updated CLI.
+No new app commit is needed. Preview the changes first and check the image and ownership
+before applying them.
+
+```bash
+osp app create orders-api --team payments --dry-run
+osp app create orders-api --team payments
+```
+
+Once the portal syncs, look for the endpoint under **APIs**.
 
 ### Deploy a new commit to development
 
@@ -272,8 +300,14 @@ osp validate --app-dir ../orders-api        # and an app repository's descriptor
 It checks the team fields `osp` reads (name rule, file name, display name, code owner handles,
 duplicates; full validation is `just validate-teams`), and an app's `catalog-info.yaml` (the owner is
 a known team), `.github/CODEOWNERS` (one `*` rule, first; its owners match the team: a `WARNING`
-otherwise) and `workload.yaml`. Findings read `ERROR|WARNING <file>:<line> <message>`; any `ERROR`
-exits 1.
+otherwise) and `workload.yaml`.
+
+For each HTTP `schemaFile`, `osp validate` checks that the path is relative to the app repository,
+contains no `..` segments and points to a readable UTF-8 file with non-blank content. It does
+not validate OpenAPI syntax. Registration stops before writing the Workload if the reference
+is invalid or the file is missing or empty.
+
+Findings read `ERROR|WARNING <file>:<line> <message>`. Any `ERROR` exits 1.
 
 ### Diagnose the workstation
 
