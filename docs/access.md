@@ -2,7 +2,7 @@
 
 The platform runs on the server, and the workstation reaches it only over ssh. Nothing the
 cluster publishes is reachable from another machine: every host port binds `127.0.0.1` on the
-server, and each UI is opened through an ssh tunnel from the same port on the workstation's
+server, and each cluster UI is opened through an ssh tunnel from the same port on the workstation's
 `127.0.0.1`. [ADR 004](adr/004-bind-platform-ports-to-loopback.md) records the decision.
 
 ## Ports
@@ -43,14 +43,22 @@ The columns:
 
 ## OpenChoreo
 
-The portal, API and ThunderID share the control-plane gateway on 8180, the observer has 11080
+The portal, OpenChoreo API and ThunderID share the control-plane gateway on 8180, the observer has 11080
 and applications 19080. `just open-portal` forwards all three, and `just verify-portal-access`
 proves the portal, its sign-in redirect and the observer through a tunnel of its own. The URLs,
 logins, occ and MCP set-up are in [`platform-core.md`](platform-core.md#access).
 
+### Teams on the workstation
+
+`just serve-teams` serves the [Teams view](team-tenancy.md#open-teams) and its API at
+`http://127.0.0.1:8765/` on the workstation. Keep this port free. It needs no cluster
+port or ssh forward. The portal link opens the view in a separate tab. Pair it with
+the one-time code from the terminal. The CLI uses a private Unix socket for the same
+checkout. Both clients rely on the workstation's ssh connection for live observations.
+
 ## Tunnels
 
-`just open-tunnels` opens one ssh session to the server with one forward per UI, from
+`just open-tunnels` opens one ssh session to the server with one forward per selected row, from
 `127.0.0.1:<port>` on the workstation to `127.0.0.1:<same port>` on the server, and runs no
 command there. Without names it forwards the rows whose default tunnel is `yes`; names select
 rows:
@@ -77,13 +85,13 @@ fetches `http://127.0.0.1:30000/healthz` through a tunnel from the workstation, 
 tunnel and deletes the probe, also after a failure.
 
 This is the only place in the repository that opens an ssh forward; `just check-foundation`
-fails on any other. A layer that adds a UI adds a one-line `open-<ui>` recipe that calls
+fails on any other. A layer that adds a cluster UI adds a one-line `open-<ui>` recipe that calls
 `just open-tunnels <name>` with its registry row, for example
 `open-grafana: just open-tunnels grafana`, and never its own `ssh -L` or k3d port.
 
 ## The same port everywhere
 
-A URL works unchanged on the workstation, on the server and, for OpenChoreo's gateways, inside
+A tunnelled URL works unchanged on the workstation, on the server and, for OpenChoreo's gateways, inside
 a pod. That matters because OpenChoreo bakes its public URLs into OAuth redirects, the portal's
 base URL, the API's public URL and the identity provider's issuer. If the workstation used one
 port and the server another, the browser would be sent back to the wrong port after every

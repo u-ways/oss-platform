@@ -44,6 +44,13 @@ class ValidateTest(unittest.TestCase):
         self.assertIn("missing required id M8-3", catalogue.validate(without("M8-3"), REGISTRY, []))
         self.assertIn("missing required id MOD-M6", catalogue.validate(without("MOD-M6"), REGISTRY, []))
 
+    def test_selected_verify_layers_replay_the_required_team_evidence(self) -> None:
+        for item in catalogue.load().items:
+            if item.recipe.startswith("just verify ") and any(
+                check.startswith(("team-lifecycle.", "evidence.teams-")) for check in item.checks
+            ):
+                self.assertIn("evidence", item.recipe.split()[2:], item.id)
+
     def test_check_removed_from_the_registry(self) -> None:
         problems = catalogue.validate(changed("M8-4", checks=["policy-guardrails.deny-rollout-sans-strategy"]), REGISTRY, [])
         self.assertIn("M8-4: check policy-guardrails.deny-rollout-sans-strategy is not declared in verify/layers.toml", problems)

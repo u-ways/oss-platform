@@ -81,14 +81,15 @@ OpenSearch alone takes about 1.3 GiB.
 
 ## Access
 
-Every public URL uses the foundation's ports, on the workstation, on the server and inside pods
+Every OpenChoreo gateway URL uses the foundation's ports on the workstation, on the server and inside pods
 alike, so OAuth redirects, issuers and MCP resource identifiers never differ between machines
-([the same-port rule](access.md#the-same-port-everywhere)). On the workstation, open the tunnels
-first and keep them open:
+([the same-port rule](access.md#the-same-port-everywhere)). Run the optional access check
+with ports 8180 and 11080 free. Then keep the portal tunnel open in its own terminal.
+If `just open-tunnels` is already forwarding the gateways, use that session.
 
 ```bash
-just open-portal          # forwards 8180, 11080 and 19080; Ctrl+C closes them
 just verify-portal-access # opens its own tunnel, checks the portal, sign-in redirect and observer
+just open-portal          # forwards 8180, 11080 and 19080 until Ctrl+C
 ```
 
 | What | URL |

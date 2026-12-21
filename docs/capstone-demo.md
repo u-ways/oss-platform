@@ -1,10 +1,13 @@
 # Capstone demo: operator guide
 
-How to prove that the platform meets the platform-engineering capstone, on demand: the read-only
-`just verify`, the golden-path run, the canary drill on the demo app, the end-to-end proof and its
-evidence, and the demo. The design is in the OpenSpec change `add-capstone-demo` and in
-[ADR 016](adr/016-prove-the-platform-with-verify-and-prove.md); the map of capstone items is
-[`docs/capstone.md`](capstone.md); the ten-minute script is [`docs/demo-script.md`](demo-script.md).
+Use `just verify` to check the platform and `just prove-capstone` to exercise the golden
+path, teams controller and canary drill. The [two client rehearsals](demo-script.md#team-walkthrough)
+exercise the portal and CLI separately. Each requires permission for the named lab
+under [ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md).
+
+See [ADR 016](adr/016-prove-the-platform-with-verify-and-prove.md) for the proof design,
+the [capstone map](capstone.md) for the checks and the [demo script](demo-script.md)
+for the ten-minute presentation.
 
 The code lives in [`scripts/capstone-demo/`](../scripts/capstone-demo/) (standard-library Python
 behind thin shell wrappers), its settings in [`verify/`](../verify/): the layer registry
@@ -19,7 +22,7 @@ just verify policy-guardrails progressive-delivery   # only those layers
 
 `just verify` runs every verify layer of [`verify/layers.toml`](../verify/layers.toml), one at a
 time, and prints one table with a status per check, the capstone rubric, one `RESULT` line and the
-report path:
+report path. This example predates the client rehearsals.
 
 ```text
 RESULT: PASS  15 layers, 214 checks: 205 pass, 0 fail, 6 skip, 3 manual (6m40s)
@@ -81,7 +84,7 @@ status of their supporting document checks.
 | `capstone` | server | `capstone.py checks capstone` | The demo app in production and the cross-layer wiring (below) |
 | `golden-path` | workstation | `capstone.py checks golden-path` | The demo app's state across GitHub, OpenChoreo and `osp` (below) |
 | `docs` | any | `capstone.py checks docs` | The capstone documents match the code |
-| `evidence` | any | `capstone.py checks evidence` | The latest end-to-end proof, re-reported (below) |
+| `evidence` | any | `capstone.py checks evidence` | The latest proof and local portal and CLI reports, plus a manual browser check |
 
 ### Adding a layer
 
@@ -143,8 +146,10 @@ Run `just verify evidence` in the rehearsal worktree. It never starts a session 
 
 The first two checks replay the timing, identity, hash and absence checks on each client's
 latest `.evidence/capstone/*-teams-<client>/report.json`. A missing or expired report is SKIP
-under the same 14-day limit. A failed or incomplete recent run is FAIL. Each client needs
-its own recording. The historical controller suite still proves drift repair independently.
+under the same 14-day limit. A failed or incomplete recent run is FAIL. The two recordings
+must use the same lab target, separate sessions and different namespace UIDs. Keep both
+reports in the same worktree. An overall PASS can include SKIP and MANUAL rows. Inspect
+all three rows before claiming the client journey.
 
 ## Golden path
 
@@ -251,9 +256,11 @@ just prove-capstone --rebuild=yes --confirm=yes      # from an empty cluster
 just record-evidence
 ```
 
-`prove-capstone` runs, into one report under `.evidence/capstone/<timestamp>-prove/`: the platform
-verify layers (`platform = true`), the golden path, the team lifecycle proof
-(`just test-team-tenancy`), the drill, and a full verify. A failing proof phase stops the later
+`prove-capstone` records the platform verify layers (`platform = true`), golden path,
+controller proof (`just test-team-tenancy`), drill and full verify in
+`.evidence/capstone/<timestamp>-prove/`. The [evidence layer](#the-evidence-layer-any)
+can read existing client recordings. Only the walkthrough creates them.
+A failing proof phase stops the later
 proof phases; the final verify always runs. With `--rebuild=yes --confirm=yes` it first runs
 `just delete-cluster`, `just create-platform`, `just apply-drill` and `just apply-releases` (which
 skips the demo app's record until the golden path registers it again), then logs in with the new
@@ -268,6 +275,8 @@ host name or a token, and prints the `git add` line. It never commits.
 
 ## Demo
 
-`just prepare-demo` thirty minutes before, then `just run-demo <step>` for each row of
-[`docs/demo-script.md`](demo-script.md); `just run-demo` lists the steps and `just run-demo reset`
-returns to the start state after a rehearsal.
+Keep a complete workstation `just verify` report for `just run-demo verify`. Thirty
+minutes before the show, run `just prepare-demo` for the reset, tunnel checks and fast
+layers. Follow the [demo script](demo-script.md) for the separate Teams preflight and
+each timed step. `just run-demo` lists the steps and `just run-demo reset` returns to
+the start state after a rehearsal.

@@ -13,11 +13,18 @@ with `FAULT_EVERY=1000000`), so `promote` ends on the recorded release. The arch
 
 ## Prepare (T-30 minutes)
 
-1. `just open-tunnels` in its own terminal (portal, API, applications, observer, Grafana, Rollouts).
-2. `just prepare-demo`: resets production to the start state (`just run-demo-step reset`), checks
+Use the usual workstation checkout for the main demo and a dedicated worktree for the
+[team walkthrough](#team-walkthrough). Reports in `.evidence/` belong to each checkout.
+
+1. Run `just open-tunnels` in its own terminal (portal, API, applications, observer,
+   Grafana, Rollouts). Check `just run-demo verify` here. If you need a fresh complete
+   report, run `just verify` while production is still Healthy, before the reset.
+2. Run `just prepare-demo`. It resets production to the start state (`just run-demo-step reset`), checks
    the demo app's policy data, checks that the portal, Grafana, the Rollouts dashboard and the
    application gateway answer through their tunnels, runs the fast verify layers that accept the
-   paused start state (`docs`, `evidence`, `capstone`) and prints the cue card. It exits 1 and names `just open-tunnels <row>` for anything not ready.
+   paused start state (`docs`, `evidence`, `capstone`) and prints the cue card. A failed
+   tunnel check names `just open-tunnels <row>`. These checks leave the complete report
+   and the separate Teams preflight to the presenter.
 3. Browser tabs: the portal at <http://openchoreo.localhost:8180> (signed in), Grafana at
    <http://localhost:3000> (dashboard "Platform / Workload pods", environment production, and
    "Argo Rollouts"), the Rollouts dashboard at <http://localhost:3100/rollouts> (the production
@@ -26,7 +33,7 @@ with `FAULT_EVERY=1000000`), so `promote` ends on the recorded release. The arch
 4. A terminal that is a real TTY for the `falco` step.
 5. Prepare the [team walkthrough](#team-walkthrough) in separate terminals. Finish its
    preflight before starting the clock. Have a redacted successful rehearsal to hand if one
-   exists. Leave the live step unproven if the exception or lab access is unavailable.
+   exists. Leave the live step unproven without permission and access to the lab.
 
 ## Script
 
@@ -53,24 +60,32 @@ recordings.
 
 ### Before the clock
 
-Only after [ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md)
-is accepted, obtain permission for the named lab and the exact
-[disposable declaration](../platform/team-tenancy/demo-orbit.yaml) and its removal.
-Check the [deployed portal and controller](team-tenancy.md#open-teams) first.
-Keep other publishers, `just test-team-tenancy` and `just prove-capstone` out of this
-window. Use a dedicated clean worktree at the reviewed revision of `origin/main`.
+[ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md) covers only
+[Demo Orbit](../platform/team-tenancy/demo-orbit.yaml). For each session, get the lab
+owner's permission for that target, the exact addition and its removal. Check the
+[deployed portal and controller](team-tenancy.md#open-teams). Keep other publishers,
+`just test-team-tenancy` and `just prove-capstone` out of this window.
+
+Create a dedicated clean worktree at the reviewed revision of `origin/main`.
 
 ```sh
 git fetch origin main
 git worktree add --detach ../oss-platform-team-demo origin/main
 cd ../oss-platform-team-demo
+unset OSP_PLATFORM_DIR
 just install-tools
-just inspect-team-state
 ```
 
-Compare `target` with the authorised lab's `kube-system` UID. Stop on a mismatch or if
-`demo-orbit` is occupied. Any other name needs a new review. Use this same worktree
-in all rehearsal terminals with `OSP_PLATFORM_DIR` unset.
+Use this worktree with `OSP_PLATFORM_DIR` unset in all three Teams terminals. A new
+worktree has no local `.env`. Check `OSS_PLATFORM_SERVER` and `OSS_PLATFORM_REMOTE_DIR`
+against the [workstation settings](../.env.example) before connecting. Keep those
+settings on the workstation. Run `just inspect-team-state` and compare `target` with
+the authorised lab's `kube-system` UID. Stop on a mismatch or if `demo-orbit` is occupied.
+
+Check the [workstation tools and logins](osp-cli.md#before-you-begin), including the
+owner's GitHub login, `just install-desk-tools` and `just login-occ`. Reuse the full
+demo's `just open-tunnels` session, or start `just open-portal` for a standalone
+rehearsal. Open the tunnel before signing in and keep just one session on these ports.
 
 A few minutes before the show, start `just serve-teams --lab <authorised-UID>` in
 a private terminal. In another, start `just run-demo teams` and wait at the prompt
@@ -110,8 +125,9 @@ Report actual completion separately. Never use a stale full snapshot for recover
 
 ### CLI rehearsal
 
-After full cleanup, stop the companion. Start it again for a fresh authorised session
-on the **same lab target** in the same clean worktree. Pair the browser again.
+After full cleanup, stop the companion. Start `just serve-teams --lab <authorised-UID>`
+again for a fresh authorised session on the **same lab target** in the same clean
+worktree. Pair the browser again.
 Run `just run-demo teams cli` as the observer. In a third
 terminal, submit the following commands at the matching cues. Compare the paired portal
 table, API response and CLI at each stage. Check that the new namespace UID differs.

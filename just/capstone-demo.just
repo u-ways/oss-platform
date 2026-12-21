@@ -52,7 +52,7 @@ import-image *args:
 drill-capstone *args:
     @scripts/on-server.sh {{ recipe_name() }} "$@"
 
-# Platform verify, golden path, team lifecycle, drill and a full verify into one report
+# Platform verify, golden path, teams controller proof, drill and a full verify into one report
 [arg("confirm", long="confirm", pattern="yes|no")]
 [arg("rebuild", long="rebuild", pattern="yes|no")]
 [group('capstone')]
@@ -66,7 +66,7 @@ prove-capstone rebuild="no" confirm="no":
 record-evidence:
     @scripts/capstone-demo/capstone.sh record-evidence
 
-# Reset production to the demo's start state, check every UI through its tunnel, run the fast layers
+# Reset production to the demo's start state, check the tunnelled UIs and run the fast layers
 [group('capstone')]
 [group('workstation')]
 prepare-demo:

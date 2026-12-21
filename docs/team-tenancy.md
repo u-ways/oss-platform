@@ -1,20 +1,18 @@
 # Team tenancy
 
-Teams as code (OpenSpec change `add-team-tenancy`): each team is one file in [`teams/`](../teams/),
-`just apply-teams` publishes the whole folder as one snapshot, and a small controller in the
-cluster turns that snapshot into OpenChoreo tenancy every 10 seconds: a control-plane namespace
-with environments, a pipeline and a team project, release bindings that give every project one
-cell per environment with the team's quota and default-deny ingress, an access binding, and a
-ThunderID group. Why a controller rather than a recipe is in
-[ADR 013](adr/013-reconcile-teams-with-a-small-in-cluster-controller.md); the team file format and
-the names tools derive from it are in [`teams/README.md`](../teams/README.md).
+Each team has [one declaration](../teams/README.md). The [portal view and CLI](#team-journey)
+prepare it for review. After merge, `just apply-teams` publishes the whole folder as one
+snapshot. Every ten seconds the [teams controller](adr/013-reconcile-teams-with-a-small-in-cluster-controller.md)
+reconciles that snapshot with OpenChoreo, Kubernetes and ThunderID.
+[ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md) limits the
+exception to the reviewed lab team and its removal.
 
 | Path | Holds |
 | --- | --- |
 | [`teams/`](../teams/) | one `<name>.yaml` per team, [`team.schema.json`](../teams/team.schema.json) (the public contract) and the README |
 | [`platform/team-tenancy/controller/teams_controller/`](../platform/team-tenancy/controller/teams_controller/) | the controller: model, source checks, desired objects, observation, planning, the Kubernetes and ThunderID adapters, reporting |
 | [`platform/team-tenancy/`](../platform/team-tenancy/) | namespace, RBAC, admission policies, the agent quota role, the `team-project` type, the Deployment, its network policy and configuration, the ServiceMonitor and the demo users |
-| [`scripts/team-tenancy/`](../scripts/team-tenancy/) | one script per recipe, `render-source.sh`, `verify_teams.py`, `test_team_tenancy.py`, `idp_admin.py` and `ttlib.py` |
+| [`scripts/team-tenancy/`](../scripts/team-tenancy/) | the workstation [view](../scripts/team-tenancy/view/) and [API](../scripts/team-tenancy/serve_teams.py), [file changes](../scripts/team-tenancy/team_changes.py), [live inventory](../scripts/team-tenancy/team_state.py), publication and verification recipes |
 | [`tests/team-tenancy/`](../tests/team-tenancy/) | unit tests with fake Kubernetes and ThunderID servers, golden files, the shared valid and invalid team examples, the recorded ThunderID calls, and bats tests per script |
 | `versions.env` (`# --- team-tenancy ---`) | the controller image (upstream Python, by digest) and the probe image of the live proof |
 
@@ -59,20 +57,21 @@ the labels, not the name, carry the namespace and project.
 ## Team journey
 
 Both clients use [the same workstation API](../scripts/team-tenancy/serve_teams.py).
-The API writes one declaration locally. The controller reconciles only the published
-snapshot. Here is a complete ordinary change for an empty team called `billing`.
+Finish one request in a checkout before starting the next. The example below creates
+an empty team called `billing` and removes it in a second pull request.
 
 ### Open Teams
 
-1. Start with the [workstation tools and logins](osp-cli.md#before-you-begin), a branch
-   based on updated `main` and a working server connection. Run `just verify-teams`.
-   Before first use, the platform operator rolls out the reviewed portal configuration
+1. On an existing platform, the operator first rolls out the reviewed portal configuration
    with `just install-openchoreo control-plane` and the updated ThunderID client with
-   `just install-team-tenancy` in an authorised maintenance window.
+   `just install-team-tenancy` in an authorised maintenance window. Start with the
+   [workstation tools and logins](osp-cli.md#before-you-begin), a branch based on updated
+   `main` and a working server connection. Run `just verify-teams`.
 2. Run `just serve-teams` in a private terminal in this checkout. Leave it running.
    The CLI uses an owner-only Unix socket. Run `just run-osp team list --live --format json`
    from the same checkout. An unavailable live source fails the request.
-3. With `just open-portal` running, sign in to [OpenChoreo](http://openchoreo.localhost:8180).
+3. With `just open-portal` or the default `just open-tunnels` session running, sign in to
+   [OpenChoreo](http://openchoreo.localhost:8180).
    Open **Create → Import to Catalog → Support → Teams**. Leave the import form blank.
    **Support → Teams** also appears on the [catalogue graph](http://openchoreo.localhost:8180/catalog-graph).
    The link opens a separate workstation tab at `http://127.0.0.1:8765/`. **Back to
@@ -88,15 +87,17 @@ snapshot. Here is a complete ordinary change for an empty team called `billing`.
    then submit. Alternatively run
    `just run-osp team create billing --display-name Billing --codeowner u-ways`.
    `POST /api/teams` validates the candidate set with `just validate-teams` and
-   prepares `teams/billing.yaml`. Review the diff and **Awaiting review** in both
-   clients. `osp team list` already sees the local file. Choose a name whose file
+   prepares `teams/billing.yaml`. Check the diff in the submitting client and
+   **Awaiting review** in both. `osp team list` already sees the local file. Choose a name whose file
    Git can track. For example, the credential exclusion for `kubeconfig.yaml` also
    keeps that name out of the server sync.
 2. Open a [pull request](../teams/README.md#adding-changing-or-removing-a-team) for
-   the one file. After review, green checks and merge, the operator runs
-   `just plan-teams` from updated `main`. Check for the single intended creation,
-   then run `just apply-teams`. The companion never commits or publishes ordinary changes.
-3. Refresh Teams or `osp team list --live`. Compare the hash with `just show-team-status --json`.
+   the one file. After review, green checks and merge, refresh Teams. The operator
+   runs `just plan-teams` from a clean, updated `main`. Stop on **Held**, **Failed** or
+   an unexpected action. For the single intended creation, run `just apply-teams`
+   from that same checkout. The companion never commits or publishes ordinary changes.
+3. Compare `hash` in `just run-osp team list --live --format json` with `source.hash`
+   in `just show-team-status --json`. The portal shows the first 12 characters.
    `just run-kubectl -n oss-platform-teams logs deployment/teams-controller` shows
    `action=create kind=Namespace name=team-billing team=billing`. **Reconciling**
    includes the wait for a fresh pass, the three cells and Ready release bindings.
@@ -105,15 +106,19 @@ snapshot. Here is a complete ordinary change for an empty team called `billing`.
    three environments in OpenChoreo. The ThunderID console shows group `team-billing`.
    OpenChoreo's portal still lacks ThunderID Group synchronisation. The Teams
    view reads this evidence through the API.
-5. With the team still empty, choose **Delete**, check `team-billing`, type `billing`,
-   preview and confirm. The [CLI](osp-cli.md#request-a-team-change) equivalent is
+5. Start a new branch from updated `main` in the same worktree. With the team still empty,
+   choose **Delete**, check `team-billing`, type `billing`, preview and confirm.
+   The [CLI](osp-cli.md#request-a-team-change) equivalent is
    `just run-osp team delete billing --confirm billing`. `DELETE /api/teams/billing`
    is bound to the displayed revision. A replacement, members, Components, other
-   projects, unexpected resources or incomplete checks prevent removal. The three
-   seeded teams are permanent.
-6. Review the file removal in its own pull request. Recheck the live row before
-   publication. After merge, run `just plan-teams` and `just apply-teams` from
-   updated `main`. Look for `action=remove kind=Namespace name=team-billing` in
+   projects, unexpected resources or incomplete checks block the request. Neither
+   client lets you remove the three seeded teams.
+6. Review the file removal in its own pull request. After merge, refresh Teams in
+   the requesting checkout to recheck the team's identity and eligibility. Stop if
+   the refresh fails or the request has changed. Only **Awaiting review** is ready
+   for the operator's plan and publication checks in step 2. The full snapshot
+   publisher does not repeat these client checks.
+7. Look for `action=remove kind=Namespace name=team-billing` in
    the log. **Deleting** includes termination. Wait for the recorded cells, access,
    group and namespace to disappear. Refresh the portal, API and CLI. Check the
    namespace picker and `just verify-teams` for agreement.
@@ -146,10 +151,11 @@ force publication, approve a bulk removal or restore a stale snapshot to recover
 
 ### Publishing
 
-Publish from an up-to-date `main` after review: the server's copy of the tree comes from the
-workstation's working tree and carries no git history, so nothing on the server can tell a merged
-file from a local edit. `teams-in-sync` fails, naming the team, when the working tree renders to a
-different snapshot than the published one.
+For ordinary changes, publish only from a clean, updated `main` after review and merge.
+Check `just plan-teams` first. The server receives the entire working tree without git
+history and cannot distinguish a merged file from a pending edit. `teams-in-sync`
+names missing or extra teams. For edits that keep the same names it reports a
+difference between the local and published hashes.
 
 `just apply-teams` validates with the controller's model only (the server has no check toolchain)
 and refuses an empty folder. Publishing a snapshot other than the one already published clears any
@@ -158,22 +164,28 @@ snapshot has the same content.
 
 ### The guards
 
-The controller never changes anything it did not create: only `team-*` namespaces and access
-bindings that carry the label `app.kubernetes.io/managed-by=oss-platform-teams` or the annotation
-`oss-platform.dev/team`, and `team-*` groups whose description starts with
-`managed-by=oss-platform-teams;`. A same-named namespace or group of a declared team is adopted.
-A team counts as orphaned when any of its namespace, access binding or group is left and the team
-is not in the snapshot. Removals pass these guards, in order:
+The Teams API refuses a new name if its namespace, access binding or group already
+exists. For a team already in the published snapshot, the controller can adopt a
+same-named namespace or group and reconcile its access binding.
+
+When a team leaves the snapshot, only managed `team-*` resources qualify for removal.
+Namespaces and access bindings need the label `app.kubernetes.io/managed-by=oss-platform-teams`
+or the annotation `oss-platform.dev/team`. A group's description must start with
+`managed-by=oss-platform-teams;`. Any one of these managed resources makes the absent
+team an orphan. After the source and reference checks pass, the controller can
+continue revoking access for orphans whose namespace is already terminating.
+The remaining guards govern the start of a new removal.
 
 1. **Hard stop.** A missing, unreadable, hash-mismatched, invalid or empty snapshot stops the pass
    before any change anywhere (`stopped: source-unavailable`, `source-unreadable`,
    `source-hash-mismatch`, `source-invalid`, `source-empty`), and so does a missing reference
    pipeline or environment (`stopped: reference-missing`).
-2. **Incomplete observation.** No removal when a list failed in this pass (`deferred: observation-incomplete`).
-3. **ThunderID down.** No group change and no removal (`deferred: idp-unavailable`); the Kubernetes
-   objects of the declared teams are still reconciled.
-4. **Mass removal.** More than two orphans: none is removed (`blocked: mass-delete`, with a warning
-   Event) until `just approve-team-removal <hash>` approves that exact published snapshot.
+2. **Incomplete observation.** A failed list defers new removals (`deferred: observation-incomplete`).
+3. **ThunderID down.** No group change or new removal (`deferred: idp-unavailable`).
+   The controller still reconciles Kubernetes objects for declared teams.
+4. **Mass removal.** More than two new candidates block all new removals
+   (`blocked: mass-delete`, with a warning Event) until `just approve-team-removal <hash>`
+   approves that exact published snapshot.
 5. **Components.** A team with Components, or whose Components cannot be counted, is held
    (`held: 1 component`).
 6. **Rate limit.** One removal starts per pass, in name order; the rest are `deferred: rate-limit`.
@@ -197,19 +209,23 @@ The controller then removes one team per pass. Publishing another snapshot needs
 
 ### Troubleshooting by outcome
 
+The publication steps below are for operators following [Publishing](#publishing).
+During a lab rehearsal or interrupted request, follow [recovery](#approved-lab-and-recovery)
+before considering any further publication.
+
 | Outcome or state | Meaning | What to do |
 | --- | --- | --- |
-| `converged` | Nothing to change | Nothing |
-| `applied` | The pass changed something; the action log lists what | Nothing |
-| `partial` | A list or a write failed; removals were skipped | Read the `errors` in `just show-team-status --json` and the `action=error` log lines |
-| `stopped: source-unavailable` | `teams-source` or its key is missing | `just apply-teams` |
-| `stopped: source-unreadable`, `source-hash-mismatch` | The ConfigMap was edited by hand | `just apply-teams` (it rewrites both) |
-| `stopped: source-invalid` | A team in the snapshot breaks a rule (named in the detail) | Fix the file, `just validate-teams`, then `just apply-teams` |
+| `converged` | The pass took no action | Check each team's state and any removal holds, deferrals or blocks in `just show-team-status` |
+| `applied` | The pass changed something | Check the action log and live state for readiness or final absence |
+| `partial` | A list or write failed, or the pass ran out of time. Other actions can still succeed | Check team states, `errors` in `just show-team-status --json` and the `action=error` log lines |
+| `stopped: source-unavailable` | The controller could not read `teams-source` or its key is missing | Check the error and restore read access. Republish only if the source is missing |
+| `stopped: source-unreadable`, `source-hash-mismatch` | The snapshot cannot be decoded or its hash differs | Investigate the change before republishing the reviewed snapshot |
+| `stopped: source-invalid` | A team in the snapshot breaks a rule (named in the detail) | Correct the file through review, run `just validate-teams` and publish from updated `main` |
 | `stopped: source-empty` | The snapshot lists no team | Publish the real folder with `just apply-teams` |
 | `stopped: reference-missing` | The reference pipeline or one of its environments is gone from `default` | `just install-openchoreo defaults` |
-| `idp: unavailable` | ThunderID did not answer | Check `kubectl -n thunder get pods`; removals resume once it answers |
-| `terminating` | The team namespace is being deleted (by hand) | Wait; the controller recreates it once it is gone |
-| `project-type-mismatch` | A project in the team namespace does not use `team-project` (made before the policy) | Recreate the project with type `team-project` |
+| `idp: unavailable` | ThunderID did not answer | Check `just run-kubectl -n thunder get pods`. New removals wait for recovery |
+| `terminating` | A still-declared team's namespace is being deleted | Wait for the controller to recreate it after termination |
+| `project-type-mismatch` | The controller leaves a project with a different type alone | Inspect the project and its workloads with the operator. Plan a reviewed migration to type `team-project` |
 | `held`, `deferred`, `blocked` | A guard holds a removal | See [The guards](#the-guards) |
 
 ### Creating projects
@@ -228,8 +244,8 @@ every binding to the project's latest release, so a hand-made pin is replaced.
 `just create-demo-users` creates `platform-dev@example.org`, `payments-dev@example.org` and
 `catalogue-dev@example.org` (type `openchoreo-user`) when they do not exist, with passwords
 generated per cluster into the Secret `oss-platform-teams/team-demo-users`; it prints no password.
-`just show-demo-password payments-dev` prints one. They are lab identities with no rights beyond
-their team.
+`just show-demo-password payments-dev` prints one. The [team binding](#how-a-team-becomes-tenancy)
+grants these lab users developer access in their team and cluster-wide read access.
 
 ## Installation and configuration
 
@@ -371,13 +387,11 @@ fails `unchanged` alone; the Kubernetes-only checks still answer during a Thunde
 Steps 13 and 14 of the design run as one step: the log checks come before the restart, because a
 restart starts a new log.
 
-Suggested capstone mapping for `add-capstone-demo` (it owns the matrix): `GAP-reconcile` and
-`GAP-4` → `drift-repaired`, `source-outage-stop`, `mass-removal-blocked`, `removal-rate-limited`;
-`RUB-T4`, `AREA-automation` and `AREA-4` → `controller-ready`, `action-log`, `team-appears-30s`,
-`team-disappears-30s`; `RUB-I-consistency` → `teams-in-sync`, `groups-in-sync`, `portal-groups`;
-`OPT-tenancy` → `authz-allow`, `authz-deny`, `cell-isolation`, `cell-quota`; `AREA-3` →
-`teams-in-sync`. Separate `evidence.teams-portal` and `evidence.teams-cli` recordings
-cover the client journeys. `evidence.teams-browser` remains a manual observation.
+The [capstone map](capstone.md#requirement-areas) uses this controller proof for
+`AREA-4`. The [two client rehearsals](demo-script.md#team-walkthrough) supply separate
+`evidence.teams-portal` and `evidence.teams-cli` recordings for the interface and
+integration evidence in `AREA-5`, `AREA-6` and the [expected outputs](capstone.md#expected-outputs).
+`evidence.teams-browser` remains a manual observation.
 
 ### Isolated client rehearsal
 

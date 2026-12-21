@@ -13,10 +13,7 @@ from osp.settings import (
     DESK_TOOLS_RECIPE,
     DOCTOR_BUDGET,
     DOCTOR_SSH_BUDGET,
-    LOGIN_RECIPE,
     MIN_GH_VERSION,
-    TEAMS_APPLY_RECIPE,
-    TEAMS_STATUS_RECIPE,
     TUNNEL_RECIPE,
     Settings,
 )
@@ -193,10 +190,6 @@ class Doctor:
             ns, project = teams.namespace(team.name), teams.project(team.name)
             requests += [Authz("component:create", ns, project), Authz("component:view", ns, project)]
         decisions = oc.evaluate(requests)
-        publish = (
-            f"publish the teams with `{TEAMS_APPLY_RECIPE}`, check `{TEAMS_STATUS_RECIPE}`, "
-            f"then run `{LOGIN_RECIPE}` again so the token carries the new group"
-        )
         rows = []
         for index, team in enumerate(known):
             write, read = decisions[2 * index], decisions[2 * index + 1]
@@ -208,9 +201,7 @@ class Doctor:
                 missing = False
             if missing:
                 rows.append(
-                    CheckRow(
-                        f"team {team.name}", "warn", f"{ns} or its project is missing", f"run `{TEAMS_APPLY_RECIPE}`"
-                    )
+                    CheckRow(f"team {team.name}", "warn", f"{ns} or its project is missing", teams.PUBLICATION_HINT)
                 )
                 continue
             member = self.subject.lower() in {m.lower() for m in team.members}
@@ -218,7 +209,9 @@ class Doctor:
                 # Listed in the team file but without access: the team (or the membership) is not published yet,
                 # or the token predates it.
                 rows.append(
-                    CheckRow(f"team {team.name}", "warn", f"access none in {ns}, but teams/ lists you", publish)
+                    CheckRow(
+                        f"team {team.name}", "warn", f"access none in {ns}, but teams/ lists you", teams.ACCESS_HINT
+                    )
                 )
                 continue
             rows.append(CheckRow(f"team {team.name}", "ok", f"access {access} in {ns}"))
@@ -227,7 +220,7 @@ class Doctor:
                 if row.status == "ok":
                     row.status, row.hint = (
                         "warn",
-                        f"no team grants write access; add yourself to a team's members in teams/, then {publish}",
+                        f"No team grants write access. Request membership via a pull request and {teams.ACCESS_HINT}",
                     )
         self.rows.extend(rows)
 

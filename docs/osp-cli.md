@@ -6,16 +6,18 @@ records the owning team, registers the app with OpenChoreo in the team's project
 runs. It also creates, lists and removes empty teams through the workstation Teams API,
 lists apps, moves an app between teams, checks descriptors offline and diagnoses the workstation.
 
-App commands run on your workstation with your own GitHub and OpenChoreo logins.
-Team requests use a private local socket. The CLI keeps no state. Each step checks the real
-state first, so re-running a command resumes where it stopped. The behaviour is
-specified in the `osp-cli` OpenSpec capability; the decisions are in
-[ADR 014](adr/014-register-apps-through-the-openchoreo-api-with-the-callers-own-login.md) and
-[ADR 015](adr/015-register-each-app-as-a-component-in-its-teams-project.md).
+App commands use your GitHub and OpenChoreo logins. Team requests use a private local
+socket. The CLI keeps no state. The Teams companion records pending changes and checks
+the live state on each retry. See the [CLI specification](../openspec/specs/osp-cli/spec.md),
+[ADR 014](adr/014-register-apps-through-the-openchoreo-api-with-the-callers-own-login.md),
+[ADR 015](adr/015-register-each-app-as-a-component-in-its-teams-project.md) and the
+[ADR 017 lab exception](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md).
 
 ## Before you begin
 
-On the workstation, from a checkout of this repository:
+Start in a checkout of this repository on the workstation. For team commands alone,
+install the tools with `just install-tools` and follow [Request a team change](#request-a-team-change).
+For app commands or a full demo rehearsal, complete the following checks.
 
 1. `just install-tools` installs the pinned check tools, uv included.
 2. Log in to GitHub with the owner account (`gh auth login`). `osp` reads that account's token with
@@ -26,7 +28,7 @@ On the workstation, from a checkout of this repository:
 4. Open the tunnels in another terminal: `just open-tunnels openchoreo` (the API and portal), or
    `just open-portal` (also the observer and the apps gateway).
 5. `just login-occ` signs you in to OpenChoreo in the browser; `osp` reuses that login.
-6. `osp doctor` checks all of the above.
+6. `just run-osp doctor` checks the workstation from this checkout, even before you install `osp`.
 
 Your identity needs membership of a team's group (`team-<team>`, listed as `members` in
 `teams/<team>.yaml`) to register apps for that team.
@@ -72,9 +74,10 @@ the `uv_build` backend resolve from PyPI at install time. For the locked version
 Every command takes `--format table|json`, `-v`/`-vv` and `--platform-dir`, written after the
 command: `osp app list --format json -v`. `osp <command> --help` shows an example.
 
-`osp` reads teams from the checkout it runs in (or `--platform-dir`, or `OSP_PLATFORM_DIR`). The
-cluster reads the snapshot that `just apply-teams` publishes, so a team edited but not yet applied
-shows up as a missing namespace or project.
+`--platform-dir` selects the checkout, followed by `OSP_PLATFORM_DIR` and then the nearest
+checkout. Plain `osp team list` reads its files, including unpublished edits. The live list
+and both team writes use that checkout's Teams API. A local team can appear in the offline
+list before the controller has received its declaration.
 
 ### List teams
 
@@ -91,7 +94,8 @@ platform   Platform      team-platform   platform   @u-ways
 
 ### Request a team change
 
-Start `just serve-teams` in a private terminal in the same checkout. Leave it running.
+Start on a branch based on updated `main`. Run `just serve-teams` in a private terminal
+and leave it running. Use `just run-osp` in place of `osp` below to run from the checkout.
 The signed-in portal [links to a paired Teams view](team-tenancy.md#team-journey).
 The CLI reaches the same API through an owner-only socket under
 `~/.local/state/oss-platform/teams/`. No browser pairing, GitHub token or OpenChoreo
@@ -106,7 +110,8 @@ osp team create billing --display-name Billing --codeowner u-ways
 Both writes show the namespace, phase, next action and one-file diff. A dry run validates
 the proposal without editing or publishing. **Awaiting review** means the local file has
 changed. Follow the [review and publication steps](team-tenancy.md#team-journey).
-After publication, refresh the live list until the team is **Ready**.
+After publication, refresh the live list until the team is **Ready**. To remove it,
+start a new branch from updated `main` in the same checkout while the team is still empty.
 
 ```bash
 osp team delete billing --confirm billing --dry-run
@@ -120,7 +125,8 @@ the observed result. A stale revision, unavailable inventory or blocked change f
 with a hint on stderr. The CLI never prompts or silently falls back to local files.
 
 Only the [explicitly authorised lab](demo-script.md#team-walkthrough) can publish
-`demo-orbit` and its removal directly. Check `mode` and `target` in the live list first.
+`demo-orbit` and its removal directly. Check `mode` and `target` with
+`osp team list --live --format json`. The table shows name, namespace, phase and reason.
 
 ### Create an app
 
@@ -373,14 +379,20 @@ request. Timestamps are Unix seconds. The browser's pairing token is separate.
 
 ## Troubleshooting
 
+For an unpublished team or membership, inspect `just show-team-status` first. Follow the
+[review and publication process](../teams/README.md#adding-changing-or-removing-a-team).
+`just apply-teams` publishes the whole folder. Never run it from a checkout with
+pending edits or during [lab recovery](team-tenancy.md#approved-lab-and-recovery).
+
 | Symptom | Likely cause | Action |
 | --- | --- | --- |
 | `Teams API is unavailable` | No companion in this checkout | Check `--platform-dir`, then start `just serve-teams` there |
 | `cannot reach the OpenChoreo API` | The tunnel is closed | `just open-tunnels openchoreo`, then `osp doctor` |
 | `does not identify itself as an OpenChoreo API` | Something else listens on the API's port, or `OSP_OPENCHOREO_URL` is wrong | Close it, or unset the variable; no token was sent |
 | `no valid OpenChoreo credential` | No occ login, or it expired and occ could not refresh it | `just login-occ` |
-| `permission denied in team-<team>` | Your identity is not in the group `team-<team>`; the hint names the denied actions | Ask to be added to `members` in `teams/<team>.yaml` (then `just apply-teams`) |
-| `permission denied` for every action of a team you are in | The team, or your membership, is not published yet, or your token predates it | `just apply-teams`, `just show-team-status`, then `just login-occ` again (the doctor warns `access none ... but teams/ lists you`) |
+| `permission denied in team-<team>` | Your group lacks the requested access | Check the denied actions. Request any missing membership through a pull request for `teams/<team>.yaml` |
+| `permission denied` for every action of a team you are in | Membership is pending or your token predates it | Confirm group reconciliation with the operator. Refresh `OSP_OPENCHOREO_TOKEN` if set, or unset it and run `just login-occ` |
+| Team project has the wrong type | The controller leaves that project alone | Ask the operator to check [`project-type-mismatch`](team-tenancy.md#troubleshooting-by-outcome) |
 | `an open pull request from another repository uses osp's branch name` | Someone opened a fork pull request from `osp/ownership-<team>` | Close it (osp did not open it); re-run |
 | `changes more than the ownership records` | Something else was pushed to `osp/ownership-<team>` | Remove those changes from the branch, or close the pull request; re-run |
 | `the GitHub token belongs to ...` | `GH_TOKEN` is another account's | Unset `GH_TOKEN`, or set it from `gh auth token --user u-ways` |
@@ -390,6 +402,6 @@ request. Timestamps are Unix seconds. The browser's pairing token is separate.
 | `CrashLoopBackOff` after the identity settings | The service exits on start, often a wrong `OIDC_*` value | Check the Workload's env and the pod's logs (portal or `occ`) |
 | `ImagePullBackOff` | The image is private or missing | Make the package public; check the tag |
 | `exceeded quota` on the Component | The team reached `quota.components` | Delete an unused app, or raise the quota in the team file |
-| `namespace team-<team> or its project ... does not exist` | The team is not applied yet | `just apply-teams`, then `just show-team-status` |
+| `namespace team-<team> or its project ... does not exist` | The team awaits review, publication or reconciliation | Check `osp team list --live` and `just show-team-status`. Retry registration once the team is Ready |
 | `claimed by team <other>` | Another team owns the repository | `osp app owner set <app> --team <team>` |
 | `exists but is not managed by osp` | A Component or Workload of that name was made by hand | Pick another name, or remove it |

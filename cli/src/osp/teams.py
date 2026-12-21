@@ -14,9 +14,18 @@ from ruamel.yaml.error import YAMLError
 
 from osp.errors import OspError
 from osp.naming import handle_problem, team_name_problem
+from osp.settings import LOGIN_RECIPE, TEAMS_APPLY_RECIPE, TEAMS_PLAN_RECIPE, TEAMS_STATUS_RECIPE
 
 PROJECT_TYPE = "team-project"
 PIPELINE = "default"
+PUBLICATION_HINT = (
+    f"check `{TEAMS_STATUS_RECIPE}`. After review and merge, the operator checks `{TEAMS_PLAN_RECIPE}` "
+    f"from updated `main` and runs `{TEAMS_APPLY_RECIPE}` there only if the plan matches the reviewed change."
+)
+ACCESS_HINT = (
+    f"{PUBLICATION_HINT} Wait for membership reconciliation. "
+    f"Refresh `OSP_OPENCHOREO_TOKEN` if set, or unset it and run `{LOGIN_RECIPE}`."
+)
 
 
 @dataclass(frozen=True)
