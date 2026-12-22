@@ -183,8 +183,10 @@ by `just render-capstone`; `just check` fails when they drift.
 - **Team lifecycle.** The portal links to a paired workstation view. It shares the Teams API
   with `osp`. A normal change awaits review of one file. The timed run needs the
   [ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md) exception and
-  an authorised lab. The signed-in browser path and both live rehearsals remain unproven
-  until observed. Historical controller timings cover the independent tenancy suite.
+  an authorised lab. The [live preview](team-tenancy.md#live-preview) confirmed
+  signed-in navigation, matching team lists and matching create previews. Both clients
+  still need a live run from submission to verified cleanup. Historical controller
+  timings cover the independent tenancy suite.
   OpenChoreo v1.3.3 still omits ThunderID groups (`team-tenancy.portal-groups` SKIP).
 - **Course vocabulary.** The team operator is the teams controller working with OpenChoreo.
   ThunderID supplies identity and GHCR serves images anonymously.
