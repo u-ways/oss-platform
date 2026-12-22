@@ -1,6 +1,8 @@
 import type { PortalContext, PortalHost, PortalProps, PortalResult, PortalSource } from '../contract'
+import { requestsOf, windowEnd } from './analysis'
+import { canaryOf } from './canary'
 import { name, timestamp } from './fields'
-import { bindingOf, componentOf, treeOf, warningsOf } from './resources'
+import { analysisOf, bindingOf, componentOf, linkedAnalysis, treeOf, warningsOf } from './resources'
 import type { Binding, Resource, Warning } from './resources'
 
 type Observation = {
@@ -14,6 +16,8 @@ export type Investigation = {
   binding?: Binding
   resources: Resource[]
   warnings: Warning[]
+  analysis?: ReturnType<typeof linkedAnalysis>
+  traffic?: ReturnType<typeof requestsOf>
 }
 
 export function validSelection(scope: PortalContext) {
@@ -70,10 +74,22 @@ export async function investigate(
   if (result.component) {
     const binding = await read('binding', data => bindingOf(data, scope))
     result.binding = binding
-    if (binding?.release) {
+    if (binding?.release && !binding.pending) {
       result.resources = await read('tree', data => treeOf(data, scope, binding)) ?? []
       if (view === 'diagnostics' && result.resources.length) {
         result.warnings = await read('events', data => warningsOf(data, result.resources)) ?? []
+      }
+      if (view === 'canary' && scope.environment === 'production' && result.component.rolloutService) {
+        const canary = canaryOf(result.resources)
+        if (canary?.candidate) {
+          const { rollout, candidate } = canary
+          result.analysis = linkedAnalysis(rollout, result.resources, binding) ??
+            await read('analysis', data => analysisOf(data, rollout, binding))
+          const end = result.analysis && windowEnd(result.analysis)
+          if (end) {
+            result.traffic = await read('metrics', data => requestsOf(data, rollout.namespace, candidate.hash, end))
+          }
+        }
       }
     }
   }

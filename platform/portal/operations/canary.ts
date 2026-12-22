@@ -1,6 +1,7 @@
 import { one } from './fields'
 import { parentOf, rolloutOf } from './resources'
 import type { Resource } from './resources'
+import type { Investigation } from './read'
 
 function revisionOf(hash: string, rollout: Resource, nodes: Resource[]) {
   const set = one(nodes.filter(node => node.kind === 'ReplicaSet' &&
@@ -10,12 +11,13 @@ function revisionOf(hash: string, rollout: Resource, nodes: Resource[]) {
   const pods = nodes.filter(node => node.kind === 'Pod' && parentOf(node, 'ReplicaSet', nodes) === set)
   const active = pods.filter(pod => !pod.terminating)
   const observedReady = active.filter(pod => pod.podReady === 'True').length
-  const counted = active.length > 0 && active.every(pod => pod.podReady)
+  const unready = active.filter(pod => pod.podReady === 'False').length
+  const counted = active.length > 0 && active.every(pod => pod.podReady) &&
+    (set.replicas === undefined || set.replicas === active.length)
   const conflict = pods.some(pod => pod.hash && pod.hash !== hash) ||
     (set.replicas !== undefined && active.length > set.replicas) ||
     (set.ready !== undefined && (observedReady > set.ready ||
-      (set.replicas !== undefined && set.ready > set.replicas) ||
-      (counted && set.replicas === active.length && observedReady !== set.ready)))
+      (set.replicas !== undefined && set.ready + unready > set.replicas)))
   if (conflict || set.terminating) return { hash }
 
   return {
@@ -34,6 +36,22 @@ export function canaryOf(nodes: Resource[]) {
   return {
     rollout, progress,
     stable: stable ? revisionOf(stable, rollout, nodes) : undefined,
-    candidate: current && current !== stable ? revisionOf(current, rollout, nodes) : undefined,
+    candidate: current && stable && current !== stable ? revisionOf(current, rollout, nodes) : undefined,
   }
+}
+
+export type Canary = NonNullable<ReturnType<typeof canaryOf>>
+
+export function recoveryOf({ progress, rollout, stable, candidate }: Canary, { binding, sources }: Investigation) {
+  if (!progress.aborted) return undefined
+  const target = rollout.desired
+  const restored = target !== undefined && target > 0 &&
+    stable?.ready === target && stable.replicas === target &&
+    candidate?.replicas === 0 && candidate.pods === 0 &&
+    (rollout.replicas === undefined || rollout.replicas === target) &&
+    (rollout.ready === undefined || rollout.ready === target)
+  const unchanged = !!(binding?.reconciled && binding.updated && progress.abortedAt &&
+    binding.updated < progress.abortedAt && sources.binding?.observedAt &&
+    sources.binding.observedAt >= progress.abortedAt)
+  return { restored, unchanged }
 }

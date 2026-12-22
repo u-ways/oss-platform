@@ -21,6 +21,7 @@ export function ReleaseLink(props: ViewProps) {
   return <div className="osp-row">
     <span className="osp-muted">Bound release</span>
     {release && href ? <a href={href}>{release}</a> : <span>{release ?? 'Unconfirmed'}</span>}
+    {binding?.pending && <span>Waiting for binding reconciliation. Current resources are unconfirmed.</span>}
   </div>
 }
 
@@ -36,7 +37,8 @@ export function EvidenceLinks(props: ViewProps & { resource?: string }) {
         <a className="osp-button" key={view} href={href}>Open {view}</a>)}
     </div>
     <small className="osp-muted">
-      {links.every(link => link.range === '10m') ? 'Opens the last 10 minutes. ' : 'Set the time range around the observation. '}
+      {links.every(link => link.range === '10m')
+        ? 'Opens the last 10 minutes. Adjust for earlier evidence. ' : 'Set the time range around the observation. '}
       Filter by {props.resource ?? props.context.component} in {props.context.environment}.
     </small>
   </div>

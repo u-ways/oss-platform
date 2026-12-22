@@ -1,4 +1,5 @@
 import type { PortalContext } from '../contract'
+import { analysisStatus } from './analysis'
 import { choice, count, fields, name, one, records, timestamp } from './fields'
 import type { Fields } from './fields'
 import { observed, progressOf } from './progress'
@@ -49,15 +50,18 @@ export function bindingOf(data: unknown, scope: PortalContext) {
       spec.environment !== scope.environment || !ownedBy(spec, scope)) return undefined
 
   const generation = count(metadata.generation) ?? count(status.observedGeneration)
+  const updated = timestamp(status.lastSpecUpdateTime)
   const conditions = records(status.conditions).flatMap(item => {
     const type = choice(item.type, conditionTypes)
     const state = choice(item.status, ['True', 'False', 'Unknown'])
     const observed = count(item.observedGeneration) ?? count(status.observedGeneration)
     if (!type || !state || (generation !== undefined && observed !== generation) ||
         (item.releaseName !== undefined && item.releaseName !== spec.releaseName)) return []
+    const at = timestamp(item.lastTransitionTime)
+    const previous = !generation && !item.releaseName && updated && at && at < updated
     return [{
-      type, state, at: timestamp(item.lastTransitionTime),
-      denial: state === 'False' && name(spec.releaseName) ? rejection(item) : undefined,
+      type, state, at,
+      denial: !previous && state === 'False' && name(spec.releaseName) ? rejection(item) : undefined,
     }]
   })
   return {
@@ -65,7 +69,11 @@ export function bindingOf(data: unknown, scope: PortalContext) {
     release: name(spec.releaseName),
     conditions,
     ready: one(conditions.filter(item => item.type === 'Ready'))?.state,
-    updated: timestamp(status.lastSpecUpdateTime),
+    updated,
+    reconciled: count(metadata.generation) !== undefined && metadata.generation === status.observedGeneration,
+    pending: (generation !== undefined && status.observedGeneration !== undefined &&
+      generation !== status.observedGeneration) ||
+      conditions.some(item => item.type === 'ReleaseSynced' && item.state !== 'True'),
   }
 }
 
@@ -133,6 +141,7 @@ function resourceOf(node: Fields) {
     ready: fresh ? count(status.readyReplicas) : undefined,
     podReady: choice(ready?.status, ['True', 'False']),
     progress,
+    analysis: ref.kind === 'AnalysisRun' ? analysisStatus(status) : undefined,
     candidate: progress?.current,
     created: timestamp(node.createdAt ?? metadata.creationTimestamp),
     terminating: Boolean(metadata.deletionTimestamp),
@@ -161,6 +170,24 @@ export function rolloutOf(nodes: Resource[]) {
   return undefined
 }
 
+export function linkedAnalysis(rollout: Resource, nodes: Resource[], binding: Binding) {
+  const ref = rollout.progress?.analysis
+  const run = one(nodes.filter(node => node.kind === 'AnalysisRun' && !node.terminating &&
+    (!ref || node.name === ref.name) && node.hash && node.hash === rollout.candidate &&
+    parentOf(node, 'Rollout', [rollout]) === rollout))
+  if (!run?.analysis || (ref?.phase && ref.phase !== run.analysis.phase)) return undefined
+  if (!ref && (!binding.updated || !run.created || run.created < binding.updated)) return undefined
+  return { ...run.analysis, name: run.name }
+}
+
+export function analysisOf(data: unknown, rollout: Resource, binding: Binding) {
+  const object = fields(data)
+  const metadata = fields(object.metadata)
+  if (object.kind !== 'AnalysisRun') return undefined
+  const node = resourceOf({ ...metadata, kind: object.kind, object })
+  return node && linkedAnalysis(rollout, [node], binding)
+}
+
 export function treeOf(data: unknown, scope: PortalContext, binding: Binding) {
   const tree = fields(data)
   if (tree.bindingName !== binding.name || tree.releaseName !== binding.release) return undefined
@@ -168,10 +195,17 @@ export function treeOf(data: unknown, scope: PortalContext, binding: Binding) {
   if (!plane || !Array.isArray(plane.nodes) || plane.nodes.length > 500) return undefined
   // RenderedRelease names and ComponentRelease names are different identifiers.
   const rendered = fields(plane.renderedRelease)
+  if (!plane.renderedRelease && plane.name !== binding.name) return undefined
   if (plane.renderedRelease !== undefined &&
       (fields(rendered.metadata).namespace !== scope.namespace || !ownedBy(fields(rendered.spec), scope) ||
        fields(rendered.spec).environmentName !== scope.environment)) return undefined
-  const nodes = records(plane.nodes).map(resourceOf).filter((node): node is Resource => !!node)
+  const nodes = records(plane.nodes).filter(node => {
+    const labels = fields(fields(fields(node.object).metadata).labels)
+    return Object.entries(scope).every(([key, value]) => {
+      const label = labels['openchoreo.dev/' + key]
+      return label === undefined || label === value
+    })
+  }).map(resourceOf).filter((node): node is Resource => !!node)
   if (new Set(nodes.map(node => node.uid)).size !== nodes.length) return undefined
   return nodes
 }

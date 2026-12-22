@@ -15,7 +15,7 @@
 - [x] 2.1 Present rollout steps, revisions and readiness alongside the release link.
   Test a paused four-pod canary, a parked Deployment, ambiguous Rollouts, a missing
   service module and a development Deployment. Run `just check`.
-- [ ] 2.2 Show analysis and recovery evidence. Test idle and missing counters, a failed
+- [x] 2.2 Show analysis and recovery evidence. Test idle and missing counters, a failed
   scrape, low success rate, query errors, a pending sample, an abort and stable
   recovery with an unchanged binding. Run `just check`.
 - [ ] 2.3 Add keyboard navigation through declared and observed relationships into

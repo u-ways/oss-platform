@@ -27,7 +27,7 @@ export function DiagnosticsView(props: ViewProps) {
         {primary.denial && <a href="#osp-admission-guide">How to resolve the denial</a>}
       </> : <p>{data.binding?.ready === 'True' ? 'The binding reports Ready. ' : 'Readiness is unknown. '}
         Check the current resources and recent events before ruling out a problem.</p>}
-      <EvidenceLinks {...props} resource={primary?.resource} />
+      <EvidenceLinks {...props} resource={primary?.resource.startsWith('Pod ') ? primary.resource : undefined} />
     </section>
     {primary?.denial && <section className="osp-card" id="osp-admission-guide" tabIndex={-1}>
       <h3>Resolve the denial</h3>

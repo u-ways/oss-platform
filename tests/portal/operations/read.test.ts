@@ -121,3 +121,25 @@ test('cancelled account or environment reads settle without publishing a late re
   assert.equal(failed?.sources.component?.state, 'unavailable')
   assert.ok(!JSON.stringify(failed).includes(marker))
 })
+
+test('lags in release reconciliation do not attribute the previous tree to a new binding', async () => {
+  const newer = binding()
+  newer.metadata.generation++
+  const unsynced = binding()
+  unsynced.status.conditions.push({ ...unsynced.status.conditions[0], type: 'ReleaseSynced' })
+  for (const value of [newer, unsynced]) {
+    const { host, calls } = reader(responses({ binding: ready(value) }))
+    assert.equal((await inspect(host))?.binding?.pending, true)
+    assert.deepEqual(calls.map(item => item.source), ['component', 'binding'])
+  }
+})
+
+test('conflicting environment labels or a different rendered binding exclude the resource', async () => {
+  const foreign = { ...pod, object: { metadata: { labels: { 'openchoreo.dev/environment': 'staging' } } } }
+  const stale = tree([pod])
+  stale.renderedReleases[0].name = 'other-binding'
+  for (const invalid of [tree([foreign]), stale]) {
+    const { host } = reader(responses({ tree: ready(invalid) }))
+    assert.deepEqual((await inspect(host))?.resources, [])
+  }
+})

@@ -93,3 +93,33 @@ Counts come from the linked ReplicaSet's `status.readyReplicas`, or from visible
 pods' Ready conditions when the count is missing. Conflicting counts or ambiguous
 sets leave readiness unknown. Outside production, check the Deployment's observed
 ready count against its own `spec.replicas`.
+
+## Analysis and recovery
+
+Match the AnalysisRun to the Rollout by owner, runtime namespace and the
+candidate's `rollouts-pod-template-hash`. When the controller names a current
+background run, the name must also agree. Compare the run phase with the latest
+sample for each reported metric. A pending sample, failed scrape, low success rate
+and query error each need different follow-up. A failed measurement can still
+belong to a running analysis.
+
+The [analysis template](progressive-delivery.md#analysis) gives both an idle
+candidate and a missing request counter a success score of 1. The view requires
+independent `metrics` evidence with the same runtime namespace, candidate
+revision and one-minute window ending at the success-rate query. Only a measured
+zero establishes no candidate traffic. A share also needs a non-zero total for
+the same selection and window. For example, these are synthetic inputs.
+
+```json
+{
+  "namespace": "dp-test-payments", "revision": "c684db8f9",
+  "windowStart": "2026-12-10T13:09:00Z", "windowEnd": "2026-12-10T13:10:00Z",
+  "requests": 0, "totalRequests": 12
+}
+```
+
+After an abort the phase can remain Degraded. Check that all desired replicas
+are ready on the stable revision and the candidate has zero remaining pods.
+A draining or unready candidate still counts. The binding is a separate check.
+Its last reconciled change must predate the abort to confirm it is unchanged.
+Even restored replicas cannot establish that the release has been corrected.
