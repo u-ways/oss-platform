@@ -79,3 +79,32 @@ export function reader(results: Responses) {
   }
   return { host, calls }
 }
+
+export const development = { ...scope, environment: 'development' }
+export const deploy = ref('Deployment', 'api')
+export const set = ref('ReplicaSet', 'api-current')
+
+export function revision(number: number) {
+  return { annotations: { 'deployment.kubernetes.io/revision': String(number) } }
+}
+
+export function failingPod(name: string, reason = 'ImagePullBackOff', parent = set) {
+  return node('Pod', name, {
+    status: { containerStatuses: [{ state: { waiting: { reason, message: marker } } }] },
+  }, [parent])
+}
+
+export function developmentTree(pods: object[]) {
+  return tree([
+    node('Deployment', deploy.name, { metadata: revision(2), spec: { replicas: 1 }, status: { readyReplicas: 1 } }),
+    node('ReplicaSet', set.name, { metadata: revision(2) }, [deploy]),
+    ...pods,
+  ], development.environment)
+}
+
+export function eventFor(podName: string, reason: string, minute = '04', count = 1) {
+  return {
+    ...ref('Pod', podName),
+    events: [{ reason, type: 'Warning', count, message: marker, lastTimestamp: '2026-12-10T13:' + minute + ':00Z' }],
+  }
+}

@@ -55,3 +55,21 @@ selection. Use the displayed resource name and time to narrow a native view
 manually. A missing destination means that no scoped link is available. The
 [Rollouts dashboard](progressive-delivery.md#dashboard) and
 [Grafana](observability.md#access) have separate access arrangements.
+
+## Which failure comes first
+
+An admission rejection on the selected binding leads. A recognised constraint
+opens specific remediation in the same view. Separate dry runs also produce
+[denial events](policy-guardrails.md#reading-a-denial), so events alone cannot prove
+that the release was rejected.
+
+For a waiting pod, follow its exact parent ReplicaSet to the Deployment and
+compare revision annotations. For a production canary, compare the set's hash
+with the linked Rollout's current hash. A current pod failure takes precedence
+over a generic unready binding. The most recent corroborating warning breaks a
+tie, followed by the resource name. If the cause remains unknown, check the
+binding conditions. See [CLI troubleshooting](osp-cli.md#troubleshooting).
+
+An observed `ImagePullBackOff` suggests checking the tag and package visibility.
+Repeated warnings are grouped by pod and reason. The evidence links show when
+the native view preselects ten minutes. Adjust the window for earlier events.

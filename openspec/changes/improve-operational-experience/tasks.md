@@ -5,7 +5,7 @@
   and fixture tests in `tests/portal/operations/` for unknown and ambiguous selections,
   denied and unreachable sources, scope changes, late replies and sensitive fields.
   Run `just check`.
-- [ ] 1.2 Add the primary failure, next check and links to supporting evidence. Test
+- [x] 1.2 Add the primary failure, next check and links to supporting evidence. Test
   image pull failures, admission denials, repeated and unrelated warnings, missing
   causes and retained filters with the shell and release interfaces stubbed.
   Run `just check`.

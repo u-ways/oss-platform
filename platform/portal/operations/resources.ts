@@ -19,6 +19,25 @@ const conditionTypes = [
   'Ready', 'ResourcesReady', 'ReleaseSynced', 'ConnectionsResolved', 'ResourceDependenciesReady',
 ] as const
 
+export const constraints = [
+  'enforce-vulnerability-scanning', 'enforce-code-coverage-simple', 'enforce-falco-root-prevention',
+  'production-requires-argo-rollouts', 'ns-must-have-gk', 'protect-cell-environment-labels',
+] as const
+
+// Only a rejection reported by this binding can establish a policy failure.
+// Gatekeeper also emits FailedAdmission events for separate server dry runs.
+function rejection(item: Fields) {
+  const message = typeof item.message === 'string' ? item.message.slice(0, 4096) : ''
+  if (item.dryRun === true || /dry[ -]?run/i.test(message)) return undefined
+  const denied = choice(item.reason, ['AdmissionDenied', 'AdmissionRejected', 'FailedAdmission', 'PolicyDenied'])
+  if (!denied && !message.includes('admission webhook "validation.gatekeeper.sh" denied the request')) {
+    return undefined
+  }
+  const constraint = choice(item.constraint, constraints) ??
+    constraints.find(policy => message.includes('[' + policy + ']'))
+  return { constraint }
+}
+
 export function bindingOf(data: unknown, scope: PortalContext) {
   const raw = fields(data)
   const metadata = fields(raw.metadata)
@@ -33,8 +52,12 @@ export function bindingOf(data: unknown, scope: PortalContext) {
     const type = choice(item.type, conditionTypes)
     const state = choice(item.status, ['True', 'False', 'Unknown'])
     const observed = count(item.observedGeneration) ?? count(status.observedGeneration)
-    if (!type || !state || (generation !== undefined && observed !== generation)) return []
-    return [{ type, state, at: timestamp(item.lastTransitionTime) }]
+    if (!type || !state || (generation !== undefined && observed !== generation) ||
+        (item.releaseName !== undefined && item.releaseName !== spec.releaseName)) return []
+    return [{
+      type, state, at: timestamp(item.lastTransitionTime),
+      denial: state === 'False' && name(spec.releaseName) ? rejection(item) : undefined,
+    }]
   })
   return {
     name: binding,
@@ -85,6 +108,7 @@ function resourceOf(node: Fields) {
     .filter((parent): parent is Reference => parent?.namespace === ref.namespace)
   const annotations = fields(metadata.annotations)
   const labels = fields(metadata.labels)
+  const workload = fields(fields(object.spec).workloadRef)
   const revision = annotations['deployment.kubernetes.io/revision']
   const containers = [...records(status.initContainerStatuses), ...records(status.containerStatuses)]
   const waiting = containers.flatMap(container => {
@@ -96,6 +120,9 @@ function resourceOf(node: Fields) {
     parents,
     revision: typeof revision === 'string' && /^\d{1,15}$/.test(revision) ? revision : undefined,
     hash: name(labels['rollouts-pod-template-hash']),
+    workload: workload.kind === 'Deployment' && workload.apiVersion === 'apps/v1'
+      ? name(workload.name) : undefined,
+    candidate: name(status.currentPodHash),
     created: timestamp(node.createdAt ?? metadata.creationTimestamp),
     terminating: Boolean(metadata.deletionTimestamp),
     waiting: [...new Set(waiting)],
@@ -103,6 +130,23 @@ function resourceOf(node: Fields) {
 }
 
 export type Resource = NonNullable<ReturnType<typeof resourceOf>>
+
+export function parentOf(child: Resource, kind: Kind, nodes: Resource[]) {
+  const ref = one(child.parents.filter(parent => parent.kind === kind))
+  return ref && nodes.find(node => sameResource(node, ref))
+}
+
+export function deploymentOf(nodes: Resource[]) {
+  return one(nodes.filter(node => node.kind === 'Deployment' && !node.terminating))
+}
+
+export function rolloutOf(nodes: Resource[]) {
+  const deployment = deploymentOf(nodes)
+  const rollout = one(nodes.filter(node => node.kind === 'Rollout' && !node.terminating))
+  if (deployment && rollout && rollout.workload === deployment.name &&
+      rollout.namespace === deployment.namespace && rollout.name === deployment.name) return rollout
+  return undefined
+}
 
 export function treeOf(data: unknown, scope: PortalContext, binding: Binding) {
   const tree = fields(data)
