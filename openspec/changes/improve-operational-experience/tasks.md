@@ -24,7 +24,7 @@
 
 ## 3. Prove the journeys
 
-- [ ] 3.1 Add isolated browser tests for the three journeys and negative cases,
+- [x] 3.1 Add isolated browser tests for the three journeys and negative cases,
   including request assertions for scope and read-only access. Test with synthetic
   responses before integrating the shell. Run `just check`.
 - [ ] 3.2 Exercise the integrated browser paths from the service release and back.

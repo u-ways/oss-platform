@@ -19,8 +19,10 @@ unavailable or stale source cannot tell you whether a service is healthy.
 The module uses the portal host with the caller's existing access, following
 [ADR 014](adr/014-register-apps-through-the-openchoreo-api-with-the-callers-own-login.md).
 The host must replace the session when the account changes. Changing selection or
-account cancels outstanding reads. Each read has an eight-second limit. There is
-no fallback account, global proxy, dashboard scrape or stored response.
+account cancels outstanding reads. A binding and its runtime evidence share one
+snapshot per investigation. Workload declarations can load independently. Each
+read has an eight-second limit. There is no fallback account, global proxy,
+dashboard scrape or stored response across investigations.
 
 ## Permitted fields
 
@@ -32,10 +34,10 @@ configuration, tokens and Secret nodes stay out of summaries and links.
 | Source | Fields and checks |
 | --- | --- |
 | Component | One object with matching `metadata.namespace`, `metadata.name` and `spec.owner.projectName`. `spec.componentType.name` identifies the delivery model. Lists are ambiguous. |
-| ReleaseBinding | Match `metadata.namespace`, `spec.owner.projectName`, `spec.owner.componentName` and `spec.environment`. Use `metadata.name` and `spec.releaseName` to scope the tree. Compare `metadata.generation` and `status.observedGeneration` with condition generations when available. Read `status.lastSpecUpdateTime` and known condition types, status, reason and transition time. |
-| Resource tree | The host adds `bindingName` and `releaseName` to the binding's `k8sresources/tree` response. Use a single `dataplane` entry in `renderedReleases`. Check any RenderedRelease owner and environment. Runtime namespaces can differ from the control namespace. |
-| Resource node | Allow Deployment, ReplicaSet, Pod, Rollout, AnalysisRun, HTTPRoute and Service. Match `kind`, `namespace`, `name` and `uid` through `parentRefs` or owner references. Read creation and deletion times, Deployment revision annotations, Rollout hash labels and known container waiting reasons. |
-| Events | The host associates each binding's `k8sresources/events` response with the exact node it queried. Use warning type, known reason, count and first or last timestamp. A warning alone cannot establish an admission denial. |
+| ReleaseBinding | Match `metadata.namespace`, `spec.owner.projectName`, `spec.owner.componentName` and `spec.environment`. Use `metadata.name` and `spec.releaseName` to scope the tree. Compare `metadata.generation` with `status.observedGeneration`, falling back to the Ready condition’s observed generation. A known lag blocks tree reads. Ignore denials from earlier generations. Read `status.lastSpecUpdateTime` and known condition types, status, reason and transition time. |
+| Resource tree | The host adds `bindingName` and `releaseName` to the binding's `k8sresources/tree` response. Use a single `dataplane` entry in `renderedReleases`. Check the RenderedRelease name, plane, owner and environment when supplied, otherwise match its name to the binding. Runtime namespaces can differ from the control namespace. |
+| Resource node | Allow Deployment, ReplicaSet, Pod, Rollout, AnalysisRun, HTTPRoute and Service. Match `kind`, `namespace`, `name` and case-sensitive `uid` through `parentRefs` or owner references. Read creation and deletion times, Deployment revision annotations, Rollout hash labels and known container waiting reasons. |
+| Events | The host associates each binding's `k8sresources/events` response with the exact node it queried. Use warning type, known reason, count and first or last timestamp. An empty batch for that node differs from an absent batch. A warning alone cannot establish an admission denial. |
 
 For example, this synthetic event batch references a pod in the selected tree.
 
@@ -73,6 +75,8 @@ binding conditions. See [CLI troubleshooting](osp-cli.md#troubleshooting).
 An observed `ImagePullBackOff` suggests checking the tag and package visibility.
 Repeated warnings are grouped by pod and reason. The evidence links show when
 the native view preselects ten minutes. Adjust the window for earlier events.
+An aborted or Degraded Rollout can still need investigation when the binding
+reports Ready. Follow the canary link for recovery evidence.
 
 ## Read a production canary
 
@@ -81,6 +85,9 @@ Then inspect the observed Rollout. Under [ADR 011](adr/011-ship-production-as-a-
 its `spec.workloadRef` points to the same-named Deployment in the same runtime
 namespace. That Deployment supplies the pod template and may correctly have zero
 replicas. Without a unique matching pair, Rollout health stays unknown.
+If the tree omits the workload reference, the host can supply a separate Rollout
+only for a visible pair. Check its name, namespace, UID and any generation and
+release identifiers against the tree and binding.
 
 The tree supplies the Rollout's desired replicas, generation, observed generation,
 phase, pause conditions, current step, `stableRS` and `currentPodHash`. The last
@@ -102,6 +109,9 @@ background run, the name must also agree. Compare the run phase with the latest
 sample for each reported metric. A pending sample, failed scrape, low success rate
 and query error each need different follow-up. A failed measurement can still
 belong to a running analysis.
+Without a named current run, require a single matching run with a creation
+time at or after the binding's last observed change. A separate read can fill in
+a partial run with the same identity. Multiple matches leave traffic unknown.
 
 The [analysis template](progressive-delivery.md#analysis) gives both an idle
 candidate and a missing request counter a success score of 1. The view requires
@@ -120,9 +130,12 @@ the same selection and window. For example, these are synthetic inputs.
 
 After an abort the phase can remain Degraded. Check that all desired replicas
 are ready on the stable revision and the candidate has zero remaining pods.
+The tree observation must be at or after the reported abort time.
 A draining or unready candidate still counts. The binding is a separate check.
 Its last reconciled change must predate the abort to confirm it is unchanged.
-Even restored replicas cannot establish that the release has been corrected.
+If the binding summary omits the desired generation, the view can still show
+its last recorded change. Restored replicas alone cannot establish that the
+release has been corrected.
 
 ## Follow a resource
 
@@ -145,3 +158,57 @@ component-named Service and the declared port. A difference is shown even when
 the target cannot be inspected. Only unique, visible targets in the same runtime
 namespace open. A shared label, project or namespace cannot establish a
 dependency. A configured route alone says nothing about actual requests.
+
+## Verification
+
+Use `just install-tools` to prepare the pinned tools. Run `just check-portal`
+for strict type checks and fixtures, `just test-portal-browser` for the offline
+browser journeys and `just check` for the repository checks.
+
+### Synthetic evidence
+
+The [operations tests](../tests/portal/operations/) use synthetic responses.
+On 22 December 2026 the offline Chromium harness exercised the registered views
+with the following results.
+
+| Journey | Observed in the fixture |
+| --- | --- |
+| Diagnostics | A keyboard round trip from a release stub to diagnostics and back retained `team-payments / payments / osp-smoke-api / production`. The browser made only local navigation requests using GET. Each host read used the full selection. Repeated image failures appeared once and the policy link focused the relevant guidance. |
+| Canary | A paused four-pod release showed three stable pods and one candidate ready. A passing score without a request counter left traffic unknown. An aborted run showed Degraded alongside restored stable replicas. Switching to development replaced the canary with a one-replica Deployment. |
+| Architecture | At 320 pixels in the dark theme, Tab and Enter followed an endpoint to its HTTPRoute and Service. Escape returned focus to the originating control. An unavailable tree left the Workload declaration visible. |
+| Missing access | A change of account cleared a visible release immediately. A late reply could not restore it after denial. Sensitive fixture fields were absent from the rendered page and evidence links. |
+
+### Compiled portal with synthetic data
+
+Separate offline integration checks used the compiled portal and simulated
+sign-in. The keyboard journey went from Overview to staging, through Diagnostics
+to a pod with `ImagePullBackOff`, then back with staging still selected.
+
+With service revision `1b0875b` and operations revision `4fd9b1f`, the integration
+run reported all 19 compiled checks passing across the stock and enhanced
+portals. At 320 pixels, each installed view kept staging selected and keyboard
+focus stayed visible above the mobile navigation. These checks used synthetic
+responses throughout.
+
+### Reader limitations
+
+The portal integration has no confirmed reader for request counters. A native
+metrics link can still open the selected service. An AnalysisRun must be visible
+in the authorised tree or through a matching read. Service and HTTPRoute event
+batches can be absent even when pod events are visible. A binding summary can
+also omit the generation or the policy constraint. Each missing field limits
+the conclusion the view can draw.
+
+### Signed-in checks still needed
+
+The fixture host supplies the release stub and synthetic observations. It cannot
+verify native permissions or the presence of Rollout fields, AnalysisRuns,
+request counters and filtered evidence links for a signed-in user. No live
+observations of `osp-smoke-api` were made in this exercise.
+
+In the assembled portal, open the actual Payments production release, follow
+diagnostics and return to the release. Check the selection, native time filters
+and keyboard focus. Switch to development and confirm the production evidence
+disappears. Record only the available source names, observation times and
+sanitised outcomes. An unavailable source is a limitation. The check needs no
+release change, fault injection or promotion.
