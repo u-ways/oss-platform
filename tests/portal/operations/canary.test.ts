@@ -32,6 +32,7 @@ test('a missing, ambiguous, mismatched or stale Rollout cannot attest health', a
     [parked, { ...rolloutNode(), namespace: 'other' }], [parked, node('Rollout', rollout.name)],
     [parked, rolloutNode({ observedGeneration: '3' })],
     [parked, rolloutNode({ workloadObservedGeneration: '2' })],
+    [parked, rolloutNode({ workloadObservedGeneration: 2 })],
   ]) assert.equal((await status(tree(nodes))).canary, undefined)
 })
 
@@ -53,4 +54,35 @@ test('development uses its own Deployment readiness and never assumes a canary',
   assert.equal(canary, undefined)
   assert.equal(deployment?.desired, 1)
   assert.equal(deployment.ready, 1)
+})
+
+test('a separate authorised Rollout can complete only a matching partial tree node', async () => {
+  const partial = node('Rollout', rollout.name)
+  const full = {
+    ...rolloutNode().object, kind: 'Rollout',
+    metadata: { ...rollout, generation: 4 },
+  }
+  async function fromHost(data: unknown, nodes: object[]) {
+    const { host, calls } = reader(responses({ tree: ready(tree(nodes)), rollout: ready(data) }))
+    const result = await investigate({ context: scope, host, view: 'canary' }, new AbortController().signal)
+    assert.ok(result)
+    return { status: canaryOf(result.resources), calls }
+  }
+  const completed = await fromHost(full, [parked, partial])
+  assert.equal(completed.status?.progress.phase, 'Paused')
+  assert.equal(completed.calls.filter(call => call.source === 'rollout').length, 1)
+  for (const change of [{ uid: 'previous' }, { namespace: 'other' },
+    { labels: { 'openchoreo.dev/component': 'foreign' } }]) {
+    const different = await fromHost({ ...full, metadata: { ...full.metadata, ...change } }, [parked, partial])
+    assert.equal(different.status, undefined)
+  }
+  const unsupported = node('Rollout', rollout.name, {
+    spec: { workloadRef: { kind: 'StatefulSet', apiVersion: 'apps/v1', name: rollout.name } },
+  })
+  for (const incomplete of [[parked], [partial], [parked, partial, { ...partial, uid: 'duplicate' }],
+    [parked, unsupported]]) {
+    const ambiguous = await fromHost(full, incomplete)
+    assert.equal(ambiguous.status, undefined)
+    assert.equal(ambiguous.calls.some(call => call.source === 'rollout'), false)
+  }
 })

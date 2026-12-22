@@ -54,6 +54,39 @@ test('a linked run in the tree takes priority, unverifiable and denied counters 
   assert.equal(previous.data.traffic, undefined)
 })
 
+test('a supplemental run cannot resolve multiple current matches, and older runs are ignored', async () => {
+  const current = analysisRun()
+  const second = analysisRun()
+  const firstNode = node('AnalysisRun', analysisName, current, [rollout])
+  const secondNode = node('AnalysisRun', 'api-other', second, [rollout])
+  Object.assign(second.metadata, { name: secondNode.name, uid: secondNode.uid })
+  const value = tree([parked, rolloutNode(), firstNode, secondNode])
+  const ambiguous = await evidence(value, {
+    analysis: ready(current),
+    metrics: ready({ namespace: runtime, revision: candidate, requests: 0, windowStart, windowEnd }),
+  })
+  assert.equal(ambiguous.data.analysis, undefined)
+  assert.equal(ambiguous.data.traffic, undefined)
+  assert.ok(ambiguous.calls.every(call => call.source !== 'analysis' && call.source !== 'metrics'))
+  second.metadata.creationTimestamp = '2026-12-10T12:00:00Z'
+  const unique = await evidence(value)
+  assert.equal(unique.data.analysis?.name, analysisName)
+  assert.ok(unique.calls.every(call => call.source !== 'analysis'))
+})
+
+test('a supplemental analysis can complete a visible run only with the same identity', async () => {
+  const run = analysisRun()
+  const partial = node('AnalysisRun', analysisName, { metadata: run.metadata }, [rollout])
+  const value = tree([parked, rolloutNode(), partial])
+  const completed = await evidence(value, { analysis: ready(run) })
+  assert.equal(completed.data.analysis?.name, analysisName)
+  assert.ok(completed.calls.every(call => call.signal === completed.calls[0].signal))
+  const replacement = ready({ ...run, metadata: { ...run.metadata, uid: 'replacement' } })
+  const conflict = await evidence(value, { analysis: replacement })
+  assert.equal(conflict.data.analysis, undefined)
+  assert.equal(conflict.data.sources.analysis?.state, 'unverified')
+})
+
 test('abort, restoration, Degraded phase and binding changes are separate observations', async () => {
   const pending = await evidence(abortTree(true))
   assert.deepEqual(pending.recovery, { restored: false, unchanged: true })
@@ -67,6 +100,20 @@ test('abort, restoration, Degraded phase and binding changes are separate observ
   assert.equal((await evidence(abortTree(), { binding: earlier })).recovery?.unchanged, false)
   const normal = await evidence(pausedTree())
   assert.equal(normal.recovery, undefined)
+})
+
+test('an abort from a separate Rollout read needs replica counts observed since that abort', async () => {
+  const earlier = tree([
+    parked, node('Rollout', rollout.name), replicaSet(stable, 4, 4), replicaSet(candidate, 0, 0),
+  ])
+  const full = { ...rolloutNode(aborted).object, kind: 'Rollout', metadata: { ...rollout, generation: 4 } }
+  const stale = await evidence(earlier, {
+    tree: { state: 'ready', data: earlier, observedAt: windowEnd }, rollout: ready(full),
+  })
+  assert.equal(stale.data.sources.rollout?.state, 'ready')
+  assert.equal(stale.recovery?.restored, false)
+  const current = await evidence(earlier, { rollout: ready(full) })
+  assert.equal(current.recovery?.restored, true)
 })
 
 test('no restoration without proof of a drained candidate, even when it has zero ready pods', async () => {

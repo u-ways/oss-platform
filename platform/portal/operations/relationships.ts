@@ -21,7 +21,7 @@ export function workloadOf(data: unknown, scope: PortalContext) {
   })
   const dependencies = fields(spec.dependencies)
   const connections = records(dependencies.endpoints).flatMap(item => {
-    const project = name(item.project ?? scope.project)
+    const project = name(item.project === '' ? scope.project : item.project ?? scope.project)
     const component = name(item.component)
     const endpoint = name(item.name)
     return project && component && endpoint ? [{ project, component, endpoint }] : []

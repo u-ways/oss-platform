@@ -11,10 +11,23 @@ function inspect(host: PortalHost, context = scope, signal = new AbortController
 test('an invalid selection cannot issue a read', async () => {
   const { host, calls } = reader(responses())
   for (const change of [{ environment: '' }, { namespace: '../admin' }, { project: '' },
-    { component: 'a#b' }, { environment: 'unknown' }]) {
+    { component: 'a#b' }, { environment: 'qa.internal' }, { environment: 'QA' }]) {
     assert.equal((await inspect(host, { ...scope, ...change }))?.component, undefined)
   }
   assert.deepEqual(calls, [])
+})
+
+test('only an environment the signed-in host can resolve leads to operational reads', async () => {
+  const denied = reader({ component: { state: 'denied' } })
+  const unknown = await inspect(denied.host, { ...scope, environment: 'unknown' })
+  assert.deepEqual(denied.calls.map(item => item.source), ['component'])
+  assert.equal(unknown?.binding, undefined)
+  const qa = { ...scope, environment: 'qa' }
+  const visible = reader(responses({}, qa.environment))
+  const result = await inspect(visible.host, qa)
+  assert.equal(result?.binding?.name, binding(qa.environment).metadata.name)
+  assert.equal(result?.resources[0]?.uid, pod.uid)
+  assert.ok(visible.calls.every(call => call.scope.environment === qa.environment))
 })
 
 test('unknown, ambiguous and similarly named components stop before reading a binding', async () => {
@@ -125,13 +138,24 @@ test('cancelled account or environment reads settle without publishing a late re
 test('lags in release reconciliation do not attribute the previous tree to a new binding', async () => {
   const newer = binding()
   newer.metadata.generation++
+  const readyOnly = { ...newer, status: { ...newer.status, observedGeneration: undefined } }
   const unsynced = binding()
   unsynced.status.conditions.push({ ...unsynced.status.conditions[0], type: 'ReleaseSynced' })
-  for (const value of [newer, unsynced]) {
+  for (const value of [newer, readyOnly, unsynced]) {
     const { host, calls } = reader(responses({ binding: ready(value) }))
     assert.equal((await inspect(host))?.binding?.pending, true)
     assert.deepEqual(calls.map(item => item.source), ['component', 'binding'])
   }
+})
+
+test('the Ready condition alone can confirm that the controller observed this generation', async () => {
+  const current = binding()
+  const { host } = reader(responses({
+    binding: ready({ ...current, status: { ...current.status, observedGeneration: undefined } }),
+  }))
+  const result = await inspect(host)
+  assert.equal(result?.binding?.reconciled, true)
+  assert.equal(result?.resources[0]?.name, pod.name)
 })
 
 test('conflicting environment labels or a different rendered binding exclude the resource', async () => {
@@ -141,5 +165,115 @@ test('conflicting environment labels or a different rendered binding exclude the
   for (const invalid of [tree([foreign]), stale]) {
     const { host } = reader(responses({ tree: ready(invalid) }))
     assert.deepEqual((await inspect(host))?.resources, [])
+  }
+})
+
+test('progress preserves verified evidence while optional events are still pending', async () => {
+  const { host } = reader(responses())
+  const snapshots: string[] = []
+  const result = await investigate({ context: scope, host, view: 'diagnostics' },
+    new AbortController().signal, 500, progress => {
+      assert.equal(progress.binding?.name, binding().metadata.name)
+      if (progress.pending?.includes('events')) assert.equal(progress.resources[0]?.uid, pod.uid)
+      assert.equal(progress.sources.events, undefined)
+      snapshots.push(...progress.pending ?? [])
+    })
+  assert.deepEqual(snapshots, ['tree', 'events'])
+  assert.equal(result?.sources.events?.state, 'ready')
+  assert.equal(result?.pending, undefined)
+})
+
+test('a denied binding hides protected operational detail for every operations view', async () => {
+  for (const view of ['architecture', 'canary', 'diagnostics'] as const) {
+    const { host, calls } = reader(responses({ binding: { state: 'denied' } }))
+    const result = await investigate({ context: scope, host, view }, new AbortController().signal)
+    assert.deepEqual(calls.map(item => item.source), ['component', 'binding'])
+    assert.equal(result?.binding, undefined)
+    assert.equal(result?.workload, undefined)
+    assert.deepEqual(result?.resources, [])
+  }
+})
+
+test('no operational read or callback is dispatched after cancellation', async () => {
+  const controller = new AbortController()
+  const { host, calls } = reader(responses())
+  const result = await investigate({ context: scope, host, view: 'diagnostics' }, controller.signal, 500,
+    progress => { if (progress.pending?.includes('events')) controller.abort() })
+  assert.equal(result, undefined)
+  assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'tree'])
+})
+
+test('the binding and its evidence share one host snapshot per investigation', async () => {
+  const { host, calls } = reader(responses())
+  await inspect(host)
+  await inspect(host)
+  const runtime = calls.filter(call => ['binding', 'tree', 'events'].includes(call.source))
+  assert.equal(runtime.length, 6)
+  const first = runtime[0].signal
+  const second = runtime[3].signal
+  assert.notEqual(first, second)
+  assert.ok(runtime.slice(0, 3).every(call => call.signal === first))
+  assert.ok(runtime.slice(3).every(call => call.signal === second))
+})
+
+test('timing out a parallel Workload request preserves the verified runtime snapshot', async () => {
+  const { host, calls } = reader(responses())
+  const read = host.read
+  let workloadSignal: AbortSignal | undefined
+  host.read = (source, context, signal) => {
+    if (source !== 'workload') return read(source, context, signal)
+    workloadSignal = signal
+    return new Promise(() => {})
+  }
+  const data = await investigate({ context: scope, host, view: 'architecture' }, new AbortController().signal, 20)
+  assert.equal(workloadSignal?.aborted, true)
+  assert.equal(data?.sources.workload?.state, 'unavailable')
+  assert.equal(data?.sources.tree?.state, 'ready')
+  assert.equal(data?.resources[0]?.uid, pod.uid)
+  const snapshot = calls.find(call => call.source === 'binding')?.signal
+  assert.equal(snapshot?.aborted, false)
+  assert.equal(calls.find(call => call.source === 'events')?.signal, snapshot)
+})
+
+test('opaque resource IDs retain their case across nodes, owner references and events', async () => {
+  const deployment = { ...ref('Deployment', 'api'), uid: 'uid-Deployment-api' }
+  const replica = { ...ref('ReplicaSet', 'api-new'), uid: 'uid-ReplicaSet-api_new' }
+  const instance = { ...pod, uid: 'uid-Pod-api-pod', parentRefs: [replica] }
+  const { host } = reader(responses({
+    tree: ready(tree([deployment, { ...replica, parentRefs: [deployment] }, instance])),
+    events: ready([instance.uid, instance.uid.toLowerCase()].map(uid => ({
+      ...ref('Pod', pod.name), uid, events: [{ type: 'Warning', reason: 'Failed', lastTimestamp: observedAt }],
+    }))),
+  }))
+  const result = await inspect(host)
+  assert.deepEqual(result?.resources.map(item => item.uid), [deployment.uid, replica.uid, instance.uid])
+  assert.deepEqual(result?.resources[1]?.parents, [deployment])
+  assert.deepEqual(result?.resources[2]?.parents, [replica])
+  assert.deepEqual(result?.warnings.map(item => item.uid), [instance.uid])
+})
+
+test('a distinct RenderedRelease must match the plane name, ownership and environment', async () => {
+  const value = tree([pod])
+  const name = 'rendered-payments-api'
+  const rendered = {
+    metadata: { name, namespace: scope.namespace },
+    spec: { owner: binding().spec.owner, targetPlane: 'dataplane', environmentName: scope.environment },
+  }
+  function fromPlane(renderedRelease: unknown) {
+    const result = { ...value, renderedReleases: [{ ...value.renderedReleases[0], name, renderedRelease }] }
+    return reader(responses({ tree: ready(result) }))
+  }
+  const valid = fromPlane(rendered)
+  assert.equal((await inspect(valid.host))?.resources[0]?.uid, pod.uid)
+  for (const conflicting of [
+    { ...rendered, metadata: { ...rendered.metadata, name: 'another' } },
+    { ...rendered, metadata: { ...rendered.metadata, namespace: 'elsewhere' } },
+    { ...rendered, spec: { ...rendered.spec, targetPlane: 'workflowplane' } },
+    { ...rendered, spec: { ...rendered.spec, owner: { ...rendered.spec.owner, projectName: 'another' } } },
+    { ...rendered, spec: { ...rendered.spec, environmentName: 'development' } },
+  ]) {
+    const { host, calls } = fromPlane(conflicting)
+    assert.equal((await inspect(host))?.sources.tree?.state, 'unverified')
+    assert.ok(calls.every(call => call.source !== 'events'))
   }
 })

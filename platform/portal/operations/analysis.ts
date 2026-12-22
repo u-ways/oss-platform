@@ -76,6 +76,7 @@ export function requestsOf(data: unknown, namespace: string, revision: string, e
   if (raw.namespace !== namespace || raw.revision !== revision || !start || timestamp(raw.windowEnd) !== end ||
       Date.parse(end) - Date.parse(start) !== 60_000 || requests === undefined) return undefined
   const total = count(raw.totalRequests)
-  const share = total !== undefined && total > 0 && total >= requests ? requests / total : undefined
+  if (total !== undefined && total < requests) return undefined
+  const share = total !== undefined && total > 0 ? requests / total : undefined
   return { requests, start, end, share }
 }

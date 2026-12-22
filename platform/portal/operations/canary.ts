@@ -22,7 +22,7 @@ function revisionOf(hash: string, rollout: Resource, nodes: Resource[]) {
 
   return {
     hash, replicas: set.replicas, pods: pods.length,
-    ready: set.ready ?? (counted ? observedReady : undefined),
+    ready: set.ready ?? (set.replicas === 0 ? 0 : counted ? observedReady : undefined),
   }
 }
 
@@ -45,7 +45,9 @@ export type Canary = NonNullable<ReturnType<typeof canaryOf>>
 export function recoveryOf({ progress, rollout, stable, candidate }: Canary, { binding, sources }: Investigation) {
   if (!progress.aborted) return undefined
   const target = rollout.desired
-  const restored = target !== undefined && target > 0 &&
+  const observedAt = sources.tree?.observedAt
+  const restored = !!observedAt && (!progress.abortedAt || observedAt >= progress.abortedAt) &&
+    target !== undefined && target > 0 &&
     stable?.ready === target && stable.replicas === target &&
     candidate?.replicas === 0 && candidate.pods === 0 &&
     (rollout.replicas === undefined || rollout.replicas === target) &&

@@ -71,3 +71,41 @@ test('a shared endpoint label, empty rule or non-Service backend never creates a
   const { links } = await explore({ tree: ready(tree([route([{ name: scope.component }]), service, duplicate])) })
   assert.equal(links[0].resource, undefined)
 })
+
+test('an empty Service event batch differs from no Service batch or warnings predating the binding', async () => {
+  const events = [
+    { ...service, events: [
+      { type: 'Warning', reason: 'Failed', lastTimestamp: '2026-12-10T12:00:00Z' },
+      { type: 'Warning', reason: 'Failed' },
+    ] },
+  ]
+  const old = await explore({ events: ready(events) })
+  assert.ok(old.data.eventCoverage?.has(service.uid))
+  assert.deepEqual(old.data.warnings, [])
+  const empty = await explore({ events: ready([{ ...service, events: [] }]) })
+  assert.ok(empty.data.eventCoverage?.has(service.uid))
+  const missing = await explore({ events: ready([]) })
+  assert.equal(missing.data.eventCoverage?.has(service.uid), false)
+})
+
+test('declarations and references can arrive in either order without obscuring the responding source', async () => {
+  for (const slow of ['tree', 'workload'] as const) {
+    const { host } = reader(responses({ workload: ready(workload), tree: ready(architectureTree()) }))
+    const read = host.read
+    host.read = async (source, context, signal) => {
+      if (source === slow) await new Promise(resolve => setTimeout(resolve, 20))
+      return read(source, context, signal)
+    }
+    let progressSeen = false
+    const result = await investigate({ context: scope, host, view: 'architecture' },
+      new AbortController().signal, 1000, partial => {
+        if (!partial.pending?.includes(slow) || partial.pending.includes('workload') && partial.pending.includes('tree')) return
+        progressSeen = true
+        if (slow === 'tree') assert.equal(partial.workload?.endpoints[0].name, 'http')
+        else assert.equal(relationships(partial, scope).length, 2)
+      })
+    assert.ok(progressSeen)
+    assert.ok(result?.workload)
+    assert.equal(relationships(result, scope).length, 2)
+  }
+})

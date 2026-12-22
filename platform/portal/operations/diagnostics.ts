@@ -33,6 +33,7 @@ export type Finding = {
   at?: string
   count?: number
   denial?: { constraint?: Constraint }
+  inspect?: 'canary' | 'architecture'
 }
 
 export function currentPods(data: Investigation, context: PortalContext) {
@@ -55,11 +56,17 @@ function latestFirst(a: Finding, b: Finding) {
     a.resource.localeCompare(b.resource) || a.reason.localeCompare(b.reason)
 }
 
+function sameFailure(reason: string, warning: string) {
+  return reason === warning ||
+    (reason === 'ImagePullBackOff' && warning === 'ErrImagePull') ||
+    (reason === 'ErrImagePull' && warning === 'ImagePullBackOff')
+}
+
 function podFindings(pod: Resource, warnings: Warning[]): Finding[] {
-  return pod.waiting.map(reason => {
+  const reasons = pod.waiting.filter(reason => reason !== 'ErrImagePull' || !pod.waiting.includes('ImagePullBackOff'))
+  return reasons.map(reason => {
     const [title, next] = guidance[reason]
-    const matching = warnings.filter(warning => warning.uid === pod.uid &&
-      (warning.reason === reason || (reason === 'ImagePullBackOff' && warning.reason === 'ErrImagePull')))
+    const matching = warnings.filter(warning => warning.uid === pod.uid && sameFailure(reason, warning.reason))
     const at = matching.flatMap(warning => warning.at ? [warning.at] : []).sort().at(-1)
     return {
       title, reason, resource: 'Pod ' + pod.name, next, at,
@@ -69,14 +76,38 @@ function podFindings(pod: Resource, warnings: Warning[]): Finding[] {
 }
 
 function bindingFindings(binding: Binding): Finding[] {
-  return binding.conditions.filter(condition => condition.state === 'False').map(condition => ({
-    title: condition.denial ? 'Admission blocked this release' : 'The binding is not ready',
-    reason: condition.type + ' is false',
-    resource: 'ReleaseBinding ' + binding.name,
-    next: condition.denial ? 'Check the rejected resource against the admission policy.'
-      : 'Inspect the binding conditions and current resource events for this release.',
-    denial: condition.denial, at: condition.at,
-  }))
+  return binding.conditions.filter(condition => condition.state === 'False').map(condition => {
+    const finding: Finding = {
+      title: 'The binding is not ready', reason: condition.type + ' is false',
+      resource: 'ReleaseBinding ' + binding.name, at: condition.at,
+      next: 'Inspect the binding conditions and current resource events for this release.',
+    }
+    if (condition.denial) {
+      finding.title = 'Admission blocked this release'
+      finding.next = 'Check the rejected resource against the admission policy.'
+      finding.denial = condition.denial
+    } else if (condition.type === 'ConnectionsResolved' || condition.type === 'ResourceDependenciesReady') {
+      finding.title = condition.type === 'ConnectionsResolved'
+        ? 'A connection is unresolved' : 'A resource dependency is not ready'
+      finding.next = 'Check the declared dependencies and endpoint names in this project.'
+      finding.inspect = 'architecture'
+    }
+    return finding
+  })
+}
+
+function rolloutFindings(data: Investigation, context: PortalContext): Finding[] {
+  if (context.environment !== 'production' || !data.component?.rolloutService) return []
+  const rollout = rolloutOf(data.resources)
+  const progress = rollout?.progress
+  if (!rollout || !progress || (!progress.aborted && progress.phase !== 'Degraded')) return []
+  return [{
+    title: progress.aborted ? 'The canary was aborted' : 'The Rollout reports Degraded',
+    reason: progress.aborted ? 'Aborted' : 'Degraded',
+    resource: 'Rollout ' + rollout.name, at: progress.abortedAt,
+    next: 'Check stable readiness, any remaining candidate pods and the bound release.',
+    inspect: 'canary',
+  }]
 }
 
 export function diagnose(data: Investigation, context: PortalContext) {
@@ -86,20 +117,18 @@ export function diagnose(data: Investigation, context: PortalContext) {
   const byId = new Map(pods.map(pod => [pod.uid, pod]))
   const warnings = data.warnings.flatMap(warning => {
     const pod = byId.get(warning.uid)
-    if (!pod || !warning.at || (binding?.updated && warning.at < binding.updated) ||
-        (pod.created && warning.at < pod.created)) return []
-    return [{ ...warning, pod, at: warning.at }]
+    return pod ? [{ ...warning, pod }] : []
   })
-  const failures = pods.flatMap(pod => podFindings(pod, warnings)).sort(latestFirst)
+  const failures = [...pods.flatMap(pod => podFindings(pod, warnings)),
+    ...rolloutFindings(data, context)].sort(latestFirst)
   const primary = conditions.find(item => item.denial) ?? failures[0] ?? conditions[0]
 
   // BackOff and Failed can have many causes. Keep them available as evidence,
-  // but only an observed waiting state can lead the diagnosis.
+  // but never use an event alone to diagnose a failure.
   const supporting = new Map<string, { pod: string, reason: string, at: string, count: number }>()
   for (const warning of warnings) {
     const { pod } = warning
-    if (pod.waiting.some(reason => reason === warning.reason) ||
-        (warning.reason === 'ErrImagePull' && pod.waiting.includes('ImagePullBackOff'))) continue
+    if (pod.waiting.some(reason => sameFailure(reason, warning.reason))) continue
     const key = warning.uid + '/' + warning.reason
     const previous = supporting.get(key)
     supporting.set(key, {

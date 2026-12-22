@@ -3,6 +3,15 @@ import type { Investigation } from './read'
 
 export type ViewProps = PortalProps & { data: Investigation }
 
+export function Status({ value }: { value: string }) {
+  const colour = ['Healthy', 'Successful', 'Passed'].includes(value) ? 'var(--osp-success)'
+    : ['Degraded', 'Failed', 'Error', 'Scrape failed', 'Low success rate', 'Query error'].includes(value)
+      ? 'var(--osp-danger)' : value === 'Paused' ? 'var(--osp-warning)' : 'var(--osp-muted)'
+  return <span className="osp-status" style={{
+    color: colour, border: '1px solid currentColor', borderRadius: '1rem', padding: '.1rem .6rem',
+  }}>{value}</span>
+}
+
 export function When({ at }: { at?: string }) {
   if (!at) return null
   return <time dateTime={at}>{at.slice(0, 10)} {at.slice(11, 19)} UTC</time>
@@ -18,23 +27,24 @@ export function ReleaseLink(props: ViewProps) {
   const { binding } = props.data
   const href = destination(props, 'service')
   const release = binding?.release
-  return <div className="osp-row">
+  return <div className="osp-row" style={{ rowGap: '.15rem' }}>
     <span className="osp-muted">Bound release</span>
     {release && href ? <a href={href}>{release}</a> : <span>{release ?? 'Unconfirmed'}</span>}
     {binding?.pending && <span>Waiting for binding reconciliation. Current resources are unconfirmed.</span>}
   </div>
 }
 
-export function EvidenceLinks(props: ViewProps & { resource?: string }) {
-  const links = (['events', 'logs', 'metrics'] as const).flatMap(view => {
+export function EvidenceLinks(props: ViewProps & { resource?: string, logsFirst?: boolean }) {
+  const order = props.logsFirst ? ['logs', 'events', 'metrics'] as const : ['events', 'logs', 'metrics'] as const
+  const links = order.flatMap(view => {
     const href = destination(props, view)
     return href ? [{ view, href, range: new URL(href, 'https://portal.invalid').searchParams.get('timeRange') }] : []
   })
   if (!links.length) return <p className="osp-muted">No scoped events, logs or metrics links are available.</p>
-  return <div className="osp-stack">
+  return <div className="osp-stack" style={{ gap: '.5rem' }}>
     <div className="osp-row">
-      {links.map(({ view, href }) =>
-        <a className="osp-button" key={view} href={href}>Open {view}</a>)}
+      {links.map(({ view, href }, index) =>
+        <a className={index === 0 ? 'osp-button osp-primary' : 'osp-button'} key={view} href={href}>Open {view}</a>)}
     </div>
     <small className="osp-muted">
       {links.every(link => link.range === '10m')
@@ -51,7 +61,7 @@ const sourceNames: Partial<Record<PortalSource, string>> = {
 }
 
 const states = {
-  ready: 'Observed', stale: 'Out of date', unverified: 'Could not verify the selection',
+  ready: 'Observed', stale: 'Out of date', unverified: 'No matching evidence verified',
   denied: 'Access denied', unavailable: 'Unavailable', empty: 'No records',
 }
 
@@ -61,13 +71,13 @@ export function Sources({ data, retry }: { data: Investigation, retry: () => voi
   }))
   const partial = sources.filter(item => item.state !== 'ready')
   return <section className="osp-card osp-stack" aria-label="Evidence sources">
-    {data.pending && <p role="status">{sourceNames[data.pending]} · Checking…</p>}
+    {data.pending && <p role="status">Checking {data.pending.map(key => sourceNames[key]).join(', ')}…</p>}
     {partial.length > 0 && <div role="status">
       {partial.map(item => <p key={item.source}><strong>{item.source}</strong> · {states[item.state]}</p>)}
       {partial.some(item => item.state === 'denied') &&
         <p>Check the signed-in account and ask the project owner about access to this resource.</p>}
     </div>}
-    <div className="osp-row">
+    <div className="osp-row" style={{ justifyContent: 'space-between' }}>
       <details>
         <summary>Sources and observation times</summary>
         <ul>

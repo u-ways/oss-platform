@@ -38,6 +38,9 @@ test('missing or stale status never projects the plan as an observed running ste
     { abort: true }]) {
     assert.equal(progressOf(metadata, spec, { ...paused, ...change })?.target, undefined)
   }
+  const aborted = progressOf(metadata, spec, { ...paused, abort: true })
+  assert.equal(aborted?.step, undefined)
+  assert.equal(aborted?.pause, undefined)
   const unknown = progressOf(metadata, spec, { ...paused, phase: marker, message: marker })
   assert.ok(!JSON.stringify(unknown).includes(marker))
 })

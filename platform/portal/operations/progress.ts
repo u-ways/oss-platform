@@ -28,12 +28,13 @@ export function progressOf(metadata: Fields, spec: Fields, status: Fields) {
   if (!observed(metadata, status)) return undefined
   const steps = records(fields(fields(spec.strategy).canary).steps)
   const index = count(status.currentStepIndex)
-  const active = index !== undefined && index < steps.length
+  const aborted = status.abort === true
+  const active = !aborted && index !== undefined && index < steps.length
   const stable = name(status.stableRS)
   const current = name(status.currentPodHash)
-  const aborted = status.abort === true
+  const workload = status.workloadObservedGeneration
   let target: number | undefined
-  if (active && !aborted && current && stable && current !== stable) {
+  if (active && current && stable && current !== stable) {
     for (const step of steps.slice(0, index + 1)) {
       if (step.setWeight !== undefined) {
         const weight = count(step.setWeight)
@@ -45,10 +46,10 @@ export function progressOf(metadata: Fields, spec: Fields, status: Fields) {
     phase: choice(status.phase, ['Healthy', 'Paused', 'Degraded', 'Progressing', 'Unknown']),
     step: active ? index + 1 : undefined,
     steps: steps.length,
-    pause: pauseDescription(spec, status, active ? steps[index] : undefined),
+    pause: aborted ? undefined : pauseDescription(spec, status, active ? steps[index] : undefined),
     target, stable, current, aborted,
     abortedAt: aborted ? timestamp(status.abortedAt) : undefined,
     analysis: analysisReference(status),
-    workloadGeneration: name(status.workloadObservedGeneration),
+    workloadGeneration: count(workload) !== undefined ? String(workload) : name(workload),
   }
 }

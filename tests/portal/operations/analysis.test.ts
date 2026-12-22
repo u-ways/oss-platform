@@ -62,6 +62,7 @@ test('an idle canary needs its own matching counter, and a passing score cannot 
   }
   assert.equal(requestsOf({ ...raw, requests: 10 }, runtime, candidate, end)?.share, undefined)
   assert.equal(requestsOf({ ...raw, requests: 10, totalRequests: 50 }, runtime, candidate, end)?.share, 0.2)
+  assert.equal(requestsOf({ ...raw, requests: 10, totalRequests: 5 }, runtime, candidate, end), undefined)
   assert.equal(windowEnd(run('success-rate', 'Error')), undefined)
   assert.equal(windowEnd(run('canary-scraped', 'Successful', '1')), undefined)
 })

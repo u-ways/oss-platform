@@ -1,11 +1,44 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { PortalProps } from '../contract'
 import { ArchitectureView } from './ArchitectureView'
 import { CanaryView } from './CanaryView'
-import type { PortalProps } from '../contract'
 import { DiagnosticsView } from './DiagnosticsView'
-import { Sources } from './evidence'
+import { ReleaseLink, Sources } from './evidence'
+import type { ViewProps } from './evidence'
 import { investigate, validSelection } from './read'
 import type { Investigation } from './read'
+
+function InvestigationView(props: ViewProps) {
+  const { context, view, data } = props
+  if (!data.binding) {
+    const selection = data.component ? data.sources.binding : data.sources.component
+    if (selection?.state === 'denied') return <h2>Check your access</h2>
+    if (selection?.state === 'unavailable' || selection?.state === 'stale') {
+      return <h2>Unable to verify this selection</h2>
+    }
+    return <section className="osp-card">
+      <h2>Check the selection</h2>
+      <p>Choose a service with one visible release binding in {context.environment}.</p>
+    </section>
+  }
+  if (view === 'architecture') return <ArchitectureView {...props} />
+  if (!data.binding.release) {
+    return <section className="osp-card">
+      <h2>No bound release verified</h2>
+      <p>Check the release binding in {context.environment} before investigating runtime resources.</p>
+    </section>
+  }
+  // A current admission denial takes precedence over any resource failure.
+  // Its next check is already actionable while the runtime evidence loads.
+  const denied = view === 'diagnostics' && data.binding.conditions.some(condition => condition.denial)
+  if (!denied && data.pending?.some(source => source === 'tree' || source === 'rollout')) {
+    return <section className="osp-card osp-stack">
+      <h2>Checking evidence for {context.component}</h2>
+      <ReleaseLink {...props} />
+    </section>
+  }
+  return view === 'canary' ? <CanaryView {...props} /> : <DiagnosticsView {...props} />
+}
 
 export function OperationsView({ context, view, host }: PortalProps) {
   const { namespace, project, component, environment } = context
@@ -19,6 +52,7 @@ export function OperationsView({ context, view, host }: PortalProps) {
 
   useEffect(() => {
     const controller = new AbortController()
+    setReply(undefined)
     function publish(data?: Investigation) {
       if (data && !controller.signal.aborted) setReply({ request, data })
     }
@@ -34,17 +68,12 @@ export function OperationsView({ context, view, host }: PortalProps) {
       refreshed.current = false
     }
   }, [data])
+
   if (!validSelection(context)) return <p role="status">Choose a service, project and environment to investigate.</p>
   if (!data) return <p role="status">Checking evidence for {component} in {environment}…</p>
 
-  return <div className="osp-operations osp-stack" ref={region} tabIndex={-1}
-    style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
-    {!data.binding ? <section className="osp-card">
-      <h2>Check the selection</h2>
-      <p>Choose a service with one visible release binding in {environment}.</p>
-    </section> : view === 'canary' ? <CanaryView {...request} data={data} />
-      : view === 'architecture' ? <ArchitectureView {...request} data={data} />
-      : <DiagnosticsView {...request} data={data} />}
+  return <div className="osp-operations osp-stack" ref={region} tabIndex={-1}>
+    <InvestigationView {...request} data={data} />
     <Sources data={data} retry={() => {
       refreshed.current = true
       setAttempt(value => value + 1)
