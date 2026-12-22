@@ -38,6 +38,12 @@ spec:
   template:
     spec:
       volumes:
+        - name: portal-team-groups
+          configMap:
+            name: portal-team-groups
+            items:
+              - key: org.yaml
+                path: org.yaml
         - name: extra-app-config
           configMap:
             name: backstage-extra-config
@@ -46,6 +52,9 @@ spec:
           image: ghcr.io/openchoreo/openchoreo-ui:v1.3.3
           args: ["node", "packages/backend", "--config", "app-config.extra.yaml"]
           volumeMounts:
+            - name: portal-team-groups
+              mountPath: /app/catalog-entities
+              readOnly: true
             - name: extra-app-config
               mountPath: /app/app-config.extra.yaml
               subPath: app-config.extra.yaml

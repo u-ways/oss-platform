@@ -12,7 +12,7 @@ import unittest
 
 import fakes
 import tthelp
-from teams_controller import SOURCE_HASH_ANNOTATION
+from teams_controller import SOURCE_HASH_ANNOTATION, portal
 from teams_controller.config import Config, IdpConfig
 from teams_controller.idp import Idp
 from teams_controller.kube import Kube
@@ -36,6 +36,11 @@ class Env:
             self.kube.put(obj)
         self.kube.put({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "default"}})
         self.kube.put({"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "oss-platform-teams"}})
+        self.kube.put({
+            "kind": "ConfigMap",
+            "metadata": {"namespace": portal.NAMESPACE, "name": portal.CONFIG_MAP},
+            "data": {portal.KEY: portal.render()},
+        })
         self.log = io.StringIO()
         self.metrics = Metrics()
         self.rec = Reconciler(Kube(self.kube.url, token_file=None, timeout=2), Idp(self.cfg.idp), self.cfg, _log(self.log), self.metrics)
@@ -62,6 +67,9 @@ class Env:
 
     def status(self) -> dict:
         return json.loads(self.kube.get("configmaps", "oss-platform-teams", "teams-status")["data"]["status.json"])
+
+    def portal_file(self) -> str:
+        return self.kube.get("configmaps", portal.NAMESPACE, portal.CONFIG_MAP)["data"][portal.KEY]
 
     def close(self) -> None:
         self.kube.close()
@@ -101,6 +109,7 @@ class Lifecycle(unittest.TestCase):
         self.assertTrue(group["description"].startswith("managed-by=oss-platform-teams; team=e2e-a"))
         self.assertEqual(env.idp.members[group["id"]], {"u-dev"})
         self.assertEqual(env.status()["teams"]["e2e-a"]["missingMembers"], ["ghost@example.org"])
+        self.assertEqual(env.portal_file(), portal.render(["team-catalogue", "team-e2e-a"]))
         lines = [parse_log_line(line) for line in env.log.getvalue().splitlines()]
         self.assertIn({"ts": "2026-12-01T10:00:00Z", "action": "create", "kind": "Namespace", "name": "team-e2e-a", "team": "e2e-a"}, lines)
         self.assertEqual(lines[-1]["action"], "pass")
@@ -150,6 +159,7 @@ class Lifecycle(unittest.TestCase):
         self.assertIsNone(env.kube.get("namespaces", "", "team-e2e-a"))
         self.assertIn("TeamRemovalStarted", [e["reason"] for e in env.kube.events])
         self.assertIsNotNone(env.kube.get("namespaces", "", "team-catalogue"))
+        self.assertEqual(env.portal_file(), portal.render(["team-catalogue"]))
         self.assertEqual(env.rec.run_pass().outcome, "converged")
 
 
@@ -215,6 +225,7 @@ class Guards(unittest.TestCase):
         self.assertIsNotNone(env.kube.get("namespaces", "", "team-payments"))  # not removed
         self.assertEqual(env.status()["teams"]["payments"]["state"], "deferred: idp-unavailable")
         self.assertEqual(env.status()["idp"], "unavailable")
+        self.assertEqual(env.portal_file(), portal.render(["team-catalogue", "team-payments"]))
         env.idp.down = False
         env.rec.run_pass()
         self.assertIsNone(env.kube.get("namespaces", "", "team-payments"))
@@ -229,6 +240,7 @@ class Guards(unittest.TestCase):
             env.rec.run_pass()
             self.assertEqual(env.status()["teams"]["payments"]["state"], "held: 1 component")
         self.assertIsNotNone(env.kube.get("namespaces", "", "team-payments"))
+        self.assertEqual(env.portal_file(), portal.render(["team-catalogue", "team-payments"]))
         del env.kube.objects[("components", "team-payments", "api")]
         env.rec.run_pass()
         self.assertIsNone(env.kube.get("namespaces", "", "team-payments"))

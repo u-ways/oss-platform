@@ -59,7 +59,7 @@ The install runs seven phases, each waiting until its objects are ready:
 | `credentials` | Generates missing keys of Secret `oss-platform-system/openchoreo-credentials` and applies the Secrets derived from it |
 | `prerequisites` | Gateway API CRDs (sha256-checked), cert-manager, External Secrets, kgateway, OpenBao behind its NetworkPolicy, and ClusterSecretStore `default` |
 | `identity` | ThunderID, bootstrapped from `platform/openchoreo/identity/values-thunder.yaml` |
-| `control-plane` | Control-plane CRDs and release, the cluster-gateway CA copy, the automation client's role binding, the `default` namespace label |
+| `control-plane` | Control-plane CRDs and release, portal organisation file, cluster-gateway CA copy, automation client's role binding and `default` namespace label |
 | `defaults` | Environments, the deployment pipeline, Projects `default` and `smoke`, and OpenChoreo's ComponentTypes and Traits |
 | `data-plane` | Data-plane release, ClusterDataPlane `default`, and every ProjectReleaseBinding Ready |
 | `observability-plane` | Observability-plane release, the OpenSearch logs and tracing modules, the events collector, ClusterObservabilityPlane `default` |
@@ -75,6 +75,11 @@ The install runs seven phases, each waiting until its objects are ready:
 | `openchoreo-observability-plane` | Observer, OpenSearch, Fluent Bit, collectors, adapters and their gateway |
 | `default` | OpenChoreo resources (labelled `openchoreo.dev/control-plane=true`), no pods |
 | `dp-default-<project>-<env>-<hash>` | Created by OpenChoreo for each Project and environment |
+
+The portal reads `/app/catalog-entities/org.yaml` from the read-only directory mount of
+ConfigMap `openchoreo-control-plane/portal-team-groups`. The control plane seeds the default
+`openchoreo-users` Group and preserves the [team owners](team-tenancy.md#portal-team-owners)
+on reinstall. The stock catalogue locations and templates stay in place.
 
 The layer uses about 2.2 GiB of memory; `just verify-openchoreo footprint` fails above 6 GiB.
 OpenSearch alone takes about 1.3 GiB.

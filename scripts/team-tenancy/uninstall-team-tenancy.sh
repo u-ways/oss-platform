@@ -18,6 +18,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 # shellcheck source=scripts/lib/kube.sh
 source "$ROOT/scripts/lib/kube.sh"
+# shellcheck source=scripts/openchoreo/lib.sh
+source "$ROOT/scripts/openchoreo/lib.sh"
 # shellcheck source=scripts/team-tenancy/lib.sh
 source "$ROOT/scripts/team-tenancy/lib.sh"
 
@@ -28,21 +30,26 @@ case "${1:-}" in
   *) die "usage: uninstall-team-tenancy.sh [remove-teams]" ;;
 esac
 (($# <= 1)) || die "usage: uninstall-team-tenancy.sh [remove-teams]"
-require_cmd kubectl python3
+require_cmd kubectl jq python3
 require_cluster
 
-# managed_teams: the team-* namespaces that carry the managed-by label
+# Match the controller's two ownership marks, including a held team whose label drifted.
+# A failed list must never be mistaken for an empty set of teams.
 managed_teams() {
-  kubectl get namespaces -l app.kubernetes.io/managed-by=oss-platform-teams -o name | sed 's|^namespace/||' | grep '^team-' || true
+  kubectl get namespaces -o json | jq -er '
+    [.items[].metadata | select(.name | startswith("team-"))
+    | select(.labels["app.kubernetes.io/managed-by"] == "oss-platform-teams"
+        or (.annotations | has("oss-platform.dev/team"))) | .name] | join("\n")'
 }
 
 if [[ -n "$remove_teams" ]]; then
   held=()
-  while IFS= read -r ns; do
-    [[ -n "$ns" ]] || continue
+  namespaces="$(managed_teams)"
+  mapfile -t teams < <(sed '/^$/d' <<<"$namespaces")
+  for ns in "${teams[@]}"; do
     count="$(kubectl -n "$ns" get components.openchoreo.dev -o name | wc -l)"
     ((count == 0)) || held+=("$ns ($count component(s))")
-  done < <(managed_teams)
+  done
   ((${#held[@]} == 0)) || die "refusing remove-teams: these teams still have Components: ${held[*]}; move or delete them first"
 fi
 
@@ -54,6 +61,7 @@ while IFS= read -r cm; do
   kubectl -n "$TT_NS" delete "$cm" --ignore-not-found >/dev/null
 done < <(kubectl -n "$TT_NS" get configmaps -o name | grep -E '^configmap/teams-controller-(code|config)-' || true)
 kubectl -n "$TT_NS" delete rolebinding/teams-controller role/teams-controller serviceaccount/teams-controller --ignore-not-found >/dev/null
+kubectl -n openchoreo-control-plane delete rolebinding/portal-team-groups role/portal-team-groups --ignore-not-found >/dev/null
 kubectl delete clusterrolebinding/oss-platform-teams-controller clusterrole/oss-platform-teams-controller --ignore-not-found >/dev/null
 kubectl delete validatingadmissionpolicybinding/oss-platform-teams-scope-guard validatingadmissionpolicy/oss-platform-teams-scope-guard \
   --ignore-not-found >/dev/null
@@ -64,7 +72,6 @@ if [[ -z "$remove_teams" ]]; then
   exit 0
 fi
 
-mapfile -t teams < <(managed_teams)
 for ns in "${teams[@]}"; do
   [[ -n "$ns" ]] || continue
   kubectl delete clusterauthzrolebindings.openchoreo.dev "$ns" --ignore-not-found >/dev/null
@@ -81,15 +88,13 @@ for ns in "${teams[@]}"; do
 done
 # The agent still needs its quota role, and team projects the type, to tear a terminating
 # namespace's cells down: keep them (and the project-type policy) until every team namespace is gone.
-left=()
-for ns in "${teams[@]}"; do
-  [[ -n "$ns" ]] || continue
-  [[ -z "$(kubectl get namespace "$ns" -o name --ignore-not-found)" ]] || left+=("$ns")
-done
+remaining="$(managed_teams)"
+mapfile -t left < <(sed '/^$/d' <<<"$remaining")
 ((${#left[@]} == 0)) ||
   die "these team namespaces are still terminating after ${KUBE_WAIT_TIMEOUT}s: ${left[*]}; kept the project type team-project, its admission policy and the agent quota role; see \`kubectl get namespace ${left[0]} -o yaml\` and re-run \`just uninstall-team-tenancy remove-teams\`"
 kubectl delete validatingadmissionpolicybinding/oss-platform-teams-project-type validatingadmissionpolicy/oss-platform-teams-project-type \
   --ignore-not-found >/dev/null
 kubectl delete clusterprojecttypes.openchoreo.dev team-project --ignore-not-found >/dev/null
 kubectl delete clusterrolebinding/oss-platform:cluster-agent-quotas clusterrole/oss-platform:cluster-agent-quotas --ignore-not-found >/dev/null
+oc_seed_portal_groups reset
 printf 'removed %d team(s), the project-type policy, the project type team-project and the agent quota role\n' "${#teams[@]}"

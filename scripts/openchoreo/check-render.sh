@@ -118,6 +118,16 @@ control_plane() {
       any(.volumeMounts[]; .name == "extra-app-config" and .mountPath == "/app/app-config.extra.yaml"
         and .subPath == "app-config.extra.yaml" and .readOnly == true)' <<<"$cp" >/dev/null ||
     problems+="the portal does not load the Teams link configuration"$'\n'
+  jq -e '.[] | select(.kind == "Deployment" and .metadata.name == "backstage") | .spec.template.spec
+    | select(any(.volumes[]; .name == "portal-team-groups" and .configMap.name == "portal-team-groups"
+        and .configMap.items == [{"key": "org.yaml", "path": "org.yaml"}]))
+    | .containers[] | select(.name == "backstage")
+    | any(.volumeMounts[]; .name == "portal-team-groups" and .mountPath == "/app/catalog-entities"
+        and .readOnly == true and .subPath == null and .subPathExpr == null)' <<<"$cp" >/dev/null ||
+    problems+="the portal needs the read-only portal-team-groups directory mount"$'\n'
+  yq -e 'select(.kind == "ConfigMap" and .metadata.name == "backstage-extra-config")
+    | .data."app-config.extra.yaml" | from_yaml | .catalog.locations == null' "$dir/openchoreo-control-plane.yaml" >/dev/null ||
+    problems+="the portal must preserve its stock catalogue locations"$'\n'
   fail_with "$(sed '/^$/d' <<<"$problems")"
 }
 

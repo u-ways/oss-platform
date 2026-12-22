@@ -31,6 +31,7 @@ configMapGenerator:
       - controller/teams_controller/model.py
       - controller/teams_controller/observe.py
       - controller/teams_controller/plan.py
+      - controller/teams_controller/portal.py
       - controller/teams_controller/reconcile.py
       - controller/teams_controller/report.py
       - controller/teams_controller/source.py

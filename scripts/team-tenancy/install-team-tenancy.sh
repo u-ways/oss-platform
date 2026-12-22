@@ -14,11 +14,13 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 # shellcheck source=scripts/lib/kube.sh
 source "$ROOT/scripts/lib/kube.sh"
+# shellcheck source=scripts/openchoreo/lib.sh
+source "$ROOT/scripts/openchoreo/lib.sh"
 # shellcheck source=scripts/team-tenancy/lib.sh
 source "$ROOT/scripts/team-tenancy/lib.sh"
 
 (($# == 0)) || die "usage: install-team-tenancy.sh"
-require_cmd kubectl kustomize yq python3
+require_cmd kubectl kustomize yq jq python3
 load_versions TEAMS_CONTROLLER_IMAGE
 require_cluster
 dir="$ROOT/platform/team-tenancy"
@@ -30,6 +32,7 @@ log "==> derived credentials (teams-controller-idp)"
 python3 "$ROOT/scripts/openchoreo/credentials.py" ensure >/dev/null
 
 log "==> controller, RBAC, admission policies, project type"
+oc_seed_portal_groups
 render="$(kustomize build "$dir")" || die "kustomize build $dir failed"
 render="$(printf '%s\n' "$render" |
   yq '(select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.image == "teams-controller") | .image) = strenv(TEAMS_CONTROLLER_IMAGE)')"

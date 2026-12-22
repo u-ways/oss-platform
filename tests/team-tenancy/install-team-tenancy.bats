@@ -13,7 +13,7 @@ setup() {
   tt_setup
   tt_versions
   export FAKE_CRD=0
-  fake python3
+  fake python3 'if [[ "$*" == *portal.py ]]; then echo "kind: Group"; fi'
   fake kustomize 'printf "apiVersion: v1\nkind: ServiceAccount\nmetadata:\n  name: teams-controller\n---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: teams-controller\nspec:\n  template:\n    spec:\n      containers:\n        - name: controller\n          image: teams-controller\n"'
   tt_fake_kubectl '
 case "$*" in
@@ -22,6 +22,15 @@ case "$*" in
   *"get configmaps -o name"*) printf "configmap/teams-controller-code-old\nconfigmap/teams-controller-code-new\nconfigmap/teams-controller-config-new\nconfigmap/teams-source\n" ;;
 esac
 exit 0'
+}
+
+@test "a missing portal group file is seeded before the controller starts" {
+  run scripts/team-tenancy/install-team-tenancy.sh
+  [ "$status" -eq 0 ]
+  seed="$(grep -nx 'kubectl -n openchoreo-control-plane create -f -' "$CALLS" | cut -d: -f1)"
+  controller="$(grep -n '^kustomize build' "$CALLS" | cut -d: -f1)"
+  [ "$seed" -lt "$controller" ]
+  grep -Fq '"org.yaml": "kind: Group\n"' "$KUBECTL_STDIN_LOG"
 }
 
 @test "the namespace, the credentials, the render, the monitor, the rollout and the pruning run in order" {

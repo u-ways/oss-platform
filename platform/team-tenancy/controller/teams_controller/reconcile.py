@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import FIELD_MANAGER
+from . import FIELD_MANAGER, portal
 from . import source as source_mod
 from .config import Config
 from .idp import Idp, IdpError, IdpUnavailable
@@ -108,6 +108,21 @@ class Reconciler:
             applied += 1
             self.metrics.inc("teams_actions_total", action.kind, action.verb)
             self.log.write(action.verb, kind=action.kind, name=action.ref, team=action.team, reason=action.reason or None)
+
+        if cluster.complete and self.clock() <= deadline:
+            try:
+                # A delete can leave a namespace terminating for several passes. Publish observed names,
+                # including those held for Components, even if they have disappeared from the source.
+                changed = any(a.kind == "Namespace" for a in plan.actions)
+                namespaces = self.kube.list(path("Namespace")) if changed else cluster.namespaces.values()
+                if portal.sync(self.kube, namespaces, cfg.namespace_prefix, cfg.field_manager):
+                    applied += 1
+                    self.metrics.inc("teams_actions_total", "ConfigMap", "change")
+                    self.log.write("change", kind="ConfigMap", name=portal.CONFIG_MAP)
+            except KubeError as err:
+                partial = True
+                self.metrics.inc("teams_errors_total", "kubernetes")
+                self.log.write("error", target="kubernetes", kind="ConfigMap", name=portal.CONFIG_MAP, reason=str(err))
         self.team_events(plan)
         self.removal_notices(plan)
         plan.partial = plan.partial or partial

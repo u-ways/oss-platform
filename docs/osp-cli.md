@@ -164,7 +164,8 @@ Plan: 5 to create, 1 to change, 0 to delete. Waits: bootstrap, CI image, develop
 6. **team project**: the team's namespace, project and `development` binding exist.
 7. **component**: the Component `<name>` of type `deployment/rollout-service` in the team project,
    with automatic deployment, the portal owner `group:default/team-<team>` and the label
-   `app.kubernetes.io/managed-by: osp`.
+   `app.kubernetes.io/managed-by: osp`. After the catalogue refreshes, the Component's owner
+   link opens the [team Group](team-tenancy.md#portal-team-owners). ThunderID supplies membership.
 8. **CI image**: waits until CI on the head commit succeeded and its `Publish` job pushed
    `ghcr.io/u-ways/<name>:<commit>` (up to 1200 s; CI is dispatched once if no run appears in 120 s).
 9. **package**: the image can be pulled anonymously.

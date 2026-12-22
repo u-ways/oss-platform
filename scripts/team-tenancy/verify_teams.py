@@ -27,9 +27,10 @@ from typing import Any
 
 import ttlib
 from ttlib import NS, R_BINDINGS, SA, Fail, Skip, kget, klist, kubectl
-from teams_controller import desired
+from teams_controller import desired, portal
 from teams_controller.config import Config
 from teams_controller.model import Team, parse_snapshot
+from teams_controller.observe import is_managed
 from teams_controller.report import parse_log_line
 
 VERIFY_IDS = [
@@ -61,10 +62,25 @@ VERIFY_IDS = [
 
 CFG = Config()
 AGENT = "system:serviceaccount:openchoreo-data-plane:cluster-agent-dataplane"
-PORTAL_SKIP = (
-    "the portal does not sync ThunderID groups: the v1.3.3 chart sets no THUNDER_BASE_URL, ThunderID 1.0.1 needs a "
-    "system token the module can only take as a static value, and its group list carries no members (spike 1.9)"
-)
+# The pinned portal stores its processed catalogue in SQLite. Read it as the operator,
+# using the portal's own driver. Return only references, never profiles or credentials.
+PORTAL_QUERY = """
+const db = require('better-sqlite3')(process.env.SQLITE_STORAGE_DIR + '/catalog.sqlite',
+                                    {readonly: true, fileMustExist: true});
+const groups = [], owners = {};
+const rows = db.prepare(`
+  SELECT entity_ref, final_entity FROM final_entities
+   WHERE entity_ref GLOB 'group:default/*' OR entity_ref GLOB 'system:*'
+      OR entity_ref GLOB 'component:*' OR entity_ref GLOB 'api:*'
+`);
+for (const {entity_ref: ref, final_entity} of rows.iterate()) {
+  const entity = JSON.parse(final_entity);
+  if (entity.metadata.annotations?.['backstage.io/orphan'] === 'true') continue;
+  if (ref.startsWith('group:')) groups.push(ref);
+  else owners[ref] = entity.relations.filter(r => r.type === 'ownedBy').map(r => r.targetRef);
+}
+console.log(JSON.stringify({groups, owners}));
+"""
 
 
 def millicores(value: str) -> int:
@@ -437,7 +453,36 @@ class Verify:
         return ""
 
     def portal_groups(self) -> str:
-        raise Skip(PORTAL_SKIP)
+        # Include teams held for their Components even after their source files disappear.
+        namespaces = {
+            ns["metadata"]["name"]
+            for ns in klist("namespaces")
+            if ns["metadata"]["name"].startswith(CFG.namespace_prefix) and is_managed(ns)
+        }
+        result = kubectl("-n", portal.NAMESPACE, "exec", "deployment/backstage", "--", "node", "-e", PORTAL_QUERY)
+        catalogue = json.loads(result.stdout)
+        groups = set(catalogue["groups"])
+        owners = catalogue["owners"]
+        expected = {f"group:default/{name}" for name in namespaces | {portal.DEFAULT_OWNER}}
+        problems = [f"missing {ref}" for ref in sorted(expected - groups)]
+        problems.extend(f"stale {ref}" for ref in sorted(groups - expected) if ref.startswith("group:default/team-"))
+        for name in sorted(namespaces):
+            system = f"system:{name}/{CFG.team_of(name)}"
+            if system not in owners:
+                problems.append(f"missing {system}")
+            elif owners[system] != [f"group:default/{name}"]:
+                problems.append(f"{system} needs owner group:default/{name}")
+        # Additional projects may have other owners. Check every link to a team Group.
+        links = 0
+        for ref, targets in sorted(owners.items()):
+            for target in targets:
+                if target.startswith("group:default/team-"):
+                    links += 1
+                    if target not in groups:
+                        problems.append(f"{ref} points to missing {target}")
+        if problems:
+            raise Fail("; ".join(problems))
+        return f"team Groups {len(namespaces)}, resolved owner links {links}"
 
     def idp_credentials_current(self) -> str:
         source = hashlib.sha256(ttlib.credential("thunder-system-app-client-secret").encode()).hexdigest()
@@ -499,6 +544,7 @@ class Verify:
 
     def least_privilege(self) -> str:
         team_ns = CFG.team_namespace("payments" if "payments" in self.teams else sorted(self.teams)[0])
+        group_file = f"configmaps/{portal.CONFIG_MAP}"
         problems = []
         for verb, resource, ns in (
             ("create", "deployments", team_ns),
@@ -507,12 +553,23 @@ class Verify:
             ("get", "secrets", team_ns),
             ("get", "secrets", NS),
             ("create", "deployments", NS),
+            ("get", "secrets", portal.NAMESPACE),
+            ("create", "configmaps", portal.NAMESPACE),
+            ("list", "configmaps", portal.NAMESPACE),
+            ("get", "configmaps", portal.NAMESPACE),
+            ("patch", "configmaps", portal.NAMESPACE),
+            ("delete", group_file, portal.NAMESPACE),
+            ("update", group_file, portal.NAMESPACE),
         ):
             answer = kubectl("auth", "can-i", verb, resource, "-n", ns, f"--as={SA}", check=False).stdout.strip()
             if answer != "no":
                 problems.append(f"{verb} {resource} in {ns}: {answer}")
+        for verb in ("get", "patch"):
+            answer = kubectl("auth", "can-i", verb, group_file, "-n", portal.NAMESPACE, f"--as={SA}", check=False).stdout.strip()
+            if answer != "yes":
+                problems.append(f"cannot {verb} {group_file} in {portal.NAMESPACE}")
         if problems:
-            raise Fail("the controller may " + "; ".join(problems))
+            raise Fail("unexpected controller permissions: " + "; ".join(problems))
         return ""
 
 

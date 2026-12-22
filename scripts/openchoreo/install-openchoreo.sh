@@ -195,6 +195,7 @@ phase_identity() {
 phase_control_plane() {
   local ca
   apply_chart_crds openchoreo-control-plane
+  oc_seed_portal_groups
   # Helm 4 applies server-side by default; this release stays client-side so that its next
   # upgrade leaves the CA copied below alone (D2).
   release openchoreo-control-plane 10m --skip-crds --server-side=false

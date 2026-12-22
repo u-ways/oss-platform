@@ -84,6 +84,11 @@ class Changes(unittest.TestCase):
                 lab.api.change(None, CREATE, "cli")
             lab.restart()
             self.assertNotEqual(original["session"], lab.api.session)
+            # Removing the portal Group after namespace termination was a write.
+            self.assertEqual(final["controller"]["outcome"], "applied")
+            self.assertNotIn(NS, lab.env.portal_file())
+            lab.pass_once()
+            self.assertEqual(lab.api.listing()["controller"]["outcome"], "converged")
             self.assertNotEqual(lab.create()["namespaceUid"], ready["namespaceUid"])
             with self.assertRaisesRegex(changes.Problem, "revision"):
                 lab.api.change("demo-orbit", intent, "portal")

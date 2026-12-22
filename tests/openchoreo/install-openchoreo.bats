@@ -116,18 +116,33 @@ esac'
     "$REPO_ROOT/versions.env" >"$OSS_PLATFORM_VERSIONS_FILE"
   fake kubectl 'case "$*" in
   *"get secret cluster-gateway-ca"*) printf %s "$(printf -- "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n" | base64 -w0)" ;;
+  *"get configmap portal-team-groups"*) exit 0 ;;
   *" -o name"*) echo certificate.cert-manager.io/cluster-gateway-ca ;;
 esac'
   fake curl 'printf "{\"issuer\":\"http://thunder.openchoreo.localhost:8180\"}"'
   run drive 'load_versions; TMP_DIR="$(mktemp -d)"; PHASE=control-plane; phase_control_plane'
   [ "$status" -eq 0 ]
   grep -qE '^helm upgrade --install openchoreo-control-plane .*--skip-crds --server-side=false$' "$CALLS"
+  seed="$(grep -nx 'kubectl -n openchoreo-control-plane create -f -' "$CALLS" | cut -d: -f1)"
+  upgrade="$(grep -n '^helm upgrade --install openchoreo-control-plane ' "$CALLS" | cut -d: -f1)"
+  [ "$seed" -lt "$upgrade" ]
+  grep -q '"org.yaml": .*openchoreo-users' "$KUBECTL_STDIN_LOG"
   [ "$(grep -c -- '--force-conflicts' "$CALLS")" -eq 1 ]
   grep -q '^kubectl apply --server-side --force-conflicts --field-manager=oss-platform -f -$' "$CALLS"
   grep -q '"name": "cluster-gateway-ca"' "$KUBECTL_STDIN_LOG"
   grep -q 'BEGIN CERTIFICATE' "$KUBECTL_STDIN_LOG"
   grep -q 'kubectl apply --server-side --field-manager=oss-platform -f .*/crds-openchoreo-control-plane/openchoreo-control-plane/crds' "$CALLS"
   grep -q 'kubectl label namespace default openchoreo.dev/control-plane=true --overwrite' "$CALLS"
+}
+
+@test "a repeated installation leaves the published portal groups intact" {
+  fake kubectl 'case "$*" in
+    *"get configmap portal-team-groups"*) echo configmap/portal-team-groups ;;
+  esac'
+  run drive 'oc_seed_portal_groups'
+  [ "$status" -eq 0 ]
+  grep -q 'get configmap portal-team-groups' "$CALLS"
+  run ! grep -qE ' (create|apply|patch|replace) ' "$CALLS"
 }
 
 @test "no other release or manifest is applied with --force-conflicts or --set" {
