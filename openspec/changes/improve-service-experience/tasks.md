@@ -11,6 +11,6 @@
 
 ## 2. Verify the service journey
 
-- [ ] 2.1 Document the views in `docs/portal-services.md`. Exercise the module through
+- [x] 2.1 Document the views in `docs/portal-services.md`. Exercise the module through
   the shared shell contract with fixtures for two teams, checking context and links
   across all four views. Run `just check`.
