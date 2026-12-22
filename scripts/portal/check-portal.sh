@@ -8,8 +8,11 @@ suite='test'
 if [[ ${1:-} == --browser ]]; then
   suite=browser
   shift
+elif [[ ${1:-} == --built ]]; then
+  suite=built
+  shift
 fi
-[[ $# == 0 ]] || die 'usage: check-portal.sh [--browser]'
+[[ $# == 0 ]] || die 'usage: check-portal.sh [--browser|--built]'
 scripts/portal/install-portal-tools.sh --check
 tools="$ROOT/.tools/portal"
 [[ -f "$tools/node_modules/typescript/bin/tsc" ]] ||

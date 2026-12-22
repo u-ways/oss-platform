@@ -70,3 +70,28 @@
 .osp-portal .osp-button.osp-primary { background: var(--osp-accent); color: var(--osp-surface); }
 .osp-portal .osp-muted { color: var(--osp-muted); }
 .osp-portal .osp-status { font-size: .875rem; font-weight: 600; }
+
+.osp-portal .osp-page {
+  margin-inline: auto;
+  width: min(100%, 76rem);
+  padding: clamp(1rem, 4vw, 2.5rem);
+  gap: 1.5rem;
+}
+.osp-portal .osp-between { justify-content: space-between; }
+.osp-portal .osp-tabs { border-bottom: 1px solid var(--osp-border); }
+.osp-portal .osp-tabs a {
+  padding: .75rem .25rem;
+  border-bottom: 3px solid transparent;
+  color: var(--osp-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+.osp-portal .osp-tabs a:hover { text-decoration: underline; }
+.osp-portal .osp-tabs [aria-current='page'] { color: var(--osp-accent); border-color: currentColor; }
+.osp-portal :where(select, input:not([type='checkbox'])) {
+  display: block;
+  padding: .65rem;
+  border-radius: .45rem;
+  border: 1px solid var(--osp-muted);
+  background: var(--osp-surface);
+}

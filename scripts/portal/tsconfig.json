@@ -10,5 +10,6 @@
     "noEmitOnError": true,
     "outDir": "out"
   },
-  "include": ["platform/portal", "tests/portal"]
+  "include": ["platform/portal", "tests/portal"],
+  "exclude": ["platform/portal/backstage.tsx"]
 }

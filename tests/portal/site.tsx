@@ -1,0 +1,105 @@
+// Synthetic data and optional test views live solely in the test bundle.
+import { createRoot } from 'react-dom/client'
+import { useEffect, useState } from 'react'
+import type { Connection } from '../../platform/portal/access'
+import { kinds } from '../../platform/portal/catalogue'
+import type { PortalProps } from '../../platform/portal/contract'
+import { register } from '../../platform/portal/registry'
+import { Session } from '../../platform/portal/session'
+import { Work, type Permissions } from '../../platform/portal/work'
+import { exampleComponent, flatBinding, partner, rawList, scope } from './example'
+
+export type Scenario = {
+  modules?: 'both' | 'services' | 'operations' | 'none'
+  deny?: string
+  unavailable?: string
+  omit?: string
+  delay?: number
+}
+declare global {
+  interface Window {
+    scenario: Scenario
+    changeUser(user: string): void
+    visit(to: string): void
+    requests: string[]
+  }
+}
+
+let account = 'developer'
+const listeners = new Set<() => void>()
+window.requests = []
+window.changeUser = user => {
+  account = user
+  listeners.forEach(notify => notify())
+}
+function subscribe(notify: () => void) {
+  listeners.add(notify)
+  return () => { listeners.delete(notify) }
+}
+
+const connection: Connection = {
+  origin: location.origin,
+  identity: async () => account,
+  discover: async plugin => `/api/${plugin}`,
+  async fetch(url, options) {
+    const { pathname, searchParams } = new URL(url)
+    const kind = kinds.find(key => searchParams.get('filter') === `kind=${key}`)
+    const request = kind ?? pathname.split('/').at(-1)
+    const { deny, unavailable, omit, delay } = window.scenario
+    const visible = account === 'developer' ? [scope, partner] : [partner]
+    window.requests.push(url)
+    if (request === deny) return new Response(null, { status: 403 })
+    if (request === unavailable) return new Response(null, { status: 503 })
+    if (request === 'evaluate-with-context') {
+      const { environment, resourceRef } = JSON.parse(String(options.body))
+      const known = visible.some(item => resourceRef === `component:${item.namespace}/${item.component}`)
+      return Response.json({ allowed: known && environment !== deny })
+    }
+    if (kind) {
+      const items = visible.flatMap(selected => omit === kind && selected === scope ? [] : rawList(kind, selected))
+      return Response.json({ items, pageInfo: {} })
+    }
+    const selected = visible.find(item => item.namespace === searchParams.get('namespaceName'))
+    if (!selected) return new Response(null, { status: 403 })
+    if (selected === scope && delay) await new Promise(resolve => setTimeout(resolve, delay))
+    if (request === 'definition') return Response.json({ success: true, data: exampleComponent(selected) })
+    if (request === 'release-bindings') {
+      const items = omit === 'release-bindings' ? [] : [flatBinding(selected)]
+      return Response.json({ success: true, data: { items } })
+    }
+    throw new Error('unexpected fixture read')
+  },
+}
+
+function ExampleView({ context, view, host }: PortalProps) {
+  const [result, setResult] = useState('loading')
+  useEffect(() => {
+    const controller = new AbortController()
+    host.read('component', context, controller.signal).then(value => setResult(value.state)).catch(() => {})
+    return () => controller.abort()
+  }, [context, host])
+  return <section className="osp-card">
+    <h2>{view === 'diagnostics' ? 'Investigate this release' : 'Release details'}</h2>
+    <p role="status">{context.namespace} · {context.environment} · {result}</p>
+  </section>
+}
+
+const enabled = window.scenario.modules ?? 'both'
+const registry = register(
+  enabled === 'both' || enabled === 'services' ? ExampleView : undefined,
+  enabled === 'both' || enabled === 'operations' ? ExampleView : undefined,
+)
+const Permissions: Permissions = ({ children }) => <>{children({ logs: true })}</>
+const root = createRoot(document.getElementById('root')!)
+function render() {
+  root.render(<Session connection={connection} location={location.pathname + location.search}
+    navigate={window.visit} registry={registry} subscribe={subscribe}>
+    {data => <Work {...data} search={location.search} navigate={window.visit} Permissions={Permissions} />}
+  </Session>)
+}
+window.visit = to => {
+  history.pushState(null, '', to)
+  render()
+}
+window.addEventListener('popstate', render)
+render()

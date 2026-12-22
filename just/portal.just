@@ -7,3 +7,9 @@ check-portal:
 [group('check')]
 test-portal-browser:
     scripts/portal/check-portal.sh --browser
+
+# Build and exercise the pinned frontend (--prepare to cache inputs, --offline to require the cache)
+[group('workstation')]
+[positional-arguments]
+build-portal *args:
+    scripts/portal/build-portal.sh "$@"

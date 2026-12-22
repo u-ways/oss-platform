@@ -1,0 +1,15 @@
+--- a/packages/app/src/App.tsx
++++ b/packages/app/src/App.tsx
+@@ -1 +1 @@
+-import { createPortalApp } from '@openchoreo/backstage-portal-app';
++import { createPortalApp, portalFeatures } from '@openchoreo/backstage-portal-app';
+@@ -3 +3 @@
+-export default createPortalApp().createRoot();
++export default createPortalApp({ features: portalFeatures }).createRoot();
+--- a/packages/portal-app/src/index.ts
++++ b/packages/portal-app/src/index.ts
+@@ -18,3 +18,4 @@
+ export type { PortalAppOptions } from './createPortalApp';
+ export { brandName, useBranding, DEFAULT_BRAND_NAME } from './branding';
+ export type { BrandingConfig } from './branding';
++export { portalFeatures } from './osp/backstage';
