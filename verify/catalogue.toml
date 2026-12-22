@@ -474,11 +474,14 @@ rubric = "integration"
 points = 5
 item = "State consistent across interfaces"
 source = "Rubric: integration"
-delivered_by = ["add-capstone-demo", "add-team-tenancy"]
-code = ["scripts/capstone-demo/checks.py"]
-checks = ["golden-path.owner-consistent", "golden-path.teams-consistent", "team-tenancy.teams-in-sync"]
+delivered_by = ["add-capstone-demo", "add-team-tenancy", "resolve-portal-team-owners"]
+code = ["scripts/capstone-demo/checks.py", "scripts/team-tenancy/verify_teams.py"]
+checks = [
+  "golden-path.owner-consistent", "golden-path.teams-consistent", "team-tenancy.teams-in-sync",
+  "team-tenancy.portal-groups",
+]
 recipe = "just verify golden-path team-tenancy"
-expected = "The repository, OpenChoreo and `osp app list` agree on the owner. The published teams and OpenChoreo namespaces match `osp team list`."
+expected = "The repository, OpenChoreo and `osp app list` agree on the owner. Published teams and namespaces match `osp team list`. Every team owner link resolves in the portal catalogue."
 
 [[item]]
 id = "RUB-U1"

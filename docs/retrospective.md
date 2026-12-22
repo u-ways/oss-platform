@@ -122,7 +122,8 @@ throwaway names first.
   path (whose token is held on the workstation and sent through the `apps` tunnel) and the drill
   (server) call the demo app with its tokens, and the demo app accepts them; tokens are redacted from
   every log and last an hour.
-- **The portal does not list ThunderID groups** in OpenChoreo v1.3.3 (`team-tenancy.portal-groups`
-  SKIP), and the portal's catalogue is checked by a person (`golden-path.portal-shows-app`).
+- **Portal Groups show ownership only.** The controller publishes [team names](team-tenancy.md#portal-team-owners)
+  and ThunderID keeps membership. `team-tenancy.portal-groups` checks owner links in the live
+  catalogue. A person still checks the app in the browser (`golden-path.portal-shows-app`).
 - **Teams are created as code.** The [linked view and CLI](team-tenancy.md#team-journey)
   prepare one file for review. The timed exception is limited to an authorised lab rehearsal.

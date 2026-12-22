@@ -115,6 +115,20 @@ failed_only() {
   [[ "$output" == *"does not load the Teams link configuration"* ]]
 }
 
+@test "the portal group mount must receive ConfigMap updates" {
+  sed -i '/mountPath: \/app\/catalog-entities/a\              subPath: org.yaml' "$DIR/openchoreo-control-plane.yaml"
+  check_render
+  failed_only control-plane
+  [[ "$output" == *"read-only portal-team-groups directory mount"* ]]
+}
+
+@test "the portal must keep its catalogue locations" {
+  sed -i '/app-config.extra.yaml: |/a\    catalog: {locations: []}' "$DIR/openchoreo-control-plane.yaml"
+  check_render
+  failed_only control-plane
+  [[ "$output" == *"stock catalogue locations"* ]]
+}
+
 @test "the API's audit logging off fails" {
   sed -i 's/^      enabled: true$/      enabled: false/' "$DIR/openchoreo-control-plane.yaml"
   check_render

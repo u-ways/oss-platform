@@ -62,6 +62,19 @@ class Rbac(unittest.TestCase):
         (events,) = [r for r in role["rules"] if "events" in r["resources"]]
         self.assertEqual((events["resources"], sorted(events["verbs"])), (["events"], ["create", "patch"]))
 
+    def test_portal_role_is_limited_to_the_precreated_group_file(self):
+        items = docs("rbac.yaml")
+        role = by_kind(items, "Role", "portal-team-groups")
+        binding = by_kind(items, "RoleBinding", "portal-team-groups")
+        for item in (role, binding):
+            self.assertEqual(item["metadata"]["namespace"], "openchoreo-control-plane")
+        self.assertEqual(
+            role["rules"],
+            [{"apiGroups": [""], "resources": ["configmaps"], "resourceNames": ["portal-team-groups"], "verbs": ["get", "patch"]}],
+        )
+        self.assertEqual(binding["roleRef"], {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "portal-team-groups"})
+        self.assertEqual(binding["subjects"], [{"kind": "ServiceAccount", "name": "teams-controller", "namespace": "oss-platform-teams"}])
+
 
 @unittest.skipUnless(tthelp.yq(), "needs yq (just install-tools)")
 class MetricsPolicy(unittest.TestCase):

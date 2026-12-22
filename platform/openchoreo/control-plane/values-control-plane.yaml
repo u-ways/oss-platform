@@ -26,6 +26,18 @@ backstage:
   http:
     hostnames:
       - openchoreo.localhost
+  # The portal already reads org.yaml here. A directory mount picks up team changes.
+  extraVolumes:
+    - name: portal-team-groups
+      configMap:
+        name: portal-team-groups
+        items:
+          - key: org.yaml
+            path: org.yaml
+  extraVolumeMounts:
+    - name: portal-team-groups
+      mountPath: /app/catalog-entities
+      readOnly: true
   # Create → Import to Catalog → Support. This is a browser link to the workstation.
   # The Teams API pairs separately. Keep the portal's own templates and extensions intact.
   appConfig:

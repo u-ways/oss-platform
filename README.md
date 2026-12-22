@@ -173,6 +173,7 @@ Done once its change is archived.
 | `publish-osp-api-schema` | Publish HTTP endpoint definitions in the portal from the OpenAPI files referenced by `workload.yaml` | Done |
 | `add-team-lifecycle-interfaces` | Create, list and remove empty teams through the linked portal view and `osp`, with one reviewed file and observed reconciliation | Done |
 | `clarify-team-evidence` | Align the guides, CLI hints and capstone evidence with reviewed publication and verified removal | Done |
+| `resolve-portal-team-owners` | Publish one catalogue Group per managed team namespace and verify portal owner links | Done |
 
 ## Contributing
 

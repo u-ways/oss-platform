@@ -71,8 +71,6 @@ checks = [
   "idp-credentials-current", "authz-allow", "authz-deny", "delete-guard", "scope-guard",
   "project-type-guard", "least-privilege", "unchanged",
 ]
-# The portal does not sync ThunderID groups in OpenChoreo v1.3.3 (add-team-tenancy spike 1.9).
-may_skip = ["portal-groups"]
 platform = true
 timeout = 600
 

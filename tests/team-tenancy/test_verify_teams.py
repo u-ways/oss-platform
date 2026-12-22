@@ -11,6 +11,7 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -129,6 +130,80 @@ class TeamsInSync(unittest.TestCase):
                 verify.teams_in_sync()
 
 
+class PortalGroups(unittest.TestCase):
+    def setUp(self):
+        self.groups = ["group:default/openchoreo-users", "group:default/team-payments"]
+        self.owners = {
+            "system:team-payments/payments": ["group:default/team-payments"],
+            "component:team-payments/osp-smoke-api": ["group:default/team-payments"],
+            "api:team-payments/payments-osp-smoke-api-http": ["group:default/team-payments"],
+        }
+
+    def check_catalogue(self):
+        output = json.dumps({"groups": self.groups, "owners": self.owners})
+        # Payments is held in the cluster after its file is removed. Billing is unpublished.
+        with live([BILLING], Cluster([tthelp.PAYMENTS])) as verify, mock.patch.object(vt, "kubectl") as run:
+            run.return_value.stdout = output
+            detail = verify.portal_groups()
+            self.assertIn("readonly: true", run.call_args.args[-1])
+            self.assertIn("final_entities", run.call_args.args[-1])
+            return detail
+
+    def test_processed_catalogue_includes_held_team_and_ignores_unrelated_groups(self):
+        self.groups.append("group:default/guests")
+        self.owners["system:team-payments/extra"] = ["group:default/openchoreo-users"]
+        self.assertEqual(self.check_catalogue(), "team Groups 1, resolved owner links 3")
+
+    def test_missing_team_names_the_api_with_a_dangling_link(self):
+        self.groups.remove("group:default/team-payments")
+        with self.assertRaisesRegex(vt.Fail, "api:team-payments/payments-osp-smoke-api-http points to missing group:default/team-payments"):
+            self.check_catalogue()
+
+    def test_default_owner_is_required(self):
+        self.groups.remove("group:default/openchoreo-users")
+        with self.assertRaisesRegex(vt.Fail, "missing group:default/openchoreo-users"):
+            self.check_catalogue()
+
+    def test_retired_teams_must_disappear(self):
+        self.groups.append("group:default/team-retired")
+        with self.assertRaisesRegex(vt.Fail, "stale group:default/team-retired"):
+            self.check_catalogue()
+
+    def test_wrong_or_absent_owner_fails_even_when_all_groups_exist(self):
+        for links in ([], ["group:default/openchoreo-users"], ["group:default/team-retired"]):
+            self.owners["system:team-payments/payments"] = links
+            with self.subTest(links=links), self.assertRaisesRegex(vt.Fail, "system:.*needs owner group:default/team-payments"):
+                self.check_catalogue()
+
+    def test_an_unresolved_team_owner_outside_the_managed_namespace(self):
+        self.owners["api:default/billing"] = ["group:default/team-retired"]
+        with self.assertRaisesRegex(vt.Fail, "api:default/billing points to missing group:default/team-retired"):
+            self.check_catalogue()
+
+    def test_no_project_in_catalogue(self):
+        self.owners.clear()
+        with self.assertRaisesRegex(vt.Fail, "missing system:team-payments/payments"):
+            self.check_catalogue()
+
+
+class PortalPermissions(unittest.TestCase):
+    def test_only_get_and_patch_the_named_configmap(self):
+        allowed = {("get", "configmaps/portal-team-groups"), ("patch", "configmaps/portal-team-groups")}
+
+        def can_i(*args, **kwargs):
+            permit = args[5] == "openchoreo-control-plane" and args[2:4] in allowed
+            return mock.Mock(stdout="yes" if permit else "no")
+
+        with live(SEEDED, Cluster(SEEDED)) as verify, mock.patch.object(vt, "kubectl", side_effect=can_i):
+            self.assertEqual(verify.least_privilege(), "")
+            allowed.add(("patch", "configmaps"))
+            with self.assertRaisesRegex(vt.Fail, "patch configmaps in openchoreo-control-plane"):
+                verify.least_privilege()
+            allowed.clear()
+            with self.assertRaisesRegex(vt.Fail, "cannot patch configmaps/portal-team-groups"):
+                verify.least_privilege()
+
+
 class Quantities(unittest.TestCase):
     def test_millicores(self):
         for value, want in (("500m", 500), ("2", 2000), ("0.5", 500), ("1.25", 1250), (4, 4000)):
@@ -148,12 +223,19 @@ class Main(unittest.TestCase):
             out = io.StringIO()
             with mock.patch.dict(os.environ, {"VERIFY_ROWS": rows}), contextlib.redirect_stdout(out):
                 code = vt.main(argv)
-            parsed = [json.loads(line) for line in open(rows, encoding="utf-8")] if os.path.exists(rows) else []
+            parsed = [json.loads(line) for line in Path(rows).read_text(encoding="utf-8").splitlines()] if os.path.exists(rows) else []
         return code, out.getvalue(), parsed
 
     def test_unknown_check(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(vt.main(["no-such-check"]), 2)
+
+    def test_an_unreadable_portal_fails_without_skipping(self):
+        with live(SEEDED, Cluster(SEEDED)), mock.patch.object(vt, "kubectl", side_effect=vt.Fail("catalogue unavailable")):
+            code, _, rows = self.run_main(["portal-groups"])
+        self.assertEqual(code, 1)
+        self.assertEqual(rows[0]["status"], "fail")
+        self.assertIn("catalogue unavailable", rows[0]["detail"])
 
     def test_a_setup_failure_fails_every_wanted_check_with_a_row(self):
         with mock.patch.object(vt.ttlib, "render_teams", side_effect=vt.Fail("render-source failed: boom")):

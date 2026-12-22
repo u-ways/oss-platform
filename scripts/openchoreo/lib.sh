@@ -17,6 +17,9 @@
 #                                chart and both checksums, so nothing is left to apply.
 #   fetch_gateway_api            the same for the Gateway API standard-install.yaml
 #   oc_apply [kubectl args…]     kubectl apply --server-side --field-manager=oss-platform
+#   oc_seed_portal_groups [reset]
+#                                seed the portal's default owner if absent, or reset it after
+#                                all managed teams have been removed
 #   oc_install_lock              hold the layer's install lock on fd 8, or die (needs kube.sh).
 #                                A script that then execs install-openchoreo.sh hands it over.
 #   oc_uninstall <release> <timeout>
@@ -126,6 +129,21 @@ fetch_gateway_api() {
 
 oc_apply() {
   kubectl apply --server-side --field-manager=oss-platform "$@"
+}
+
+oc_seed_portal_groups() {
+  local ns=openchoreo-control-plane current org action=create
+  ensure_namespace "$ns"
+  if [[ "${1:-}" == reset ]]; then
+    action=apply
+  else
+    current="$(kubectl -n "$ns" get configmap portal-team-groups --ignore-not-found -o name)"
+    [[ -z "$current" ]] || return 0
+  fi
+  org="$(python3 -B "$ROOT/platform/team-tenancy/controller/teams_controller/portal.py")"
+  jq -n --arg org "$org" '{apiVersion: "v1", kind: "ConfigMap", metadata: {name: "portal-team-groups"},
+    data: {"org.yaml": ($org + "\n")}}' |
+    kubectl -n "$ns" "$action" -f - >/dev/null
 }
 
 oc_install_lock() {
