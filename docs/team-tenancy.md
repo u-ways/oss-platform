@@ -409,9 +409,40 @@ observations. The following identifiers are shortened.
 
 Both clients observed `4f7d0875c24f` → `a6a554e7c57e` → `4f7d0875c24f`. Each run
 confirmed the three cells for development, staging and production had gone and the
-other team identities were intact. These are controlled observations. Only an
-authorised live run can establish the signed-in menu path, delegated publication,
-actual provisioning and cleanup times, and the ten-minute budget.
+other team identities were intact. These timings belong to the isolated fixture.
+
+### Live preview
+
+On 22 December 2026, the lab ran the portal configuration and teams controller from
+`f1fa3f0`. The rehearsal used the developer account in headless Chrome. From both
+the [catalogue import page](evidence/teams-portal-link.png) and the catalogue graph,
+**Support → Teams** opened a separate tab and prompted for pairing.
+**Back to OpenChoreo** returned to the signed-in portal.
+
+The [Teams table](evidence/teams-live-list.png), `GET /api/teams` and
+`just run-osp team list --live --format json` agreed on three Ready teams.
+The namespace picker showed `team-catalogue`, `team-payments` and `team-platform`
+alongside `default`. The screenshots mask the lab identifier.
+
+The portal and CLI showed identical diffs within each mode. Review mode quoted
+the values. The [lab preview](evidence/teams-create-preview.png) matched the
+[reviewed declaration](../platform/team-tenancy/demo-orbit.yaml) byte for byte.
+Each time below measures one preview from click or command to diff.
+
+| Mode | Portal | CLI with `--dry-run` |
+| --- | --- | --- |
+| Review | 3.28 s | 3.37 s |
+| Lab | 3.81 s | 3.52 s |
+
+Both portal previews were cancelled before submission. No team file appeared.
+A delete dry run reported `demo-orbit` absent. The source stayed at version `13569` and hash
+`4f7d0875c24f…`. All team and cell identities matched the baseline.
+`just plan-teams` reported no changes. `just verify-teams` passed 23 checks,
+including all nine cells, with the known `portal-groups` skip.
+
+Live publication, provisioning, deletion, cleanup and the ten-minute budget remain
+unverified. `just verify evidence` skipped both client recordings and kept the
+browser check manual.
 
 ### Recorded timings
 
