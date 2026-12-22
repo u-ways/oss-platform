@@ -6,9 +6,10 @@ import { boundRelease, boundTree, exampleComponent, flatBinding, partner, rawLis
 
 // Exercise the actual Backstage bundle, including the native sign-in and catalogue
 // components. Every request is intercepted inside a fresh offline context.
-export async function compiledPortal(page: Page) {
-  const dist = join(process.cwd(), '.render/portal/dist')
+export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'dist') {
+  const dist = join(process.cwd(), '.render/portal', variant)
   if (!existsSync(join(dist, 'index.html'))) throw new Error('Run just build-portal first')
+  const html = readFileSync(dist + '.html', 'utf8')
   const origin = 'https://portal.test'
   const identity = { type: 'user', userEntityRef: 'user:default/reader', ownershipEntityRefs: ['user:default/reader'] }
   const loggedIn = {
@@ -25,31 +26,37 @@ export async function compiledPortal(page: Page) {
       return { ref, entity: { apiVersion: 'backstage.io/v1alpha1', ...entity, spec,
         metadata: { ...entity.metadata, uid: ref.replace(/[:/]/g, '-') } } }
     })
-  const match = (ref: string) => all.find(item => item.ref === ref.toLowerCase())?.entity
-  const state = { session: false, authenticatedCatalogueReads: 0, stars: [] as string[] }
+  const template = JSON.parse(readFileSync(join(dist, '../namespace.json'), 'utf8'))
+  const templateRef = 'template:default/' + template.metadata.name
+  const match = (ref: string) => ref.toLowerCase() === templateRef
+    ? template : all.find(item => item.ref === ref.toLowerCase())?.entity
+  const state = { session: false, authenticatedCatalogueReads: 0, stars: [] as string[],
+    redirects: [] as string[], schemaReads: 0, deployed: false }
   page.setDefaultTimeout(15000)
-  const navigation = JSON.parse(readFileSync(join(dist, '../navigation.json'), 'utf8'))
-  await page.addInitScript(({ baseUrl, navigation }) => {
-    Object.assign(window, { __APP_CONFIG__: {
-      app: { baseUrl, title: 'OpenChoreo Portal', ...navigation, support: {
-        url: 'https://portal.test/help',
-        items: [{ title: 'Workstation tools', icon: 'group', links: [{ title: 'Teams', url: 'http://127.0.0.1:8765/' }] }],
-      } },
-      backend: { baseUrl }, permission: { enabled: true },
-      openchoreo: { features: { auth: { enabled: true }, authz: { enabled: true }, workflows: { enabled: false } } },
-    } })
-  }, { baseUrl: origin, navigation })
   await page.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
     if (url.origin !== origin) return route.abort()
     const path = url.pathname
     if (!path.startsWith('/api/')) {
-      const resource = join(dist, request.isNavigationRequest() ? 'index.html' : path)
+      if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: html })
+      const resource = join(dist, path)
       if (relative(dist, resource).startsWith('..') || !existsSync(resource)) return route.abort()
       return route.fulfill({ path: resource })
     }
     const respond = (json: unknown, status = 200) => route.fulfill({ json, status })
+    if (path === '/api/auth/openchoreo-auth/start') {
+      const query = url.searchParams
+      const to = query.get('redirectUrl')
+      if (!to || new URL(to).origin !== origin || query.get('flow') !== 'redirect' ||
+          query.get('origin') !== origin || !query.get('scope')?.includes('openid')) return route.abort()
+      state.redirects.push(to)
+      state.session = true
+      // Playwright only routes the first request of a redirect chain. Return
+      // through a same-origin document so the next navigation is also offline.
+      const target = JSON.stringify(to).replaceAll('<', '\\u003c')
+      return route.fulfill({ contentType: 'text/html', body: `<script>location.replace(${target})</script>` })
+    }
     if (path === '/api/auth/openchoreo-auth/refresh') return state.session ? respond(loggedIn) : respond({}, 401)
     if (!state.session) return respond({}, 401)
     if (path.endsWith('/.backstage/auth/v1/cookie')) return respond({ expiresAt: new Date(Date.now() + 3600000).toISOString() })
@@ -58,6 +65,14 @@ export async function compiledPortal(page: Page) {
       return respond({ items: items.map(({ id }) => ({ id, result: 'ALLOW' })) })
     }
     if (path === '/api/permission/evaluate-with-context') return respond({ allowed: true })
+    if (path === `/api/scaffolder/v2/templates/default/template/${template.metadata.name}/parameter-schema`) {
+      state.schemaReads++
+      return respond({
+        title: template.metadata.title, description: template.metadata.description,
+        steps: template.spec.parameters.map((schema: { title: string }) => ({ title: schema.title, schema })),
+        formDecorators: template.spec.formDecorators,
+      })
+    }
     if (path === '/api/user-settings/multiget') {
       const items = request.postDataJSON().items as { key: string }[]
       return respond({ items: items.map(({ key }) => key === 'entityRefs' ? { value: state.stars } : null) })
@@ -69,6 +84,7 @@ export async function compiledPortal(page: Page) {
     if (path === '/api/catalog/entities/by-query') {
       if (request.headers()['x-openchoreo-token'] === 'fixture-only' && request.headers().authorization) state.authenticatedCatalogueReads++
       const kind = url.searchParams.get('filter')?.split('=')[1]?.toLowerCase()
+      if (kind === 'template') return respond({ items: [template], totalItems: 1, pageInfo: {} })
       const items = all.filter(item => !kind || item.entity.kind.toLowerCase() === kind).map(item => item.entity)
       return respond({ items, totalItems: items.length, pageInfo: {} })
     }
@@ -84,8 +100,12 @@ export async function compiledPortal(page: Page) {
       return entity ? respond(entity) : respond({}, 404)
     }
     if (path === '/api/catalog/entity-facets') return respond({ facets: { kind: kinds.map(value => ({ value, count: 2 })) } })
-    if (path === '/api/catalog/entities' || path === '/api/openchoreo/deploy') return respond([])
+    if (path === '/api/catalog/entities') return respond([])
     const selected = url.searchParams.get('namespaceName') === partner.namespace ? partner : scope
+    if (path === '/api/openchoreo/deploy') return respond(state.deployed ? [{
+      name: 'Staging', resourceName: 'staging', bindingName: flatBinding(selected).name,
+      deployment: { status: 'Ready', releaseName: flatBinding(selected).releaseName }, endpoints: [],
+    }] : [])
     if (path === '/api/openchoreo/platform-resource/definition') return respond({ success: true, data: exampleComponent(selected) })
     if (path === '/api/openchoreo/release-bindings') return respond({ success: true, data: { items: [flatBinding(selected)] } })
     if (path === '/api/openchoreo/component-release') return respond({ success: true,

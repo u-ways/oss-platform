@@ -25,10 +25,12 @@ lock() {
     jq -Rn --arg arch "$arch" '
       [inputs | split(" ") | select((.[0] | startswith("@esbuild/") | not) or .[0] == ("@esbuild/linux-" + $arch))
         | {name: .[0], version: .[1], integrity: .[2]}] as $pins |
+      if ($pins | length) == 0 or ($pins | map(.name) | unique | length) != ($pins | length)
+        then error("missing or duplicate portal package pin") else
       {name:"portal-tests", lockfileVersion:3, requires:true, packages:
         ({"": {name:"portal-tests", dependencies:($pins | map({key:.name,value:.version}) | from_entries)}} +
         ($pins | map({key:("node_modules/"+.name),value:{version,integrity,
-          resolved:("https://registry.npmjs.org/"+.name+"/-/"+(.name|split("/")|last)+"-"+.version+".tgz")}}) | from_entries))}'
+          resolved:("https://registry.npmjs.org/"+.name+"/-/"+(.name|split("/")|last)+"-"+.version+".tgz")}}) | from_entries))} end'
 }
 
 dir="$ROOT/.tools/portal"
@@ -39,8 +41,9 @@ if [[ ${1:-} == --check ]]; then
     "$dir/node_modules/playwright-core/browsers.json" >/dev/null || die 'Playwright and Chromium revisions differ'
   exit 0
 fi
-mkdir -p "$dir"
+mkdir -p "$dir/home"
 cd "$dir"
 lock >package-lock.json
 jq '.packages[""] + {private:true}' package-lock.json >package.json
-"$ROOT/.tools/bin/npm" ci --ignore-scripts --no-audit --no-fund --no-update-notifier --registry=https://registry.npmjs.org
+env -i PATH="$ROOT/.tools/bin:/usr/bin:/bin" HOME="$dir/home" \
+  npm ci --ignore-scripts --no-audit --no-fund --no-update-notifier --registry=https://registry.npmjs.org

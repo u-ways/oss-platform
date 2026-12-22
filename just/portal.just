@@ -3,12 +3,18 @@
 check-portal:
     scripts/portal/check-portal.sh
 
-# Exercise the portal in a clean headless browser with synthetic data
+# Render the stock control plane and compare an image-only portal override
 [group('check')]
-test-portal-browser:
-    scripts/portal/check-portal.sh --browser
+check-portal-render:
+    scripts/portal/check-portal-render.sh
 
-# Build and exercise the pinned frontend (--prepare to cache inputs, --offline to require the cache)
+# Run synthetic journeys in Chromium (--built to repeat the compiled bundle tests)
+[group('check')]
+[positional-arguments]
+test-portal-browser *args:
+    scripts/portal/check-portal.sh --browser "$@"
+
+# Exercise both pinned bundles (--prepare to cache inputs, --offline to require the cache, --image to package locally)
 [group('workstation')]
 [positional-arguments]
 build-portal *args:

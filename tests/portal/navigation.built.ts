@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { capture, fits, withBrowser } from './browser'
 import { registry } from '../../platform/portal/available'
 import { compiledPortal } from './built'
-import { workPath } from '../../platform/portal/routes'
+import { viewList, viewNames, workPath } from '../../platform/portal/routes'
 import { scope } from './example'
 
 test('the compiled portal keeps sign-in and the authenticated service route', async () => {
@@ -11,13 +11,48 @@ test('the compiled portal keeps sign-in and the authenticated service route', as
     const state = await compiledPortal(page)
     const work = 'https://portal.test' + workPath('service', scope)
     await page.goto(work)
-    await page.getByRole('button', { name: /sign in/i }).first().waitFor()
+    const signIn = page.getByRole('button', { name: /sign in/i }).first()
+    await signIn.waitFor()
     assert.equal(state.authenticatedCatalogueReads, 0)
-    state.session = true
-    await page.goto(work)
+    await signIn.click()
     await page.getByRole('heading', { name: scope.component, exact: true }).waitFor()
+    assert.deepEqual(state.redirects, [work])
+    assert.equal(page.url(), work)
     assert.ok(state.authenticatedCatalogueReads >= 2)
     await page.getByRole('link', { name: 'Catalogue entry' }).waitFor()
+  })
+})
+
+test('narrow service navigation lists each installed view once and keeps the signed-in selection', async () => {
+  await withBrowser(async page => {
+    const state = await compiledPortal(page)
+    state.session = true
+    const views = viewList.filter(view => registry[view])
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto('https://portal.test' + workPath(views[0] ?? 'service', scope))
+    const tabs = page.getByRole('navigation', { name: 'Service views' })
+    await tabs.waitFor({ state: 'attached' })
+    assert.deepEqual(await tabs.getByRole('link').allInnerTexts(), views.map(view => viewNames[view]))
+    if (!views.length) {
+      const fallback = page.getByRole('link', { name: 'Open the service in the catalogue' })
+      await fits(page)
+      await fallback.click()
+      await page.waitForURL('https://portal.test/catalog/team-payments/component/osp-smoke-api')
+      await page.getByText('osp-smoke-api', { exact: true }).first().waitFor()
+    }
+    for (const view of views) {
+      const tab = tabs.getByRole('link', { name: viewNames[view], exact: true })
+      if (view !== views[0]) {
+        await tab.focus()
+        await page.keyboard.press('Enter')
+      }
+      await page.waitForURL('https://portal.test' + workPath(view, scope))
+      await page.locator('.osp-portal').getByRole('heading', { level: 2 }).first().waitFor()
+      assert.equal(await tab.getAttribute('aria-current'), 'page')
+      assert.equal(await page.getByRole('combobox', { name: 'Environment' }).inputValue(), scope.environment)
+      await fits(page)
+    }
+    assert.deepEqual(state.redirects, [])
   })
 })
 
@@ -90,6 +125,13 @@ test('guided setup opens from a native Group without sending a proposed app name
     await page.getByText('just run-osp app create orders-api --team payments --dry-run', { exact: true }).waitFor()
     assert.equal(new URL(page.url()).search, '?team=payments')
     await capture(page, 'setup')
+    const before = state.authenticatedCatalogueReads
+    const previous = await page.getByRole('textbox', { name: 'App name' }).elementHandle()
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await page.waitForFunction(element => !element?.isConnected, previous)
+    await page.getByText('just run-osp app create orders-api --team payments --dry-run', { exact: true }).waitFor()
+    assert.ok(state.authenticatedCatalogueReads > before)
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, history.state])), /orders-api/)
     await page.getByRole('textbox', { name: 'App name' }).fill('osp-smoke-api')
     await page.getByRole('link', { name: 'Open osp-smoke-api' }).waitFor()
     assert.deepEqual(sent, [])

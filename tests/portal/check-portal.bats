@@ -64,16 +64,36 @@ setup() {
 
 @test "every direct npm pin agrees with the generated lock and the installed package" {
   lock="$REPO_ROOT/.tools/portal/package-lock.json"
+  count=0
   while read -r name version integrity; do
     case "$name-$(uname -m)" in
       @esbuild/linux-arm64-x86_64 | @esbuild/linux-arm64-amd64 | @esbuild/linux-x64-arm64 | @esbuild/linux-x64-aarch64) continue ;;
     esac
+    count=$((count + 1))
     jq -e --arg name "$name" --arg version "$version" --arg integrity "$integrity" '
       .packages[""].dependencies[$name] == $version and
       .packages["node_modules/" + $name].version == $version and
       .packages["node_modules/" + $name].integrity == $integrity' "$lock" >/dev/null
     [ "$(jq -r .version "$REPO_ROOT/.tools/portal/node_modules/$name/package.json")" = "$version" ]
   done < <(sed -n 's/^PORTAL_NPM_[A-Z0-9_]*="\(.*\)"$/\1/p' versions.env)
+  [ "$count" -gt 0 ]
+  jq -e --argjson count "$count" '
+    (.packages[""].dependencies | length) == $count and (.packages | length) == ($count + 1)
+  ' "$lock" >/dev/null
+  jq -e --slurpfile lock "$lock" '.dependencies == $lock[0].packages[""].dependencies' \
+    "$REPO_ROOT/.tools/portal/package.json" >/dev/null
+}
+
+@test "duplicate npm packages cannot override a version by changing the order of the pins" {
+  mkdir -p .tools/bin
+  ln -s "$REPO_ROOT/.tools/bin/node" .tools/bin/node
+  ln -s "$REPO_ROOT/.tools/portal" .tools/portal
+  scripts/portal/install-portal-tools.sh --check
+  sed -n 's/^PORTAL_NPM_REACT=/PORTAL_NPM_DUPLICATE=/p' versions.env >duplicate
+  cat duplicate >>versions.env
+  run scripts/portal/install-portal-tools.sh --check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'duplicate portal package pin'* ]]
 }
 
 @test "a changed direct pin fails offline until the tools are installed again" {
