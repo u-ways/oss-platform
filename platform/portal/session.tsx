@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { connect, type Connection, type Read, type Reading } from './access'
 import { kinds, listing, type Directory } from './catalogue'
+import { usePreferences, type Preferences } from './personal'
 import type { Registry } from './registry'
 
 export type PageData = {
@@ -8,6 +9,7 @@ export type PageData = {
   read: Read
   directory: Directory
   registry: Registry
+  preferences: Preferences
   retry(): void
 }
 
@@ -78,21 +80,26 @@ export function Session(props: SessionProps) {
   </div>
 }
 
-function Account({ connection, retry, children, registry }: SessionProps & { retry(): void }) {
-  const [account, setAccount] = useState<string>()
+function Account(props: SessionProps & { retry(): void }) {
+  const { connection, retry } = props
+  const [resolved, setResolved] = useState<{ account: string, connection: Connection }>()
   useEffect(() => {
     let current = true
-    connection.identity().then(value => { if (current) setAccount(value) },
-      () => { if (current) setAccount('') })
+    connection.identity().catch(() => '').then(account => { if (current) setResolved({ account, connection }) })
     return () => { current = false }
   }, [connection])
-  const read = useMemo(() => connect(connection, account ?? '', retry), [connection, account, retry])
+  const account = resolved?.connection === connection ? resolved.account : undefined
+  if (!account) return <Status result={{ state: account === '' ? 'denied' : 'loading' }} name="your session" retry={retry} />
+  return <SignedIn key={account} {...props} account={account} />
+}
+
+function SignedIn({ connection, retry, children, registry, account }: SessionProps & { retry(): void, account: string }) {
+  const read = useMemo(() => connect(connection, account, retry), [connection, account, retry])
   const [directory, setDirectory] = useState<Directory>({
     group: { state: 'loading' }, system: { state: 'loading' }, component: { state: 'loading' },
     api: { state: 'loading' }, environment: { state: 'loading' },
   })
   useEffect(() => {
-    if (!account) return undefined
     const controller = new AbortController()
     for (const kind of kinds) {
       listing(read, kind, controller.signal).then(result => {
@@ -101,6 +108,10 @@ function Account({ connection, retry, children, registry }: SessionProps & { ret
     }
     return () => controller.abort()
   }, [account, read])
-  if (!account) return <Status result={{ state: account === '' ? 'denied' : 'loading' }} name="your session" retry={retry} />
-  return children({ read, registry, directory, retry, account })
+  const preferences = usePreferences(account, connection, read)
+  return <>
+    {preferences.saveError && <p className="osp-alert" role="alert">Could not save your favourites. Try again.</p>}
+    {preferences.historyError && <p className="osp-alert" role="alert">Visit history is unavailable. Check browser storage.</p>}
+    {children({ read, registry, directory, retry, account, preferences })}
+  </>
 }

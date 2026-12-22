@@ -5,6 +5,7 @@ import type { Connection } from '../../platform/portal/access'
 import { kinds } from '../../platform/portal/catalogue'
 import type { PortalProps } from '../../platform/portal/contract'
 import { register } from '../../platform/portal/registry'
+import { Home } from '../../platform/portal/home'
 import { Session } from '../../platform/portal/session'
 import { Work, type Permissions } from '../../platform/portal/work'
 import { exampleComponent, flatBinding, partner, rawList, scope } from './example'
@@ -15,11 +16,14 @@ export type Scenario = {
   unavailable?: string
   omit?: string
   delay?: number
+  stars?: string[]
+  saveError?: boolean
 }
 declare global {
   interface Window {
     scenario: Scenario
     changeUser(user: string): void
+    replaceConnection(user: string): void
     visit(to: string): void
     requests: string[]
   }
@@ -37,7 +41,7 @@ function subscribe(notify: () => void) {
   return () => { listeners.delete(notify) }
 }
 
-const connection: Connection = {
+let connection: Connection = {
   origin: location.origin,
   identity: async () => account,
   discover: async plugin => `/api/${plugin}`,
@@ -50,6 +54,16 @@ const connection: Connection = {
     window.requests.push(url)
     if (request === deny) return new Response(null, { status: 403 })
     if (request === unavailable) return new Response(null, { status: 503 })
+    if (pathname === '/api/user-settings/buckets/default.starredEntities/keys/entityRefs' && options.method === 'PUT') {
+      if (window.scenario.saveError) return new Response(null, { status: 403 })
+      const refs = JSON.parse(String(options.body)).value
+      localStorage.setItem('fixture.stars.' + account, JSON.stringify(refs))
+      return Response.json({ value: refs })
+    }
+    if (request === 'multiget') {
+      const value = window.scenario.stars ?? JSON.parse(localStorage.getItem('fixture.stars.' + account) ?? '[]')
+      return Response.json({ items: [{ value }] })
+    }
     if (request === 'evaluate-with-context') {
       const { environment, resourceRef } = JSON.parse(String(options.body))
       const known = visible.some(item => resourceRef === `component:${item.namespace}/${item.component}`)
@@ -94,11 +108,17 @@ const root = createRoot(document.getElementById('root')!)
 function render() {
   root.render(<Session connection={connection} location={location.pathname + location.search}
     navigate={window.visit} registry={registry} subscribe={subscribe}>
-    {data => <Work {...data} search={location.search} navigate={window.visit} Permissions={Permissions} />}
+    {data => location.pathname === '/' ? <Home {...data} />
+      : <Work {...data} search={location.search} navigate={window.visit} Permissions={Permissions} />}
   </Session>)
 }
 window.visit = to => {
   history.pushState(null, '', to)
+  render()
+}
+window.replaceConnection = user => {
+  account = user
+  connection = { ...connection }
   render()
 }
 window.addEventListener('popstate', render)

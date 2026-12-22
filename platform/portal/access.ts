@@ -35,15 +35,31 @@ export function failure(error: unknown): { state: Failure } {
 // never the discovery service, credentials, fetch API or a caller-supplied URL.
 const endpoints = [
   'entities/by-query', 'platform-resource/definition', 'workload', 'release-bindings',
-  'component-release', 'resourcetree', 'resource-events', 'evaluate-with-context',
+  'component-release', 'resourcetree', 'resource-events', 'evaluate-with-context', 'multiget',
 ] as const
 export type Read = (endpoint: typeof endpoints[number], query: Record<string, string>,
                     signal: AbortSignal) => Promise<unknown>
 export type Connection = {
   origin: string
   identity(): Promise<string>
-  discover(plugin: 'catalog' | 'openchoreo' | 'permission'): Promise<string>
+  discover(plugin: 'catalog' | 'openchoreo' | 'permission' | 'user-settings'): Promise<string>
   fetch(url: string, options: RequestInit): Promise<Response>
+}
+
+// The native storage wrapper can silently fall back to an unscoped browser
+// bucket if sign-in expires. Only write to the authenticated Backstage bucket.
+export async function saveStars(connection: Connection, account: string, refs: string[], parent: AbortSignal) {
+  const base = await connection.discover('user-settings')
+  const url = new URL(`${base}/buckets/default.starredEntities/keys/entityRefs`, connection.origin)
+  if (url.origin !== connection.origin || url.username || url.password || url.search || url.hash) throw new ReadError()
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(12000)])
+  if (!account || await connection.identity() !== account) throw new ReadError('denied')
+  signal.throwIfAborted()
+  const response = await connection.fetch(url.href, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: refs }),
+    cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
+  })
+  if (!response.ok) throw new ReadError()
 }
 
 export function connect(connection: Connection, account: string, invalidate: () => void): Read {
@@ -61,7 +77,8 @@ export function connect(connection: Connection, account: string, invalidate: () 
     if (!endpoints.includes(endpoint)) throw new ReadError()
     const signal = AbortSignal.any([parent, AbortSignal.timeout(12000)])
     const permission = endpoint === 'evaluate-with-context'
-    const plugin = permission ? 'permission' : endpoint === 'entities/by-query' ? 'catalog' : 'openchoreo'
+    const plugin = permission ? 'permission' : endpoint === 'multiget' ? 'user-settings'
+      : endpoint === 'entities/by-query' ? 'catalog' : 'openchoreo'
     const base = await connection.discover(plugin)
     const url = new URL(`${base}/${endpoint}`, connection.origin)
     if (url.origin !== connection.origin || url.username || url.password || url.search || url.hash) throw new ReadError()
@@ -74,6 +91,11 @@ export function connect(connection: Connection, account: string, invalidate: () 
       options = {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ permissionName: 'openchoreo.releasebinding.view', resourceRef, environment }),
+      }
+    } else if (endpoint === 'multiget') {
+      options = {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: [{ bucket: 'default.starredEntities', key: 'entityRefs' }] }),
       }
     } else {
       url.search = new URLSearchParams(query).toString()

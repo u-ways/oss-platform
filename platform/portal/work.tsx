@@ -4,6 +4,7 @@ import { permitted, releaseAccess, requireAccess, type ReleaseAccess } from './b
 import { entries, environments, providedBy, visibleService, type Entry } from './catalogue'
 import type { PortalContext, PortalView } from './contract'
 import { createHost, readComponent } from './host'
+import { Favourite } from './personal'
 import { entityPath, parseWork, scopeOf, viewList, viewNames, workPath, type NativeLinks } from './routes'
 import { Status, type PageData } from './session'
 
@@ -61,7 +62,7 @@ function useServiceAccess({ read, directory }: PageData, service: Entry, context
   return access
 }
 
-function SelectedWork({ service, context, view, registry, directory, navigate, read, links, access }: WorkProps & {
+function SelectedWork({ service, context, view, registry, directory, navigate, read, links, access, preferences }: WorkProps & {
   service: Entry, view: PortalView, context: PortalContext, links: NativeLinks, access: ReleaseAccess
 }) {
   const { logs, events, metrics } = links
@@ -69,6 +70,8 @@ function SelectedWork({ service, context, view, registry, directory, navigate, r
     [read, directory, registry, context, access, logs, events, metrics])
   const owner = host.href('owner', context)
   const View = registry[view]
+  const { visit } = preferences
+  useEffect(() => { visit(context) }, [visit, context])
   return <section className="osp-page osp-stack">
     <div className="osp-row">
       <a href="/">Home</a>
@@ -78,7 +81,10 @@ function SelectedWork({ service, context, view, registry, directory, navigate, r
     <header className="osp-row osp-between">
       <div>
         <p className="osp-muted">{context.namespace} / {context.project}</p>
-        <h1>{context.component}</h1>
+        <div className="osp-row">
+          <h1>{context.component}</h1>
+          <Favourite service={service} preferences={preferences} />
+        </div>
       </div>
       <label>Environment
         <select value={context.environment} onChange={event =>

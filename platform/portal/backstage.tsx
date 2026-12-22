@@ -2,7 +2,8 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { discoveryApiRef, fetchApiRef, identityApiRef, useApi } from '@backstage/core-plugin-api'
-import { createFrontendPlugin, PageBlueprint } from '@backstage/frontend-plugin-api'
+import { AppRootElementBlueprint, createFrontendModule, createFrontendPlugin, PageBlueprint } from '@backstage/frontend-plugin-api'
+import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import { useEntity } from '@backstage/plugin-catalog-react'
 import { EntityCardBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { openChoreoAuthApiRef } from '@openchoreo/backstage-plugin'
@@ -10,6 +11,7 @@ import { openchoreoEventsViewPermission, openchoreoLogsViewPermission, openchore
 import { useAuthEnabled, useAuthzEnabled, useEnvScopedPermission, useObservabilityEnabled } from '@openchoreo/backstage-plugin-react'
 import { registry } from './available'
 import { entry } from './catalogue'
+import { Home } from './home'
 import { Session, type PageData } from './session'
 import { Shortcuts, Work, type Permissions } from './work'
 import './portal.css'
@@ -85,4 +87,20 @@ const discovery = createFrontendPlugin({
   extensions: [service, ...(Object.keys(registry).length ? [shortcuts] : [])],
 })
 
-export const portalFeatures = [discovery]
+function DeveloperHome() {
+  return <Portal>{data => <Home {...data} />}</Portal>
+}
+
+const home = createFrontendModule({
+  pluginId: 'home',
+  extensions: [HomePageLayoutBlueprint.make({ params: { loader: async () => DeveloperHome } })],
+})
+
+// The original page visit listener records titles and paths but loses environment
+// selection. Use one small, clearable collection of scoped references instead.
+const visits = createFrontendModule({
+  pluginId: 'openchoreo-portal-app',
+  extensions: [AppRootElementBlueprint.make({ name: 'visit-listener', disabled: true, params: { element: <></> } })],
+})
+
+export const portalFeatures = [discovery, home, visits]

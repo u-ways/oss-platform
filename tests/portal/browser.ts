@@ -14,6 +14,12 @@ export type MountOptions = {
   width?: number
 }
 
+export async function capture(page: Page, name: string) {
+  if (process.env.PORTAL_SCREENSHOTS === '1') {
+    await page.screenshot({ path: join(process.cwd(), '.render/portal/screenshots', `${name}.png`), fullPage: true })
+  }
+}
+
 export async function withBrowser(run: (page: Page) => Promise<void>) {
   const executablePath = join(process.cwd(), '.tools/bin/chromium-headless-shell')
   if (!existsSync(executablePath)) throw new Error('Run just install-tools for the pinned browser')

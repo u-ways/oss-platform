@@ -30,7 +30,10 @@ export async function compiledPortal(page: Page) {
   page.setDefaultTimeout(15000)
   await page.addInitScript(baseUrl => {
     Object.assign(window, { __APP_CONFIG__: {
-      app: { baseUrl, title: 'OpenChoreo Portal', support: {
+      app: { baseUrl, title: 'OpenChoreo Portal', extensions: [
+        { 'page:home': { config: { path: '/' } } },
+        { 'home-page-widget:home/recently-visited': false },
+      ], support: {
         url: 'https://portal.test/help',
         items: [{ title: 'Workstation tools', icon: 'group', links: [{ title: 'Teams', url: 'http://127.0.0.1:8765/' }] }],
       } },
