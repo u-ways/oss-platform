@@ -6,6 +6,7 @@ import { kinds } from '../../platform/portal/catalogue'
 import type { PortalProps } from '../../platform/portal/contract'
 import { register } from '../../platform/portal/registry'
 import { Home } from '../../platform/portal/home'
+import { Setup } from '../../platform/portal/setup'
 import { GroupOverview, Teams } from '../../platform/portal/teams'
 import { Session } from '../../platform/portal/session'
 import { Work, type Permissions } from '../../platform/portal/work'
@@ -112,6 +113,7 @@ function render() {
   root.render(<Session connection={connection} location={location.pathname + location.search}
     navigate={window.visit} registry={registry} subscribe={subscribe}>
     {data => location.pathname === '/' ? <Home {...data} />
+      : location.pathname === '/start-service' ? <Setup {...data} search={location.search} />
       : location.pathname === '/teams' ? <Teams {...data} />
       : team ? <GroupOverview {...data} teamRef={`group:default/${team[1]}`} />
       : <Work {...data} search={location.search} navigate={window.visit} Permissions={Permissions} />}

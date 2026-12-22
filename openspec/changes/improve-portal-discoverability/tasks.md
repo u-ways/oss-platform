@@ -13,7 +13,7 @@
 - [x] 2.2 Add Teams and the Group overview. Test an owner link from the Payments API,
   deduplication, empty and denied teams, access guidance and the paired companion
   alongside its existing Support link. Run `just check`.
-- [ ] 2.3 Add the guided preview and scoped CLI actions. Test naming parity, rejected
+- [x] 2.3 Add the guided preview and scoped CLI actions. Test naming parity, rejected
   input, clipboard failure and the absence of command execution. Run `just check`.
 
 ## 3. Verify the complete journey

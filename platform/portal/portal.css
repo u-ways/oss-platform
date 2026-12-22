@@ -170,6 +170,23 @@
 .osp-portal .osp-resources h3 { color: var(--osp-muted); margin-bottom: .65rem; font-size: .9rem; }
 .osp-portal details > summary { color: var(--osp-accent); font-weight: 600; padding-block: .4rem; }
 .osp-portal details > p { margin-top: .5rem; }
+.osp-portal .osp-error { color: var(--osp-danger); }
+.osp-portal [aria-invalid='true'] { border-color: var(--osp-danger); }
+.osp-portal .osp-command {
+  margin-block: .5rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .8rem;
+  padding: .8rem;
+  border-radius: .5rem;
+  background: var(--osp-tint);
+}
+.osp-portal .osp-command code { flex: 1 1 14rem; font-size: .875rem; user-select: all; hyphens: none; }
+.osp-portal .osp-command p { width: 100%; }
+.osp-portal .osp-steps { padding-left: 1.4rem; }
+.osp-portal .osp-steps li + li { margin-top: .6rem; }
+.osp-portal .osp-steps li::marker { color: var(--osp-accent); font-weight: 700; }
 @container (min-width: 43rem) {
   .osp-portal .osp-resources section {
     display: grid;

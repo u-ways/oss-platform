@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { entries, providedBy, type Directory, type Entry } from './catalogue'
 import { teamsCompanion } from './gateway'
+import { AppsCommand, Command } from './commands'
 import { firstEnvironment, useServices } from './inspection'
 import { Favourite } from './personal'
 import { entityPath, servicePath } from './routes'
@@ -80,6 +81,11 @@ export function Teams({ directory, retry }: PageData) {
           })}
         </ul>
         {directory.system.state !== 'empty' && <Status result={directory.system} name="project details" retry={retry} />}
+        <details>
+          <summary>List teams in the terminal</summary>
+          <p>Show team files in your checkout, including unpublished changes.</p>
+          <Command text="just run-osp team list" label="team list" />
+        </details>
       </section>
       <ManageTeams />
     </div>
@@ -173,6 +179,7 @@ function Overview(props: PageData & { team: Entry }) {
               : !apis.length && <p>No visible APIs.</p>}
           </section>
         </div>
+        <AppsCommand team={team} />
       </section>
       <aside className="osp-stack" aria-label="Team actions">
         <section className="osp-card osp-stack">

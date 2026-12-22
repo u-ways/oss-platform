@@ -14,6 +14,7 @@ import { registry } from './available'
 import { entry, managedGroup } from './catalogue'
 import { Home } from './home'
 import { Session, type PageData } from './session'
+import { Setup } from './setup'
 import { GroupOverview, Teams } from './teams'
 import { Shortcuts, Work, type Permissions } from './work'
 import './portal.css'
@@ -105,9 +106,18 @@ const teamOverview = EntityContentLayoutBlueprint.make({
   params: { filter: entity => managedGroup(entity), loader: async () => TeamPage },
 })
 
+function StartService() {
+  const { search } = useLocation()
+  return <Portal>{data => <Setup {...data} search={search} />}</Portal>
+}
+
+const setup = PageBlueprint.make({
+  name: 'setup', params: { path: '/start-service', noHeader: true, loader: async () => <StartService /> },
+})
+
 const discovery = createFrontendPlugin({
   pluginId: 'osp', routes: { teams: teamsRoute },
-  extensions: [teams, teamOverview, service, ...(Object.keys(registry).length ? [shortcuts] : [])],
+  extensions: [teams, teamOverview, setup, service, ...(Object.keys(registry).length ? [shortcuts] : [])],
 })
 
 function DeveloperHome() {

@@ -73,3 +73,24 @@ test('the stock API owner link and Teams navigation reach the same Group overvie
     assert.equal(new URL(page.url()).pathname, api)
   })
 })
+
+test('guided setup opens from a native Group without sending a proposed app name', async () => {
+  await withBrowser(async page => {
+    const state = await compiledPortal(page)
+    state.session = true
+    const proposed = 'orders-api'
+    const sent: string[] = []
+    page.on('request', request => {
+      if ((request.url() + request.postData()).includes(proposed)) sent.push(request.method())
+    })
+    await page.goto('https://portal.test/catalog/default/group/team-payments')
+    await page.getByRole('link', { name: 'Create a service' }).click()
+    await page.getByRole('textbox', { name: 'App name' }).fill(proposed)
+    await page.getByText('just run-osp app create orders-api --team payments --dry-run', { exact: true }).waitFor()
+    assert.equal(new URL(page.url()).search, '?team=payments')
+    await capture(page, 'setup')
+    await page.getByRole('textbox', { name: 'App name' }).fill('osp-smoke-api')
+    await page.getByRole('link', { name: 'Open osp-smoke-api' }).waitFor()
+    assert.deepEqual(sent, [])
+  })
+})
