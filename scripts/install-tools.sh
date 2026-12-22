@@ -25,14 +25,14 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 # The installer table: one entry per tool in tool_spec below.
-TOOLS=(just shellcheck actionlint yq openspec uv bats k3d kubectl helm kubectl-argo-rollouts gator occ promtool kustomize)
+TOOLS=(just shellcheck actionlint yq openspec uv bats k3d kubectl helm kubectl-argo-rollouts gator occ promtool kustomize node chromium-headless-shell)
 
 # pick <amd64 name> <arm64 name>: the upstream name of this machine's architecture
 pick() {
   if [[ "$ARCH" == AMD64 ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi
 }
 
-# tool_spec <tool> <version without "v">: set KIND (tar.gz|tar.xz|binary|git), URL, REF (git
+# tool_spec <tool> <version without "v">: set KIND (tar.gz|tar.xz|zip|binary|git), URL, REF (git
 # only) and MEMBERS, a list of "<path in the unpacked tree>=<command>".
 tool_spec() {
   local v=$2 a
@@ -61,6 +61,18 @@ tool_spec() {
       KIND=binary
       URL="https://github.com/mikefarah/yq/releases/download/v${v}/yq_linux_${a}"
       MEMBERS=("yq=yq")
+      ;;
+    chromium-headless-shell)
+      a=$(pick "" -arm64)
+      KIND=zip
+      URL="https://cdn.playwright.dev/dbazure/download/playwright/builds/chromium/${v}/chromium-headless-shell-linux${a}.zip"
+      MEMBERS=("chrome-linux/headless_shell=chromium-headless-shell")
+      ;;
+    node)
+      a=$(pick x64 arm64)
+      KIND=tar.xz
+      URL="https://nodejs.org/dist/v${v}/node-v${v}-linux-${a}.tar.xz"
+      MEMBERS=("node-v${v}-linux-${a}/bin/node=node" "node-v${v}-linux-${a}/lib/node_modules/npm/bin/npm-cli.js=npm")
       ;;
     openspec)
       a=$(pick x64 arm64)
@@ -201,6 +213,7 @@ fetch() {
     case "$KIND" in
       tar.gz) tar -xzf "$CURRENT_TMP/download" -C "$CURRENT_TMP/tree" || die "cannot unpack $tool $v" ;;
       tar.xz) tar -xJf "$CURRENT_TMP/download" -C "$CURRENT_TMP/tree" || die "cannot unpack $tool $v" ;;
+      zip) python3 -m zipfile -e "$CURRENT_TMP/download" "$CURRENT_TMP/tree" || die "cannot unpack $tool $v" ;;
       binary) install -m 0755 "$CURRENT_TMP/download" "$CURRENT_TMP/tree/${MEMBERS[0]%%=*}" ;;
       *) die "unknown kind $KIND for $tool" ;;
     esac

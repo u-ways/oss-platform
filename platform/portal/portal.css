@@ -1,0 +1,72 @@
+.osp-portal {
+  --osp-bg: #f5f7fa;
+  --osp-surface: #fff;
+  --osp-text: #172539;
+  --osp-muted: #52647b;
+  --osp-border: #d7e0eb;
+  --osp-accent: #1754bd;
+  --osp-danger: #ae223e;
+  --osp-warning: #925100;
+  --osp-success: #067354;
+  --osp-radius: 12px;
+  color-scheme: light;
+  color: var(--osp-text);
+  background: var(--osp-bg);
+  font: inherit;
+  line-height: 1.5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-theme-mode='dark'] .osp-portal, .osp-portal[data-theme-mode='dark'] {
+  --osp-bg: #111827;
+  --osp-surface: #1b2638;
+  --osp-text: #eef4ff;
+  --osp-muted: #b7c5d9;
+  --osp-border: #405068;
+  --osp-accent: #97c3ff;
+  --osp-danger: #ff9eaf;
+  --osp-warning: #ffcb72;
+  --osp-success: #73e0bf;
+  color-scheme: dark;
+}
+
+.osp-portal *, .osp-portal *::before, .osp-portal *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.osp-portal a { color: var(--osp-accent); text-underline-offset: .2em; }
+.osp-portal :focus-visible { outline: 3px solid var(--osp-accent); outline-offset: 3px; }
+.osp-portal :where(button, input, select) { font: inherit; color: inherit; max-width: 100%; }
+.osp-portal :where(button, summary, select) { cursor: pointer; }
+.osp-portal :where(h1, h2, h3, h4, p, ul, ol, dl, pre) { margin-block: 0; }
+.osp-portal :where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
+.osp-portal :where(code, pre) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.osp-portal :where(.osp-grid, .osp-stack) { display: grid; gap: 1rem; }
+.osp-portal .osp-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.osp-portal .osp-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.osp-portal .osp-card {
+  padding: clamp(.9rem, 2vw, 1.4rem);
+  border-radius: var(--osp-radius);
+  border: 1px solid var(--osp-border);
+  background: var(--osp-surface);
+}
+.osp-portal .osp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding: .5rem .9rem;
+  background: var(--osp-surface);
+  color: var(--osp-accent);
+  border: 1px solid var(--osp-border);
+  border-radius: .5rem;
+  text-decoration: none;
+  font-weight: 600;
+  white-space: normal;
+}
+.osp-portal .osp-button:hover { border-color: var(--osp-accent); text-decoration: underline; }
+.osp-portal .osp-button.osp-primary { background: var(--osp-accent); color: var(--osp-surface); }
+.osp-portal .osp-muted { color: var(--osp-muted); }
+.osp-portal .osp-status { font-size: .875rem; font-weight: 600; }
