@@ -49,6 +49,7 @@ export function sourceIdentity(component: Component, catalogue?: Component, rele
 export function runId(value: unknown) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return String(value)
   if (typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value)) return value
+  return undefined
 }
 
 export function buildOutcome(value: unknown) {

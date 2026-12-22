@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { PortalProps } from '../contract'
+import { ApiExplorer, apiDetails } from './api'
 import { Compare, comparison } from './compare'
 import { Overview, overview } from './overview'
 import { limitation } from './presentation'
@@ -16,6 +17,8 @@ export async function loadService({ host, context, view }: PortalProps, signal: 
       return { view, component: selected, data: await overview(read, context, selected.data) } as const
     case 'compare':
       return { view, context, data: await comparison(host, context, signal) } as const
+    case 'api':
+      return { view, data: await apiDetails(read, context, selected) } as const
     default:
       return { view: 'unsupported' as const }
   }
@@ -38,6 +41,8 @@ export function ServiceContent({ page, host }: { page: Page, host: PortalProps['
       return <Overview host={host} component={page.component} data={page.data} />
     case 'compare':
       return <Compare host={host} context={page.context} data={page.data} />
+    case 'api':
+      return <ApiExplorer host={host} data={page.data} />
     default:
       return null
   }

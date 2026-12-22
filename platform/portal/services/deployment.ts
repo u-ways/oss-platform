@@ -55,6 +55,7 @@ function release(data: Fields, context: PortalContext, releaseName: string) {
 
 export function fullCommit(value: unknown) {
   if (typeof value === 'string' && /^[0-9a-f]{40}$/i.test(value)) return value.toLowerCase()
+  return undefined
 }
 
 type Binding = NonNullable<ReturnType<typeof binding>>
@@ -88,7 +89,7 @@ export type Deployment = {
   health: string
 }
 
-export async function deployment(read: Reader, context: PortalContext): Promise<Deployment> {
+export async function deployment(read: Reader, context: PortalContext, withHealth = true): Promise<Deployment> {
   const result = await read('binding', data => binding(fields(data), context))
   const bound = result.data
   const releaseName = bound?.release
@@ -98,7 +99,7 @@ export async function deployment(read: Reader, context: PortalContext): Promise<
   const production = context.environment === 'production'
   const [snapshot, observed] = await Promise.all([
     read('release', data => release(fields(data), context, releaseName)),
-    production ? read('rollout', data => rollout(fields(data), context, bound)) : undefined,
+    production && withHealth ? read('rollout', data => rollout(fields(data), context, bound)) : undefined,
   ])
   let health = production ? observed?.data : bound.health
   if (!bound.reconciled || result.state !== 'ready' || observed?.state === 'stale') health = undefined

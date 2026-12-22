@@ -27,6 +27,11 @@ export function endpoints(value: unknown): Endpoint[] | undefined {
   return result.sort((a, b) => a.name.localeCompare(b.name))
 }
 
+export function safePath(path: string) {
+  return /^\/[a-zA-Z0-9._~/-]*$/.test(path) && !path.includes('//') &&
+    !path.split('/').some(part => part === '.' || part === '..')
+}
+
 export function definitionChanges(before?: Endpoint[], after?: Endpoint[]): string[] {
   if (!before || !after) return ['API comparison unavailable']
   const changes: string[] = []
