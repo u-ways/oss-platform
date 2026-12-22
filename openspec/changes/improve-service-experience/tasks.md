@@ -1,6 +1,6 @@
 ## 1. Build the service views
 
-- [ ] 1.1 Add the scoped overview with fixture tests for owner and build links, missing
+- [x] 1.1 Add the scoped overview with fixture tests for owner and build links, missing
   catalogue metadata, denied reads and a changed selection. Run `just check`.
 - [ ] 1.2 Compare bound releases with tests for a schema-only change, configuration
   redaction, an unbound environment and a parked Deployment. Run `just check`.
