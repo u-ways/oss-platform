@@ -13,3 +13,17 @@
  export { brandName, useBranding, DEFAULT_BRAND_NAME } from './branding';
  export type { BrandingConfig } from './branding';
 +export { portalFeatures } from './osp/backstage';
+--- a/packages/portal-app/src/components/Root/PortalNavContent.tsx
++++ b/packages/portal-app/src/components/Root/PortalNavContent.tsx
+@@ -165,4 +165,5 @@
+   const home = navItems.take(HOME_ID);
+   const catalog = navItems.take(CATALOG_ID);
++  const teams = navItems.take('page:osp/teams');
+   const platform = navItems.take(PLATFORM_ID);
+   const auditLogs = navItems.take(AUDIT_LOGS_ID);
+@@ -196,4 +197,5 @@
+         {home && <NavItemLink item={home} />}
+         {catalog && <NavItemLink item={catalog} />}
++        {teams && <NavItemLink item={teams} />}
+         <MyGroupsSidebarItem
+           singularTitle="My Group"

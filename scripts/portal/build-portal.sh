@@ -8,7 +8,7 @@ source "$ROOT/scripts/lib/delegate.sh"
 ! run_here || die "run just build-portal on the workstation"
 load_versions PORTAL_SOURCE_COMMIT PORTAL_SOURCE_SHA256_ANY PORTAL_YARN_VERSION \
   PORTAL_YARN_SHA256_ANY PORTAL_LOCK_SHA256_ANY NODE_VERSION OPENCHOREO_VERSION
-require_cmd sha256sum tar jq patch
+require_cmd sha256sum tar jq yq patch
 cd "$ROOT"
 
 case ${1:-} in
@@ -41,6 +41,7 @@ verify "$PORTAL_YARN_SHA256_ANY" "$yarn"
 verify "$PORTAL_LOCK_SHA256_ANY" yarn.lock
 [[ $(<VERSION) == "$OPENCHOREO_VERSION" && $(jq -r .version packages/portal-app/package.json) == "$OPENCHOREO_VERSION" ]] ||
   die 'the portal source and control plane versions differ'
+patch --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/portal.patch"
 
 # Use the bundled Yarn with a separate cache. Pass no login, workstation settings or .env to the build.
 network=1
@@ -55,10 +56,10 @@ portal_yarn install --immutable --mode=skip-build
 verify "$PORTAL_LOCK_SHA256_ANY" yarn.lock
 if [[ ${1:-} == --prepare ]]; then exit 0; fi
 "$ROOT/scripts/portal/stage-portal.sh" packages/portal-app/src/osp
-patch --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/portal.patch"
 portal_yarn tsc --noEmit
 portal_yarn workspace app build
 [[ -s packages/app/dist/index.html ]] || die 'missing frontend bundle'
+yq -o=json '{"extensions": .app.extensions, "pages": .app.pages}' app-config.production.yaml >"$base/navigation.json"
 rm -rf "$base/dist"
 mv packages/app/dist "$base/dist"
 cd "$ROOT"

@@ -2,17 +2,19 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { discoveryApiRef, fetchApiRef, identityApiRef, useApi } from '@backstage/core-plugin-api'
-import { AppRootElementBlueprint, createFrontendModule, createFrontendPlugin, PageBlueprint } from '@backstage/frontend-plugin-api'
+import { AppRootElementBlueprint, createFrontendModule, createFrontendPlugin, createRouteRef, PageBlueprint } from '@backstage/frontend-plugin-api'
+import GroupIcon from '@material-ui/icons/People'
 import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import { useEntity } from '@backstage/plugin-catalog-react'
-import { EntityCardBlueprint } from '@backstage/plugin-catalog-react/alpha'
+import { EntityCardBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { openChoreoAuthApiRef } from '@openchoreo/backstage-plugin'
 import { openchoreoEventsViewPermission, openchoreoLogsViewPermission, openchoreoMetricsViewPermission } from '@openchoreo/backstage-plugin-common'
 import { useAuthEnabled, useAuthzEnabled, useEnvScopedPermission, useObservabilityEnabled } from '@openchoreo/backstage-plugin-react'
 import { registry } from './available'
-import { entry } from './catalogue'
+import { entry, managedGroup } from './catalogue'
 import { Home } from './home'
 import { Session, type PageData } from './session'
+import { GroupOverview, Teams } from './teams'
 import { Shortcuts, Work, type Permissions } from './work'
 import './portal.css'
 
@@ -82,9 +84,30 @@ const shortcuts = EntityCardBlueprint.make({
   },
 })
 
+function TeamPage() {
+  const { entity } = useEntity()
+  const team = entry(entity, 'group')
+  if (!team) return <a href="/teams">Find a team</a>
+  return <Portal>{data => <GroupOverview {...data} teamRef={team.ref} />}</Portal>
+}
+
+const teamsRoute = createRouteRef()
+const teams = PageBlueprint.make({
+  name: 'teams',
+  params: {
+    path: '/teams', title: 'Teams', routeRef: teamsRoute, icon: <GroupIcon />, noHeader: true,
+    loader: async () => <Portal>{data => <Teams {...data} />}</Portal>,
+  },
+})
+
+const teamOverview = EntityContentLayoutBlueprint.make({
+  name: 'team-overview',
+  params: { filter: entity => managedGroup(entity), loader: async () => TeamPage },
+})
+
 const discovery = createFrontendPlugin({
-  pluginId: 'osp',
-  extensions: [service, ...(Object.keys(registry).length ? [shortcuts] : [])],
+  pluginId: 'osp', routes: { teams: teamsRoute },
+  extensions: [teams, teamOverview, service, ...(Object.keys(registry).length ? [shortcuts] : [])],
 })
 
 function DeveloperHome() {

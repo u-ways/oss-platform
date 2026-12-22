@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { Page } from 'playwright-core'
 import { kinds } from '../../platform/portal/catalogue'
@@ -28,19 +28,17 @@ export async function compiledPortal(page: Page) {
   const match = (ref: string) => all.find(item => item.ref === ref.toLowerCase())?.entity
   const state = { session: false, authenticatedCatalogueReads: 0, stars: [] as string[] }
   page.setDefaultTimeout(15000)
-  await page.addInitScript(baseUrl => {
+  const navigation = JSON.parse(readFileSync(join(dist, '../navigation.json'), 'utf8'))
+  await page.addInitScript(({ baseUrl, navigation }) => {
     Object.assign(window, { __APP_CONFIG__: {
-      app: { baseUrl, title: 'OpenChoreo Portal', extensions: [
-        { 'page:home': { config: { path: '/' } } },
-        { 'home-page-widget:home/recently-visited': false },
-      ], support: {
+      app: { baseUrl, title: 'OpenChoreo Portal', ...navigation, support: {
         url: 'https://portal.test/help',
         items: [{ title: 'Workstation tools', icon: 'group', links: [{ title: 'Teams', url: 'http://127.0.0.1:8765/' }] }],
       } },
       backend: { baseUrl }, permission: { enabled: true },
       openchoreo: { features: { auth: { enabled: true }, authz: { enabled: true }, workflows: { enabled: false } } },
     } })
-  }, origin)
+  }, { baseUrl: origin, navigation })
   await page.route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
@@ -79,8 +77,10 @@ export async function compiledPortal(page: Page) {
       return respond({ items: refs.map(ref => match(ref) ?? null) })
     }
     if (path.startsWith('/api/catalog/entities/by-name/')) {
-      const [kind, ns, name] = path.split('/').slice(-3)
-      const entity = match(`${kind}:${ns}/${name}`)
+      const [kind, ns, name, part] = path.split('/').slice(5)
+      const ref = `${kind}:${ns}/${name}`
+      const entity = match(ref)
+      if (part === 'ancestry' && entity) return respond({ rootEntityRef: ref, items: [{ entity, parentEntityRefs: [] }] })
       return entity ? respond(entity) : respond({}, 404)
     }
     if (path === '/api/catalog/entity-facets') return respond({ facets: { kind: kinds.map(value => ({ value, count: 2 })) } })

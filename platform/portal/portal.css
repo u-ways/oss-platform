@@ -4,7 +4,7 @@
   --osp-text: #172539;
   --osp-muted: #52647b;
   --osp-border: #d7e0eb;
-  --osp-accent: #1754bd;
+  --osp-accent: #3949ac;
   --osp-danger: #ae223e;
   --osp-warning: #925100;
   --osp-success: #067354;
@@ -148,4 +148,34 @@
   .osp-portal .osp-page { gap: 1rem; padding: .9rem; }
   .osp-portal .osp-heading > .osp-row { width: 100%; gap: .5rem; }
   .osp-portal .osp-heading .osp-button { flex: 1 1 auto; }
+}
+
+.osp-portal .osp-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  color: var(--osp-accent);
+  border-radius: var(--osp-radius);
+  background: var(--osp-tint);
+}
+.osp-portal .osp-field { display: grid; gap: .4rem; font-weight: 600; }
+.osp-portal .osp-team { padding: clamp(.7rem, 2cqi, 1.25rem); gap: 1rem; }
+.osp-portal .osp-team .osp-card { padding: 1rem 1.15rem; gap: .75rem; }
+.osp-portal .osp-identity { display: flex; align-items: center; gap: .9rem; flex: 1 1 20rem; }
+.osp-portal .osp-field input { font-weight: 400; }
+.osp-portal .osp-resources section { padding-block: 1rem; border-top: 1px solid var(--osp-border); }
+.osp-portal .osp-resources section:last-child { padding-bottom: 0; }
+.osp-portal .osp-resources h3 { color: var(--osp-muted); margin-bottom: .65rem; font-size: .9rem; }
+.osp-portal details > summary { color: var(--osp-accent); font-weight: 600; padding-block: .4rem; }
+.osp-portal details > p { margin-top: .5rem; }
+@container (min-width: 43rem) {
+  .osp-portal .osp-resources section {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    row-gap: .75rem;
+    align-items: baseline;
+  }
+  .osp-portal .osp-resources section > :not(h3) { grid-column: 2; }
 }

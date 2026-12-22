@@ -68,7 +68,8 @@ export function entry(input: unknown, expected: Kind): Entry | undefined {
   const namespace = metadata.namespace ?? 'default'
   const name = metadata.name
   if (typeof entity.kind !== 'string' || entity.kind.toLowerCase() !== expected ||
-      !identifier(namespace) || !identifier(name) || annotations['backstage.io/orphan'] === 'true') return undefined
+      !identifier(namespace) || !identifier(name) || annotations['backstage.io/orphan'] === 'true' ||
+      annotations['openchoreo.io/deletion-timestamp']) return undefined
   const ref = canonical(expected, namespace, name)
   if (expected === 'group') {
     return managedGroup(entity)
@@ -86,7 +87,7 @@ export function entry(input: unknown, expected: Kind): Entry | undefined {
   const system = reference(spec.system, 'system', namespace)
   const projectName = reference(project, 'system', namespace)?.split('/')[1]
   if ((expected === 'component' || expected === 'api') &&
-      (!projectName || (system && system !== canonical('system', namespace, projectName)) ||
+      (!projectName || (spec.system && system !== canonical('system', namespace, projectName)) ||
        reference(project, 'system', namespace) !== canonical('system', namespace, projectName))) return undefined
   if (expected === 'component' && (annotations['openchoreo.io/component'] ?? name) !== name) return undefined
   if (expected === 'system' && (annotations['openchoreo.io/project-id'] ?? name) !== name) return undefined
@@ -145,7 +146,17 @@ export async function listing(read: Read, kind: Kind, signal: AbortSignal): Prom
           typeof result.pageInfo !== 'object' || Array.isArray(result.pageInfo)) throw new ReadError()
       for (const raw of result.items) {
         const item = entry(raw, kind)
-        if (item) items.set(item.ref, item)
+        if (item) {
+          const existing = items.get(item.ref)
+          if (existing && JSON.stringify(existing) !== JSON.stringify(item)) throw new ReadError()
+          items.set(item.ref, item)
+        } else {
+          const { annotations, labels } = fields(fields(raw).metadata)
+          // An invalid managed row is not evidence of a team with no services.
+          if (fields(labels)['openchoreo.io/managed'] === 'true' &&
+              fields(annotations)['backstage.io/orphan'] !== 'true' &&
+              !fields(annotations)['openchoreo.io/deletion-timestamp']) throw new ReadError()
+        }
       }
       const next = fields(result.pageInfo).nextCursor
       if (next === undefined || next === null) {

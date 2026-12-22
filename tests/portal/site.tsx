@@ -6,6 +6,7 @@ import { kinds } from '../../platform/portal/catalogue'
 import type { PortalProps } from '../../platform/portal/contract'
 import { register } from '../../platform/portal/registry'
 import { Home } from '../../platform/portal/home'
+import { GroupOverview, Teams } from '../../platform/portal/teams'
 import { Session } from '../../platform/portal/session'
 import { Work, type Permissions } from '../../platform/portal/work'
 import { exampleComponent, flatBinding, partner, rawList, scope } from './example'
@@ -70,7 +71,8 @@ let connection: Connection = {
       return Response.json({ allowed: known && environment !== deny })
     }
     if (kind) {
-      const items = visible.flatMap(selected => omit === kind && selected === scope ? [] : rawList(kind, selected))
+      const hidden = omit === kind || omit === 'services' && (kind === 'component' || kind === 'api')
+      const items = visible.flatMap(selected => hidden && selected === scope ? [] : rawList(kind, selected))
       return Response.json({ items, pageInfo: {} })
     }
     const selected = visible.find(item => item.namespace === searchParams.get('namespaceName'))
@@ -106,9 +108,12 @@ const registry = register(
 const Permissions: Permissions = ({ children }) => <>{children({ logs: true })}</>
 const root = createRoot(document.getElementById('root')!)
 function render() {
+  const team = location.pathname.match(/^\/catalog\/default\/group\/(team-[a-z0-9-]+)$/)
   root.render(<Session connection={connection} location={location.pathname + location.search}
     navigate={window.visit} registry={registry} subscribe={subscribe}>
     {data => location.pathname === '/' ? <Home {...data} />
+      : location.pathname === '/teams' ? <Teams {...data} />
+      : team ? <GroupOverview {...data} teamRef={`group:default/${team[1]}`} />
       : <Work {...data} search={location.search} navigate={window.visit} Permissions={Permissions} />}
   </Session>)
 }

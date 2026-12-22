@@ -5,11 +5,12 @@ load ../helpers
 setup() {
   common_setup
   cd "$BATS_TEST_TMPDIR" || return
-  mkdir -p scripts/{portal,lib} platform/{portal,foundation}
+  mkdir -p scripts/{portal,lib} platform/{portal,foundation,openchoreo/control-plane}
   cp "$REPO_ROOT/scripts/lib/common.sh" scripts/lib/
   cp "$REPO_ROOT/scripts/portal/"*.sh scripts/portal/
   cp "$REPO_ROOT/versions.env" .
   cp "$REPO_ROOT/platform/foundation/ports.tsv" platform/foundation/
+  cp "$REPO_ROOT/platform/openchoreo/control-plane/values-control-plane.yaml" platform/openchoreo/control-plane/
 }
 
 @test "the same staging step imports only the available modules and uses the apps tunnel" {
@@ -17,6 +18,7 @@ setup() {
   grep -q 'register(undefined, undefined)' empty/available.ts
   run ! grep -q 'index\|services\|operations' empty/available.ts
   grep -q "suffix: '.openchoreoapis.localhost', port: 19080" empty/gateway.ts
+  grep -q "teamsCompanion = 'http://127.0.0.1:8765/'" empty/gateway.ts
   mkdir -p platform/portal/{services,operations}
   touch platform/portal/services/index.tsx
   scripts/portal/stage-portal.sh services
@@ -29,6 +31,13 @@ setup() {
   grep -q 'register(undefined, OperationsView)' operations/available.ts
   run scripts/portal/stage-portal.sh both
   [ "$status" -ne 0 ]
+}
+
+@test "the portal rejects a changed companion origin or a pairing value in the Support link" {
+  sed -i 's#127.0.0.1:8765/#example.invalid/?pair=abc#' platform/openchoreo/control-plane/values-control-plane.yaml
+  run scripts/portal/stage-portal.sh dest
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'invalid Teams companion'* ]]
 }
 
 @test "staging rejects an absent or malformed gateway" {

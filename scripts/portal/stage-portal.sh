@@ -26,3 +26,10 @@ apps="$(awk -F '\t' '$1 == "apps" && $5 != "-" && $8 ~ (":" $5 "$") { print $8 }
 [[ "$apps" =~ ^(http)://\*(\.[a-z0-9.-]+):([1-9][0-9]{0,4})$ ]] || die 'invalid apps tunnel in the port registry'
 printf "export const appsGateway = { scheme: '%s', suffix: '%s', port: %s } as const\n" \
   "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" >"$dest/gateway.ts"
+
+# Reuse the Support link. Never take a pairing code, credentials or a destination
+# from a query string or the workstation environment.
+companion="$(yq -r '.backstage.appConfig.app.support.items[].links[] | select(.title == "Teams") | .url' \
+  "$ROOT/platform/openchoreo/control-plane/values-control-plane.yaml")"
+[[ "$companion" == 'http://127.0.0.1:8765/' ]] || die 'invalid Teams companion link'
+printf "export const teamsCompanion = '%s'\n" "$companion" >>"$dest/gateway.ts"

@@ -10,7 +10,7 @@
 
 - [x] 2.1 Build Home with recent deployments, shortcuts and removable preferences.
   Test a first visit, reload, clearing history and loss of access. Run `just check`.
-- [ ] 2.2 Add Teams and the Group overview. Test an owner link from the Payments API,
+- [x] 2.2 Add Teams and the Group overview. Test an owner link from the Payments API,
   deduplication, empty and denied teams, access guidance and the paired companion
   alongside its existing Support link. Run `just check`.
 - [ ] 2.3 Add the guided preview and scoped CLI actions. Test naming parity, rejected

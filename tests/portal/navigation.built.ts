@@ -42,3 +42,34 @@ test('the native Home extension preserves other favourites and omits the global 
     assert.deepEqual(visits, [])
   })
 })
+
+test('the stock API owner link and Teams navigation reach the same Group overview', async () => {
+  await withBrowser(async page => {
+    const state = await compiledPortal(page)
+    state.session = true
+    const group = '/catalog/default/group/team-payments'
+    const api = '/catalog/team-payments/api/payments-osp-smoke-api-http'
+    await page.goto('https://portal.test' + api)
+    const owner = page.locator(`a[href="${group}"]`).first()
+    await owner.waitFor()
+    await owner.click()
+    const overview = page.getByRole('region', { name: 'What this team owns' })
+    await overview.getByRole('link', { name: scope.component, exact: true }).waitFor()
+    assert.equal(new URL(page.url()).pathname, group)
+    assert.equal(await overview.getByRole('link', { name: 'Payments' }).getAttribute('href'),
+      '/catalog/team-payments/system/payments')
+    assert.equal(await overview.locator(`a[href="${api}"]`).count(), 1)
+    assert.equal(await page.getByRole('link', { name: 'Manage teams' }).getAttribute('href'), 'http://127.0.0.1:8765/')
+    await capture(page, 'team')
+    const teams = page.locator('nav[aria-label="sidebar nav"] a[aria-label="Teams"]')
+    assert.equal(await teams.count(), 1)
+    await teams.click()
+    await page.getByRole('searchbox', { name: 'Search teams' }).fill('payments')
+    await page.getByRole('link', { name: 'Payments', exact: true }).click()
+    await overview.getByRole('link', { name: scope.component, exact: true }).waitFor()
+    assert.equal(new URL(page.url()).pathname, group)
+    await overview.locator(`a[href="${api}"]`).click()
+    await owner.waitFor()
+    assert.equal(new URL(page.url()).pathname, api)
+  })
+})
