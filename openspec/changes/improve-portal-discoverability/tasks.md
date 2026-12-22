@@ -1,6 +1,6 @@
 ## 1. Share one portal
 
-- [ ] 1.1 Define the module contract, scoped fixture host and test recipe. Cover both
+- [x] 1.1 Define the module contract, scoped fixture host and test recipe. Cover both
   missing modules and independent registration in the harness. Run `just check`.
 - [ ] 1.2 Integrate the pinned frontend and shell with caller-scoped reads, routes and
   links. Test account switches, delayed replies, denied reads, back navigation and
