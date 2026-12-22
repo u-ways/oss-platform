@@ -23,7 +23,8 @@ function Inspector(props: ViewProps & { resource: Resource, close: () => void })
     {resource.ready !== undefined && <div>{resource.ready} ready</div>}
     {warnings.length ? <ul>{warnings.map((item, index) =>
       <li key={index}>{item.reason} × {item.count} <When at={item.at} /></li>)}</ul> :
-      <p>{data.sources.events?.state === 'ready' ? 'No matching warnings in the returned events.' :
+      <p>{data.pending?.includes('events') ? 'Checking resource events…' :
+        data.eventCoverage?.has(resource.uid) ? 'No matching warnings in the returned events.' :
         'No event evidence available for this resource.'}</p>}
     <EvidenceLinks {...props} resource={label(resource)} />
     <div className="osp-row">
@@ -69,8 +70,9 @@ export function ArchitectureView(props: ViewProps) {
             <summary>{endpoint.name} · {endpoint.protocol} port {endpoint.port}</summary>
             <p>Workload {workload.name} · <code>spec.endpoints.{endpoint.name}</code></p>
             {links.map((link, index) => link.source.kind === 'HTTPRoute' && link.source.endpoint === endpoint.name &&
-              <p key={index}><a href={'#' + id + index}>Follow {label(link.source)}</a></p>)}
-            {!links.some(link => link.source.kind === 'HTTPRoute' && link.source.endpoint === endpoint.name) &&
+              <p key={index}><a href={'#' + id + index}>Follow {label(link.source)} to {link.target}</a></p>)}
+            {!data.pending?.includes('tree') &&
+              !links.some(link => link.source.kind === 'HTTPRoute' && link.source.endpoint === endpoint.name) &&
               <p>No runtime backend verified for this endpoint.</p>}
           </details>)}
           {workload.connections.map((item, index) => <details key={'endpoint' + index}>
@@ -83,7 +85,7 @@ export function ArchitectureView(props: ViewProps) {
           </details>)}
           {!workload.endpoints.length && !workload.connections.length && !workload.resources.length &&
             <p>No endpoint or dependency declarations were visible.</p>}
-        </> : <p>Workload declarations are unavailable.</p>}
+        </> : <p>{data.pending?.includes('workload') ? 'Checking declarations…' : 'Workload declarations are unavailable.'}</p>}
       </section>
       <section className="osp-card osp-stack">
         <h3>Observed</h3>
@@ -99,7 +101,8 @@ export function ArchitectureView(props: ViewProps) {
             {!link.resource && <p>No unique target was visible in this runtime namespace.</p>}
           </details>
           {link.difference && <p><strong>Different target</strong> · {link.difference}</p>}
-        </div>) : <p>No runtime references could be verified. Check the resource tree for this environment.</p>}
+        </div>) : <p>{data.pending?.includes('tree') ? 'Checking runtime references…' :
+          'No runtime references could be verified. Check the resource tree for this environment.'}</p>}
       </section>
     </div>
     {selection && <Inspector {...props} resource={selection.resource} close={close} />}

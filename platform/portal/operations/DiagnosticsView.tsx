@@ -1,6 +1,6 @@
 import { diagnose, remediation } from './diagnostics'
 import type { Finding } from './diagnostics'
-import { EvidenceLinks, ReleaseLink, When } from './evidence'
+import { destination, EvidenceLinks, ReleaseLink, When } from './evidence'
 import type { ViewProps } from './evidence'
 
 function Observation({ finding }: { finding: Finding }) {
@@ -17,17 +17,27 @@ export function DiagnosticsView(props: ViewProps) {
   const { primary, failures, warnings } = diagnose(data, context)
   const conditions = data.binding?.conditions ?? []
   const constraint = primary?.denial?.constraint
+  const inspect = primary?.inspect && destination(props, primary.inspect)
   return <>
-    <section className="osp-card osp-stack">
-      <h2>{primary?.title ?? 'No current failure identified'}</h2>
-      <ReleaseLink {...props} />
+    <section className="osp-card osp-stack"
+      style={primary ? { borderInlineStart: '.3rem solid var(--osp-danger)' } : undefined}>
+      <div className="osp-row" style={{ justifyContent: 'space-between' }}>
+        <h2>{primary?.title ?? 'No current failure identified'}</h2>
+        <ReleaseLink {...props} />
+      </div>
       {primary ? <>
         <Observation finding={primary} />
-        <p><strong>Next check</strong> · {primary.next}</p>
+        <p style={{ background: 'var(--osp-bg)', borderRadius: '.5rem', padding: '.7rem .9rem' }}>
+          <strong>Next check</strong> · {primary.next}
+        </p>
         {primary.denial && <a href="#osp-admission-guide">How to resolve the denial</a>}
+        {inspect && <a href={inspect}>
+          {primary.inspect === 'canary' ? 'Inspect canary and recovery' : 'Inspect architecture'}
+        </a>}
       </> : <p>{data.binding?.ready === 'True' ? 'The binding reports Ready. ' : 'Readiness is unknown. '}
         Check the current resources and recent events before ruling out a problem.</p>}
-      <EvidenceLinks {...props} resource={primary?.resource.startsWith('Pod ') ? primary.resource : undefined} />
+      <EvidenceLinks {...props} resource={primary?.resource.startsWith('Pod ') ? primary.resource : undefined}
+        logsFirst={primary?.reason === 'CrashLoopBackOff'} />
     </section>
     {primary?.denial && <section className="osp-card" id="osp-admission-guide" tabIndex={-1}>
       <h3>Resolve the denial</h3>
@@ -45,7 +55,7 @@ export function DiagnosticsView(props: ViewProps) {
         </ul> : <p>No current condition is available for this binding.</p>}
       </details>
       {failures.length > 0 && <details>
-        <summary>Other pod failures ({failures.length})</summary>
+        <summary>Other resource failures ({failures.length})</summary>
         {failures.map(finding => <Observation key={finding.resource + finding.reason} finding={finding} />)}
       </details>}
       {warnings.length > 0 && <details>
