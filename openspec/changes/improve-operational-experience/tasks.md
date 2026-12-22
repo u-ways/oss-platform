@@ -1,6 +1,6 @@
 ## 1. Keep the investigation in context
 
-- [ ] 1.1 Map permitted binding, tree and event fields and supported evidence links in
+- [x] 1.1 Map permitted binding, tree and event fields and supported evidence links in
   `docs/portal-operations.md`. Add a scoped reader in `platform/portal/operations/`
   and fixture tests in `tests/portal/operations/` for unknown and ambiguous selections,
   denied and unreachable sources, scope changes, late replies and sensitive fields.

@@ -1,0 +1,57 @@
+# Investigate a service
+
+Open the service and choose its environment. **Diagnostics** explains the strongest
+current evidence. **Canary** shows which revision is running. **Architecture** lets
+you follow an endpoint to its backing service. These views are read-only.
+
+Check the namespace, project, component and environment before following evidence.
+For example, the [Payments production record](../releases/team-payments/osp-smoke-api/production.yaml)
+declares a target. Only an authorised observation can establish what is running.
+
+## Reading the evidence
+
+Each source has its own observation time. A condition transition, warning or
+measurement can be older. If a source times out, retry the same selection. For
+denied access, check the signed-in account and ask the project owner about access
+to that resource. Group ownership alone grants no permissions. An empty,
+unavailable or stale source cannot tell you whether a service is healthy.
+
+The module uses the portal host with the caller's existing access, following
+[ADR 014](adr/014-register-apps-through-the-openchoreo-api-with-the-callers-own-login.md).
+The host must replace the session when the account changes. Changing selection or
+account cancels outstanding reads. Each read has an eight-second limit. There is
+no fallback account, global proxy, dashboard scrape or stored response.
+
+## Permitted fields
+
+The host supplies the four selection fields to every read. A ready response needs
+an observation time. The reader projects only known fields into view state.
+Unrecognised messages, arbitrary status text, log bodies, environment values,
+configuration, tokens and Secret nodes stay out of summaries and links.
+
+| Source | Fields and checks |
+| --- | --- |
+| Component | One object with matching `metadata.namespace`, `metadata.name` and `spec.owner.projectName`. `spec.componentType.name` identifies the delivery model. Lists are ambiguous. |
+| ReleaseBinding | Match `metadata.namespace`, `spec.owner.projectName`, `spec.owner.componentName` and `spec.environment`. Use `metadata.name` and `spec.releaseName` to scope the tree. Compare `metadata.generation` and `status.observedGeneration` with condition generations when available. Read `status.lastSpecUpdateTime` and known condition types, status, reason and transition time. |
+| Resource tree | The host adds `bindingName` and `releaseName` to the binding's `k8sresources/tree` response. Use a single `dataplane` entry in `renderedReleases`. Check any RenderedRelease owner and environment. Runtime namespaces can differ from the control namespace. |
+| Resource node | Allow Deployment, ReplicaSet, Pod, Rollout, AnalysisRun, HTTPRoute and Service. Match `kind`, `namespace`, `name` and `uid` through `parentRefs` or owner references. Read creation and deletion times, Deployment revision annotations, Rollout hash labels and known container waiting reasons. |
+| Events | The host associates each binding's `k8sresources/events` response with the exact node it queried. Use warning type, known reason, count and first or last timestamp. A warning alone cannot establish an admission denial. |
+
+For example, this synthetic event batch references a pod in the selected tree.
+
+```json
+[
+  {
+    "kind": "Pod", "namespace": "dp-test-payments", "name": "api-pod", "uid": "pod-api-pod",
+    "events": [{"type": "Warning", "reason": "BackOff", "count": 2, "lastTimestamp": "2026-12-10T13:12:00Z"}]
+  }
+]
+```
+
+## Evidence links
+
+Only the host can supply links to the service, events, logs and metrics for this
+selection. Use the displayed resource name and time to narrow a native view
+manually. A missing destination means that no scoped link is available. The
+[Rollouts dashboard](progressive-delivery.md#dashboard) and
+[Grafana](observability.md#access) have separate access arrangements.

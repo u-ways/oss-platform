@@ -1,0 +1,143 @@
+import type { PortalContext } from '../contract'
+import { choice, count, fields, name, one, records, timestamp } from './fields'
+import type { Fields } from './fields'
+
+export function ownedBy(spec: Fields, scope: PortalContext) {
+  const owner = fields(spec.owner)
+  return owner.projectName === scope.project && owner.componentName === scope.component
+}
+
+export function componentOf(data: unknown, scope: PortalContext) {
+  const { metadata, spec, kind } = fields(data)
+  if ((kind && kind !== 'Component') ||
+      fields(metadata).namespace !== scope.namespace || fields(metadata).name !== scope.component ||
+      fields(fields(spec).owner).projectName !== scope.project) return undefined
+  return { rolloutService: fields(fields(spec).componentType).name === 'deployment/rollout-service' }
+}
+
+const conditionTypes = [
+  'Ready', 'ResourcesReady', 'ReleaseSynced', 'ConnectionsResolved', 'ResourceDependenciesReady',
+] as const
+
+export function bindingOf(data: unknown, scope: PortalContext) {
+  const raw = fields(data)
+  const metadata = fields(raw.metadata)
+  const spec = fields(raw.spec)
+  const status = fields(raw.status)
+  const binding = name(metadata.name)
+  if ((raw.kind && raw.kind !== 'ReleaseBinding') || !binding || metadata.namespace !== scope.namespace ||
+      spec.environment !== scope.environment || !ownedBy(spec, scope)) return undefined
+
+  const generation = count(metadata.generation) ?? count(status.observedGeneration)
+  const conditions = records(status.conditions).flatMap(item => {
+    const type = choice(item.type, conditionTypes)
+    const state = choice(item.status, ['True', 'False', 'Unknown'])
+    const observed = count(item.observedGeneration) ?? count(status.observedGeneration)
+    if (!type || !state || (generation !== undefined && observed !== generation)) return []
+    return [{ type, state, at: timestamp(item.lastTransitionTime) }]
+  })
+  return {
+    name: binding,
+    release: name(spec.releaseName),
+    conditions,
+    ready: one(conditions.filter(item => item.type === 'Ready'))?.state,
+    updated: timestamp(status.lastSpecUpdateTime),
+  }
+}
+
+export type Binding = NonNullable<ReturnType<typeof bindingOf>>
+
+const kinds = ['Deployment', 'ReplicaSet', 'Pod', 'Rollout', 'AnalysisRun', 'HTTPRoute', 'Service'] as const
+type Kind = typeof kinds[number]
+export type Reference = { kind: Kind, name: string, namespace: string, uid: string }
+
+function reference(raw: Fields, fallbackNamespace?: string): Reference | undefined {
+  const kind = choice(raw.kind, kinds)
+  const resource = name(raw.name)
+  const namespace = name(raw.namespace ?? fallbackNamespace)
+  const uid = name(raw.uid)
+  if (kind && resource && namespace && uid) return { kind, name: resource, namespace, uid }
+  return undefined
+}
+
+export function sameResource(a: Reference, b: Reference) {
+  return a.uid === b.uid && a.kind === b.kind && a.name === b.name && a.namespace === b.namespace
+}
+
+const waitingReasons = [
+  'ImagePullBackOff', 'ErrImagePull', 'InvalidImageName', 'CrashLoopBackOff',
+  'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError',
+] as const
+
+function resourceOf(node: Fields) {
+  const ref = reference(node)
+  if (!ref) return undefined
+  const object = fields(node.object)
+  const metadata = fields(object.metadata)
+  if ((object.kind !== undefined && object.kind !== ref.kind) ||
+      (metadata.name !== undefined && metadata.name !== ref.name) ||
+      (metadata.namespace !== undefined && metadata.namespace !== ref.namespace) ||
+      (metadata.uid !== undefined && metadata.uid !== ref.uid)) return undefined
+
+  const status = fields(object.status)
+  const parents = records(node.parentRefs ?? metadata.ownerReferences)
+    .map(parent => reference(parent, ref.namespace))
+    .filter((parent): parent is Reference => parent?.namespace === ref.namespace)
+  const annotations = fields(metadata.annotations)
+  const labels = fields(metadata.labels)
+  const revision = annotations['deployment.kubernetes.io/revision']
+  const containers = [...records(status.initContainerStatuses), ...records(status.containerStatuses)]
+  const waiting = containers.flatMap(container => {
+    const reason = choice(fields(fields(container.state).waiting).reason, waitingReasons)
+    return reason ? [reason] : []
+  })
+  return {
+    ...ref,
+    parents,
+    revision: typeof revision === 'string' && /^\d{1,15}$/.test(revision) ? revision : undefined,
+    hash: name(labels['rollouts-pod-template-hash']),
+    created: timestamp(node.createdAt ?? metadata.creationTimestamp),
+    terminating: Boolean(metadata.deletionTimestamp),
+    waiting: [...new Set(waiting)],
+  }
+}
+
+export type Resource = NonNullable<ReturnType<typeof resourceOf>>
+
+export function treeOf(data: unknown, scope: PortalContext, binding: Binding) {
+  const tree = fields(data)
+  if (tree.bindingName !== binding.name || tree.releaseName !== binding.release) return undefined
+  const plane = one(records(tree.renderedReleases).filter(item => item.targetPlane === 'dataplane'))
+  if (!plane || !Array.isArray(plane.nodes) || plane.nodes.length > 500) return undefined
+  // RenderedRelease names and ComponentRelease names are different identifiers.
+  const rendered = fields(plane.renderedRelease)
+  if (plane.renderedRelease !== undefined &&
+      (fields(rendered.metadata).namespace !== scope.namespace || !ownedBy(fields(rendered.spec), scope) ||
+       fields(rendered.spec).environmentName !== scope.environment)) return undefined
+  const nodes = records(plane.nodes).map(resourceOf).filter((node): node is Resource => !!node)
+  if (new Set(nodes.map(node => node.uid)).size !== nodes.length) return undefined
+  return nodes
+}
+
+const warningReasons = [
+  ...waitingReasons, 'Failed', 'BackOff', 'FailedMount', 'FailedScheduling', 'Unhealthy',
+  'FailedCreate', 'FailedToRetrieveImagePullSecret',
+] as const
+
+export function warningsOf(data: unknown, resources: Resource[]) {
+  if (!Array.isArray(data)) return undefined
+  return records(data).flatMap(batch => {
+    const ref = reference(batch)
+    const resource = ref && resources.find(node => sameResource(node, ref))
+    if (!resource) return []
+    return records(batch.events).flatMap(event => {
+      const reason = choice(event.reason, warningReasons)
+      if (event.type !== 'Warning' || !reason || event.dryRun === true) return []
+      return [{
+        uid: resource.uid, reason, count: count(event.count) || 1,
+        at: timestamp(event.lastTimestamp ?? event.firstTimestamp),
+      }]
+    })
+  })
+}
+export type Warning = NonNullable<ReturnType<typeof warningsOf>>[number]
