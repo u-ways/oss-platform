@@ -61,6 +61,13 @@ observer reads the API through `osp` and never submits a change. The presenter c
 navigation and visual agreement. Exclude the pairing terminal and credentials from
 recordings.
 
+To practise [without publishing](team-tenancy.md#live-preview), start
+`just serve-teams` in review mode. Follow the portal link, pair and preview Demo
+Orbit. In another terminal in the same checkout, compare the diff with
+`just run-osp team create demo-orbit --display-name "Demo Orbit" --codeowner u-ways --dry-run`.
+Choose **Cancel** in the browser and refresh to check that the team is still absent.
+Save the observer commands below for a full authorised run.
+
 ### Before the clock
 
 [ADR 017](adr/017-limit-team-publication-to-one-reviewed-lab-rehearsal.md) covers only
