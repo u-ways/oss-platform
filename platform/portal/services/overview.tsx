@@ -1,7 +1,7 @@
 import type { PortalContext, PortalHost } from '../contract'
 import { deployment } from './deployment'
 import { builds, sourceIdentity } from './github'
-import { Actions, Facts, Link, Sources, Status, limitation } from './presentation'
+import { Actions, DeploymentStatus, Facts, Link, Sources, limitation } from './presentation'
 import { catalogue, fields, groupOwner } from './source'
 import type { Component, Reader, Reading } from './source'
 
@@ -13,7 +13,8 @@ export async function overview(read: Reader, context: PortalContext, component: 
   const owner = groupOwner(component, registered.data)
   const source = sourceIdentity(component, registered.data, selected.release?.data)
   const { slug, commit } = source
-  const runs = slug && commit && selected.binding.state === 'ready' && selected.release?.state === 'ready'
+  const runs = slug && commit && selected.binding.state === 'ready' && selected.binding.data?.serving &&
+    selected.release?.state === 'ready'
     ? await read('builds', data => builds(data, context, slug, commit)) : undefined
   return { registered, selected, owner, source, runs }
 }
@@ -31,7 +32,7 @@ export function Overview({ host, component, data }: {
   const repository = source.slug && `https://github.com/${source.slug}`
   const run = runs?.state === 'ready' ? runs.data?.[0] : undefined
   const commit = release?.data?.commit
-  const problem = ['Not ready', 'Degraded', 'Paused', 'Suspended'].includes(health)
+  const problem = binding.data?.health === 'Not ready' || ['Not ready', 'Degraded', 'Paused', 'Suspended'].includes(health)
   const stale = [component, registered, binding, release, rollout, runs].some(item => item?.state === 'stale')
   const canary = production && host.href('canary', context)
   const diagnostics = !problem && host.href('diagnostics', context)
@@ -43,11 +44,12 @@ export function Overview({ host, component, data }: {
     <>
       <div className="osp-row">
         <h2>Deployment in {context.environment}</h2>
-        <Status value={health} />
+        <DeploymentStatus item={selected} />
       </div>
       {stale && <p role="status">Some details are from a previous observation. Check the sources below.</p>}
       {binding.state === 'empty' ? <p>This environment has no release binding.</p>
         : !binding.data ? <p>Release binding · {limitation(binding)}</p>
+        : !binding.data.reconciled ? <p>The binding has no current confirmation.</p>
         : production && health === 'Unknown' && <p>Production health needs a current Rollout observation.</p>}
       <Actions host={host} context={context} links={[
         ...(problem ? [['diagnostics', 'Investigate'] as const] : []),

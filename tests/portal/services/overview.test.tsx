@@ -148,7 +148,10 @@ test('a caller switch cancels the old request even if the host resolves after ca
 test('partial reads never expose transport errors, stale readiness or unrelated controller messages', async () => {
   const { binding } = fixtures()
   binding.status.conditions[0]!.observedGeneration = 2
-  const base = fixtureHost(serviceRows(context, { binding: ready(binding) }), links)
+  const previous = await render({ binding: ready(binding) })
+  assert.match(previous, /no current confirmation/)
+  assert.doesNotMatch(previous, />Ready<|actions\/runs/)
+  const base = fixtureHost(serviceRows(), links)
   const host: PortalHost = {
     ...base,
     read(source, scope, signal) {
@@ -159,5 +162,5 @@ test('partial reads never expose transport errors, stale readiness or unrelated 
   const page = await loadService({ host, context, view: 'service' }, new AbortController().signal)
   const html = renderToStaticMarkup(<ServiceContent host={host} page={page} />)
   assert.match(html, /Build results · Unavailable/)
-  assert.doesNotMatch(html, /UNSAFE_RESPONSE|>Ready</)
+  assert.doesNotMatch(html, /UNSAFE_RESPONSE/)
 })

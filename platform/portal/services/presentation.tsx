@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { PortalContext, PortalHost } from '../contract'
+import type { Deployment } from './deployment'
 import type { Reading } from './source'
 
 export function limitation(reading?: Reading<unknown>): string {
@@ -17,11 +18,23 @@ export function Time({ at }: { at: string }) {
   return <time dateTime={at}>{at.slice(0, 10)} {at.slice(11, 19)} UTC</time>
 }
 
-export function Status({ value }: { value: string }) {
+export function Status({ value, label }: { value: string, label?: string }) {
   const colour = ['Healthy', 'Ready', 'Passed', 'Succeeded', 'Recovered'].includes(value) ? 'success'
     : ['Not ready', 'Degraded', 'Failed'].includes(value) ? 'danger'
     : ['Progressing', 'Suspended', 'Paused', 'In progress'].includes(value) ? 'warning' : 'muted'
-  return <span className="osp-status" style={{ color: `var(--osp-${colour})` }}>{value}</span>
+  return <span className="osp-status" style={{ color: `var(--osp-${colour})` }}>{label && `${label} · `}{value}</span>
+}
+
+export function DeploymentStatus({ item }: { item: Deployment }) {
+  const production = item.context.environment === 'production' && item.binding.data?.release
+  return (
+    <>
+      <Status value={item.health} label={production ? 'Rollout' : undefined} />
+      {production && item.binding.data?.health === 'Not ready' && (
+        <Status value="Not ready" label="Binding" />
+      )}
+    </>
+  )
 }
 
 type Observation = [string, Reading<unknown> | undefined]
