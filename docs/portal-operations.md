@@ -123,3 +123,25 @@ are ready on the stable revision and the candidate has zero remaining pods.
 A draining or unready candidate still counts. The binding is a separate check.
 Its last reconciled change must predate the abort to confirm it is unchanged.
 Even restored replicas cannot establish that the release has been corrected.
+
+## Follow a resource
+
+Open **Architecture**. Expand an endpoint under **Declared** and follow its route.
+Under **Observed**, expand a reference to see its source. Choose **Inspect** for
+the matching target or the source itself. The diagnostics panel keeps the service
+and environment and shows the runtime namespace and available evidence. Press
+Escape or choose **Back to relationships** to return to the originating control.
+Use Tab to move between controls and Enter to open them.
+
+The component supplies the project and any declared `backstage.io/owner` group.
+The current Workload must have the same namespace, project and component. It
+supplies named endpoints, protocols and ports, endpoint dependencies and resource
+references. It can differ from an earlier release snapshot.
+
+The runtime list needs explicit references from the authorised data-plane tree.
+Each HTTPRoute backend must be a core Service reference. The endpoint label
+selects a declaration for comparison. The `rollout-service` template targets the
+component-named Service and the declared port. A difference is shown even when
+the target cannot be inspected. Only unique, visible targets in the same runtime
+namespace open. A shared label, project or namespace cannot establish a
+dependency. A configured route alone says nothing about actual requests.

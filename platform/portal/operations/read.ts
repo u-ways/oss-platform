@@ -4,6 +4,7 @@ import { canaryOf } from './canary'
 import { name, timestamp } from './fields'
 import { analysisOf, bindingOf, componentOf, linkedAnalysis, treeOf, warningsOf } from './resources'
 import type { Binding, Resource, Warning } from './resources'
+import { workloadOf } from './relationships'
 
 type Observation = {
   state: PortalResult['state'] | 'unverified'
@@ -13,6 +14,8 @@ type Observation = {
 export type Investigation = {
   sources: Partial<Record<PortalSource, Observation>>
   component?: ReturnType<typeof componentOf>
+  workload?: ReturnType<typeof workloadOf>
+  pending?: PortalSource
   binding?: Binding
   resources: Resource[]
   warnings: Warning[]
@@ -49,11 +52,16 @@ async function boundedRead(host: PortalHost, source: PortalSource, scope: Portal
 
 export async function investigate(
   { context, view, host }: PortalProps, signal: AbortSignal, timeout = 8000,
+  onProgress?: (data: Investigation) => void,
 ): Promise<Investigation | undefined> {
   const result: Investigation = { sources: {}, resources: [], warnings: [] }
   if (signal.aborted) return undefined
   if (!validSelection(context) || !['diagnostics', 'canary', 'architecture'].includes(view)) return result
   const scope = { ...context }
+
+  function pending(source: PortalSource) {
+    if (!signal.aborted) onProgress?.({ ...result, sources: { ...result.sources }, pending: source })
+  }
 
   async function read<T>(source: PortalSource, project: (data: unknown) => T | undefined) {
     if (signal.aborted) return undefined
@@ -74,24 +82,37 @@ export async function investigate(
   if (result.component) {
     const binding = await read('binding', data => bindingOf(data, scope))
     result.binding = binding
+    const workload = binding && view === 'architecture'
+      ? read('workload', data => workloadOf(data, scope)).then(value => {
+          result.workload = value
+          if (value && binding.release && !binding.pending && !result.sources.tree) pending('tree')
+        })
+      : undefined
     if (binding?.release && !binding.pending) {
       result.resources = await read('tree', data => treeOf(data, scope, binding)) ?? []
-      if (view === 'diagnostics' && result.resources.length) {
+      if (view === 'architecture' && !result.sources.workload) pending('workload')
+      if ((view === 'diagnostics' || view === 'architecture') && result.resources.length) {
+        pending('events')
         result.warnings = await read('events', data => warningsOf(data, result.resources)) ?? []
       }
       if (view === 'canary' && scope.environment === 'production' && result.component.rolloutService) {
         const canary = canaryOf(result.resources)
         if (canary?.candidate) {
           const { rollout, candidate } = canary
-          result.analysis = linkedAnalysis(rollout, result.resources, binding) ??
-            await read('analysis', data => analysisOf(data, rollout, binding))
+          result.analysis = linkedAnalysis(rollout, result.resources, binding)
+          if (!result.analysis) {
+            pending('analysis')
+            result.analysis = await read('analysis', data => analysisOf(data, rollout, binding))
+          }
           const end = result.analysis && windowEnd(result.analysis)
           if (end) {
+            pending('metrics')
             result.traffic = await read('metrics', data => requestsOf(data, rollout.namespace, candidate.hash, end))
           }
         }
       }
     }
+    await workload
   }
   return signal.aborted ? undefined : result
 }

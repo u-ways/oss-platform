@@ -61,6 +61,7 @@ export function Sources({ data, retry }: { data: Investigation, retry: () => voi
   }))
   const partial = sources.filter(item => item.state !== 'ready')
   return <section className="osp-card osp-stack" aria-label="Evidence sources">
+    {data.pending && <p role="status">{sourceNames[data.pending]} · Checking…</p>}
     {partial.length > 0 && <div role="status">
       {partial.map(item => <p key={item.source}><strong>{item.source}</strong> · {states[item.state]}</p>)}
       {partial.some(item => item.state === 'denied') &&

@@ -18,7 +18,7 @@
 - [x] 2.2 Show analysis and recovery evidence. Test idle and missing counters, a failed
   scrape, low success rate, query errors, a pending sample, an abort and stable
   recovery with an unchanged binding. Run `just check`.
-- [ ] 2.3 Add keyboard navigation through declared and observed relationships into
+- [x] 2.3 Add keyboard navigation through declared and observed relationships into
   diagnostics. Test linked resources, missing and conflicting observations, and
   unrelated resources with shared labels. Run `just check`.
 

@@ -14,7 +14,10 @@ export function componentOf(data: unknown, scope: PortalContext) {
   if ((kind && kind !== 'Component') ||
       fields(metadata).namespace !== scope.namespace || fields(metadata).name !== scope.component ||
       fields(fields(spec).owner).projectName !== scope.project) return undefined
-  return { rolloutService: fields(fields(spec).componentType).name === 'deployment/rollout-service' }
+  const annotation = fields(fields(metadata).annotations)['backstage.io/owner']
+  const owner = typeof annotation === 'string' && /^group:[a-z0-9-]+\/[a-z0-9-]+$/.test(annotation) &&
+    annotation.length <= 133 ? annotation : undefined
+  return { owner, rolloutService: fields(fields(spec).componentType).name === 'deployment/rollout-service' }
 }
 
 const conditionTypes = [
@@ -101,6 +104,21 @@ const waitingReasons = [
   'CreateContainerConfigError', 'CreateContainerError', 'RunContainerError',
 ] as const
 
+function serviceRefs(spec: Fields, namespace: string) {
+  const refs = new Map<string, { name: string, namespace: string, port?: number }>()
+  for (const rule of records(spec.rules)) {
+    for (const ref of records(rule.backendRefs)) {
+      if ((ref.kind ?? 'Service') !== 'Service' || (ref.group ?? '') !== '') continue
+      const service = name(ref.name)
+      const target = name(ref.namespace ?? namespace)
+      const port = count(ref.port)
+      if (!service || !target || (ref.port !== undefined && (!port || port > 65535))) continue
+      refs.set([target, service, port].join('/'), { name: service, namespace: target, port })
+    }
+  }
+  return [...refs.values()]
+}
+
 function resourceOf(node: Fields) {
   const ref = reference(node)
   if (!ref) return undefined
@@ -133,6 +151,12 @@ function resourceOf(node: Fields) {
     parents,
     revision: typeof revision === 'string' && /^\d{1,15}$/.test(revision) ? revision : undefined,
     hash: name(labels['rollouts-pod-template-hash']),
+    endpoint: name(labels['openchoreo.dev/endpoint-name']),
+    backends: ref.kind === 'HTTPRoute' ? serviceRefs(spec, ref.namespace) : [],
+    ports: ref.kind === 'Service' ? records(spec.ports).flatMap(item => {
+      const port = count(item.port)
+      return port && port <= 65535 ? [port] : []
+    }) : [],
     workload: workload.kind === 'Deployment' && workload.apiVersion === 'apps/v1'
       ? name(workload.name) : undefined,
     generation: count(metadata.generation),
