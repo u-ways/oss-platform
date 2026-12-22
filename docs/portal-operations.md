@@ -73,3 +73,23 @@ binding conditions. See [CLI troubleshooting](osp-cli.md#troubleshooting).
 An observed `ImagePullBackOff` suggests checking the tag and package visibility.
 Repeated warnings are grouped by pod and reason. The evidence links show when
 the native view preselects ten minutes. Adjust the window for earlier events.
+
+## Read a production canary
+
+For a production `deployment/rollout-service`, first check the **bound release**.
+Then inspect the observed Rollout. Under [ADR 011](adr/011-ship-production-as-a-canary-through-workloadref.md),
+its `spec.workloadRef` points to the same-named Deployment in the same runtime
+namespace. That Deployment supplies the pod template and may correctly have zero
+replicas. Without a unique matching pair, Rollout health stays unknown.
+
+The tree supplies the Rollout's desired replicas, generation, observed generation,
+phase, pause conditions, current step, `stableRS` and `currentPodHash`. The last
+`setWeight` through that step is the candidate target. The display numbers steps
+from one. For example, in a synthetic four-pod rollout, index 1 can mean a pause
+for promotion at a 25% target with three stable pods and one candidate ready.
+This describes replicas. Traffic share requires independent request evidence.
+
+Counts come from the linked ReplicaSet's `status.readyReplicas`, or from visible
+pods' Ready conditions when the count is missing. Conflicting counts or ambiguous
+sets leave readiness unknown. Outside production, check the Deployment's observed
+ready count against its own `spec.replicas`.

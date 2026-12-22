@@ -1,6 +1,7 @@
 import type { PortalContext } from '../contract'
 import { choice, count, fields, name, one, records, timestamp } from './fields'
 import type { Fields } from './fields'
+import { observed, progressOf } from './progress'
 
 export function ownedBy(spec: Fields, scope: PortalContext) {
   const owner = fields(spec.owner)
@@ -108,8 +109,12 @@ function resourceOf(node: Fields) {
     .filter((parent): parent is Reference => parent?.namespace === ref.namespace)
   const annotations = fields(metadata.annotations)
   const labels = fields(metadata.labels)
-  const workload = fields(fields(object.spec).workloadRef)
+  const spec = fields(object.spec)
+  const workload = fields(spec.workloadRef)
   const revision = annotations['deployment.kubernetes.io/revision']
+  const progress = ref.kind === 'Rollout' ? progressOf(metadata, spec, status) : undefined
+  const ready = one(records(status.conditions).filter(item => item.type === 'Ready'))
+  const fresh = observed(metadata, status)
   const containers = [...records(status.initContainerStatuses), ...records(status.containerStatuses)]
   const waiting = containers.flatMap(container => {
     const reason = choice(fields(fields(container.state).waiting).reason, waitingReasons)
@@ -122,7 +127,13 @@ function resourceOf(node: Fields) {
     hash: name(labels['rollouts-pod-template-hash']),
     workload: workload.kind === 'Deployment' && workload.apiVersion === 'apps/v1'
       ? name(workload.name) : undefined,
-    candidate: name(status.currentPodHash),
+    generation: count(metadata.generation),
+    desired: count(spec.replicas),
+    replicas: fresh ? count(status.replicas) : undefined,
+    ready: fresh ? count(status.readyReplicas) : undefined,
+    podReady: choice(ready?.status, ['True', 'False']),
+    progress,
+    candidate: progress?.current,
     created: timestamp(node.createdAt ?? metadata.creationTimestamp),
     terminating: Boolean(metadata.deletionTimestamp),
     waiting: [...new Set(waiting)],
@@ -143,6 +154,8 @@ export function deploymentOf(nodes: Resource[]) {
 export function rolloutOf(nodes: Resource[]) {
   const deployment = deploymentOf(nodes)
   const rollout = one(nodes.filter(node => node.kind === 'Rollout' && !node.terminating))
+  const seen = rollout?.progress?.workloadGeneration
+  if (deployment?.generation !== undefined && seen && seen !== String(deployment.generation)) return undefined
   if (deployment && rollout && rollout.workload === deployment.name &&
       rollout.namespace === deployment.namespace && rollout.name === deployment.name) return rollout
   return undefined

@@ -12,7 +12,7 @@
 
 ## 2. Explain production and architecture
 
-- [ ] 2.1 Present rollout steps, revisions and readiness alongside the release link.
+- [x] 2.1 Present rollout steps, revisions and readiness alongside the release link.
   Test a paused four-pod canary, a parked Deployment, ambiguous Rollouts, a missing
   service module and a development Deployment. Run `just check`.
 - [ ] 2.2 Show analysis and recovery evidence. Test idle and missing counters, a failed

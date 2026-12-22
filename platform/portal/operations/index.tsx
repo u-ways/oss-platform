@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { CanaryView } from './CanaryView'
 import type { PortalProps } from '../contract'
 import { DiagnosticsView } from './DiagnosticsView'
 import { Sources } from './evidence'
@@ -30,7 +31,8 @@ export function OperationsView({ context, view, host }: PortalProps) {
     {!data.binding ? <section className="osp-card">
       <h2>Check the selection</h2>
       <p>Choose a service with one visible release binding in {environment}.</p>
-    </section> : view === 'diagnostics' && <DiagnosticsView {...request} data={data} />}
+    </section> : view === 'canary' ? <CanaryView {...request} data={data} />
+      : view === 'diagnostics' && <DiagnosticsView {...request} data={data} />}
     <Sources data={data} retry={() => setAttempt(value => value + 1)} />
   </div>
 }
