@@ -15,6 +15,10 @@ export function name(value: unknown): string | undefined {
     ? value : undefined
 }
 
+export function actor(value: unknown) {
+  return typeof value === 'string' && /^[\w.-][\w. -]{0,79}(?:\[bot\])?$/.test(value) ? value : undefined
+}
+
 export function timestamp(value: unknown): string | undefined {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return
   const time = Date.parse(value)

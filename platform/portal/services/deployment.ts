@@ -32,6 +32,7 @@ function binding(data: Fields, context: PortalContext) {
     release: name(spec.releaseName),
     changes: configurationChanges(data.configurationChanges),
     reconciled,
+    boundAt: reconciled ? timestamp(status.lastSpecUpdateTime) : undefined,
     health: reconciled ? health : 'Unknown',
     serving: reconciled && (!condition || condition.status === 'True') && (!suspended || context.environment === 'production'),
   }

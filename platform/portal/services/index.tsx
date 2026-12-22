@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { PortalProps } from '../contract'
 import { ApiExplorer, apiDetails } from './api'
 import { Compare, comparison } from './compare'
+import { History, history } from './history'
 import { Overview, overview } from './overview'
 import { limitation } from './presentation'
 import { component, fields, reader } from './source'
@@ -19,6 +20,8 @@ export async function loadService({ host, context, view }: PortalProps, signal: 
       return { view, context, data: await comparison(host, context, signal) } as const
     case 'api':
       return { view, data: await apiDetails(read, context, selected) } as const
+    case 'history':
+      return { view, data: await history(read, context, selected.data) } as const
     default:
       return { view: 'unsupported' as const }
   }
@@ -43,6 +46,8 @@ export function ServiceContent({ page, host }: { page: Page, host: PortalProps['
       return <Compare host={host} context={page.context} data={page.data} />
     case 'api':
       return <ApiExplorer host={host} data={page.data} />
+    case 'history':
+      return <History host={host} data={page.data} />
     default:
       return null
   }

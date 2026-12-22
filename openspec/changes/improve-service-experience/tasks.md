@@ -6,7 +6,7 @@
   redaction, an unbound environment and a parked Deployment. Run `just check`.
 - [x] 1.3 Add the API explorer and test the gateway prefix, authentication examples,
   missing schemas and unsafe destinations without network access. Run `just check`.
-- [ ] 1.4 Add the service timeline with tests for correlated events, incomplete history
+- [x] 1.4 Add the service timeline with tests for correlated events, incomplete history
   and unknown actors. Run `just check`.
 
 ## 2. Verify the service journey

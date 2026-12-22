@@ -1,7 +1,7 @@
 import { fullCommit } from './deployment'
 import type { Release } from './deployment'
 import type { PortalContext } from '../contract'
-import { fields, inScope, timestamp } from './source'
+import { actor, fields, inScope, timestamp } from './source'
 import type { Component } from './source'
 
 // Use only an owner/repo slug or an exact GitHub HTTPS repository URL.
@@ -37,11 +37,14 @@ export function sourceIdentity(component: Component, catalogue?: Component, rele
   if (slugs.some(value => value && value.toLowerCase() !== slug.toLowerCase())) {
     return { reason: 'The recorded repositories disagree. Check the component, catalogue and bound release.' }
   }
-  if (!release?.repository || !release.commit || !release.image) {
+  if (!release?.repository || !release.commit) {
     return { slug, reason: 'The release needs a repository, full commit and image to identify a build.' }
   }
   if (imageConflict(release)) {
     return { reason: 'The image tag and recorded commit disagree. Check the release source.' }
+  }
+  if (!release.image) {
+    return { slug, commit: release.commit, reason: 'No image is recorded for this build.' }
   }
   return { slug, commit: release.commit }
 }
@@ -74,7 +77,7 @@ export function builds(data: unknown, context: PortalContext, slug: string, comm
     if (!inScope(run, context) || !id || !sha || (commit && sha !== commit) ||
         githubSlug(run.repository)?.toLowerCase() !== slug.toLowerCase()) return []
     return [{
-      id, commit: sha, outcome: buildOutcome(run.outcome), at: timestamp(run.at),
+      id, commit: sha, outcome: buildOutcome(run.outcome), at: timestamp(run.at), actor: actor(run.actor),
       href: `https://github.com/${slug}/actions/runs/${id}`,
     }]
   })

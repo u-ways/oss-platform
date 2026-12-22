@@ -14,7 +14,7 @@ export async function overview(read: Reader, context: PortalContext, component: 
   const source = sourceIdentity(component, registered.data, selected.release?.data)
   const { slug, commit } = source
   const runs = slug && commit && selected.binding.state === 'ready' && selected.binding.data?.serving &&
-    selected.release?.state === 'ready'
+    selected.release?.state === 'ready' && selected.release.data?.image
     ? await read('builds', data => builds(data, context, slug, commit)) : undefined
   return { registered, selected, owner, source, runs }
 }
