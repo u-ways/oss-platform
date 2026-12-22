@@ -174,6 +174,9 @@ Done once its change is archived.
 | `add-team-lifecycle-interfaces` | Create, list and remove empty teams through the linked portal view and `osp`, with one reviewed file and observed reconciliation | Done |
 | `clarify-team-evidence` | Align the guides, CLI hints and capstone evidence with reviewed publication and verified removal | Done |
 | `resolve-portal-team-owners` | Publish one catalogue Group per managed team namespace and verify portal owner links | Done |
+| `improve-portal-discoverability` | Personalise Home, find teams and their services, and preview a new service with `osp` | Planned |
+| `improve-service-experience` | Trace a service from source to releases, compare environments and explore its API | Planned |
+| `improve-operational-experience` | Investigate failures, canaries and service relationships in the selected environment | Planned |
 
 ## Contributing
 

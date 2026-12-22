@@ -1,0 +1,108 @@
+## ADDED Requirements
+
+### Requirement: Service overview
+
+The portal SHALL show the selected service's owning team, repository, external CI,
+deployed commit and image, release and observed status. It SHALL link to available
+source, build, owner, API, comparison, history and operational details. All service
+views SHALL use the caller's permissions and retain the namespace, project, component
+and environment across navigation. They MUST NOT change platform state.
+
+#### Scenario: The catalogue omits the repository
+
+- **WHEN** the Payments component has `github.com/project-slug: u-ways/osp-smoke-api`
+  but its catalogue entity lacks the annotation
+- **THEN** the overview links to that repository and its Actions page and to
+  `group:default/team-payments` from the service's owner
+- **AND** only a run matching the deployed repository and full commit can supply
+  that build's result, even when a newer run succeeded
+
+#### Scenario: The source is uncertain
+
+- **WHEN** the repository identity is missing, invalid or conflicts with the
+  selected release's recorded source
+- **THEN** the overview explains the gap and withholds unverified links and build results
+
+#### Scenario: The caller switches teams
+
+- **WHEN** a developer switches to a same-named component in another project while
+  an earlier request is pending and the new request is denied
+- **THEN** the portal shows the access limitation without data or links from the
+  previous selection, even after the first request completes
+
+### Requirement: Compare releases across environments
+
+The portal SHALL compare the selected service's development, staging and production
+bindings, release identities, source commits, images, API definitions and configuration
+changes. It MUST hide secret and environment values and distinguish the recorded
+production target from observed deployment state.
+
+#### Scenario: Only the schema changed
+
+- **WHEN** development and production releases have the same image and commit and
+  only development includes an OpenAPI definition
+- **THEN** the comparison shows both release names, the unchanged build and the
+  added schema without reporting an image change
+
+#### Scenario: A binding is absent and production uses a Rollout
+
+- **WHEN** staging has no binding and a healthy production Rollout references
+  a Deployment with zero replicas
+- **THEN** staging is unbound and production is healthy with a link to Rollout details
+- **AND** if Rollout data becomes unavailable the production health is unknown
+
+#### Scenario: Configuration differs
+
+- **WHEN** two authorised releases differ in an environment override
+- **THEN** the comparison identifies the changed setting without showing either value
+
+### Requirement: Explore a service API
+
+The portal SHALL show the endpoint's operations, parameters, authentication requirements
+and copyable request examples, retaining the native API view and Try Out. It SHALL distinguish
+the registered definition from the selected release's definition. Examples MUST use
+only the selected endpoint's observed external gateway host and serving path on the
+registered applications port. The explorer MUST NOT execute requests or handle tokens.
+
+#### Scenario: Public and protected routes
+
+- **WHEN** the selected release describes public `GET /health` and protected
+  `GET /greetings/{name}` operations on the same external endpoint
+- **THEN** the developer can copy an anonymous health request and a
+  `GET /greetings/capstone` example with a bearer token placeholder, each
+  including the serving prefix once
+- **AND** opening the view or copying an example sends no request to the application
+
+#### Scenario: The published definition is newer than production
+
+- **WHEN** the catalogue has a definition but the selected production release lacks one
+- **THEN** the portal links to the registered definition and explains the missing
+  release schema without claiming its operations are deployed
+
+#### Scenario: No trusted route is available
+
+- **WHEN** the route is absent, ambiguous or outside the registered applications
+  gateway, even if the schema supplies a server URL
+- **THEN** the definition stays readable and the portal withholds runnable examples
+  with a reason
+
+### Requirement: Service history
+
+The portal SHALL order authorised commits, CI builds, promotions and rollbacks by
+event time, showing the source, relevant environment, outcome and matching release
+or commit where known. It SHALL attribute each event only to an actor recorded for
+that action and mark gaps in the available history.
+
+#### Scenario: A promoted release rolls back
+
+- **WHEN** a commit has a successful build, an audited production promotion and
+  an observed automatic rollback
+- **THEN** the timeline connects the four events, identifies the recorded promoter
+  and distinguishes the automatic recovery from a manual rollback
+
+#### Scenario: History is incomplete
+
+- **WHEN** a binding change lacks an actor and a Git release record has no matching
+  deployment event
+- **THEN** the actor is unknown, the Git record remains a recorded target and
+  the timeline makes no claim that the change went live
