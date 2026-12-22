@@ -116,7 +116,7 @@ function Overview(props: PageData & { team: Entry }) {
     return entries(directory.component).filter(service =>
       service.owner === team.ref || direct.some(api => providedBy(api, service)))
   }, [team, directory.component, directory.api])
-  const summary = useServices(props, candidates)
+  const summary = useServices(props, candidates, registry.service ? 'recent' : 'none')
   const owned = summary.services.filter(service => service.item.owner === team.ref)
   // The API listing alone is insufficient. The caller must be able to read
   // the provider as well, even if the API names this team as its owner.
@@ -158,7 +158,7 @@ function Overview(props: PageData & { team: Entry }) {
               {owned.map(service => <li key={service.item.ref} className="osp-row osp-between">
                 <div className="osp-grow">
                   <a className="osp-title" href={servicePath(registry, service.item,
-                    registry.service ? firstEnvironment(service) : undefined)}>{service.item.name}</a>
+                    registry.service ? firstEnvironment(service, preferences.saved) : undefined)}>{service.item.name}</a>
                   <p className="osp-muted">{service.item.namespace} / {service.item.project}</p>
                 </div>
                 <Favourite service={service.item} preferences={preferences} />

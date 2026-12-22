@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { Page } from 'playwright-core'
 import { kinds } from '../../platform/portal/catalogue'
-import { exampleComponent, flatBinding, partner, rawList, scope } from './example'
+import { boundRelease, boundTree, exampleComponent, flatBinding, partner, rawList, scope } from './example'
 
 // Exercise the actual Backstage bundle, including the native sign-in and catalogue
 // components. Every request is intercepted inside a fresh offline context.
@@ -88,6 +88,10 @@ export async function compiledPortal(page: Page) {
     const selected = url.searchParams.get('namespaceName') === partner.namespace ? partner : scope
     if (path === '/api/openchoreo/platform-resource/definition') return respond({ success: true, data: exampleComponent(selected) })
     if (path === '/api/openchoreo/release-bindings') return respond({ success: true, data: { items: [flatBinding(selected)] } })
+    if (path === '/api/openchoreo/component-release') return respond({ success: true,
+      data: boundRelease(selected, url.searchParams.get('releaseName')!) })
+    if (path === '/api/openchoreo/resourcetree') return respond(boundTree(selected, url.searchParams.get('releaseBindingName')!))
+    if (path === '/api/openchoreo/resource-events') return respond({ events: [] })
     if (path === '/api/openchoreo/component' || path === '/api/openchoreo/project') return respond({ uid: 'fixture-id' })
     return respond({}, 404)
   })

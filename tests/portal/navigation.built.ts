@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capture, withBrowser } from './browser'
+import { capture, fits, withBrowser } from './browser'
+import { registry } from '../../platform/portal/available'
 import { compiledPortal } from './built'
 import { workPath } from '../../platform/portal/routes'
 import { scope } from './example'
@@ -94,3 +95,108 @@ test('guided setup opens from a native Group without sending a proposed app name
     assert.deepEqual(sent, [])
   })
 })
+
+test('a native catalogue star preserves a service just added through the Group overview', async () => {
+  await withBrowser(async page => {
+    const state = await compiledPortal(page)
+    state.session = true
+    await page.goto('https://portal.test/catalog/default/group/team-payments')
+    const native = page.getByRole('button', { name: 'Add to favorites', exact: true })
+    await native.waitFor()
+    await page.getByRole('button', { name: 'Add osp-smoke-api to favourites' }).click()
+    await page.getByRole('button', { name: 'Remove osp-smoke-api from favourites' }).waitFor()
+    await native.click()
+    await page.getByRole('button', { name: 'Remove from favorites', exact: true }).waitFor()
+    assert.deepEqual([...state.stars].sort(), ['component:team-payments/osp-smoke-api', 'group:default/team-payments'])
+    await page.getByRole('button', { name: 'Remove osp-smoke-api from favourites' }).click()
+    await page.getByRole('button', { name: 'Add osp-smoke-api to favourites' }).waitFor()
+    assert.deepEqual(state.stars, ['group:default/team-payments'])
+  })
+})
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`the compiled ${theme} portal keeps actions visible and reachable at 320px`, async () => {
+    await withBrowser(async page => {
+      const state = await compiledPortal(page)
+      state.session = true
+      await page.setViewportSize({ width: 320, height: 768 })
+      await page.emulateMedia({ colorScheme: theme })
+      await page.goto('https://portal.test/')
+      await page.getByRole('link', { name: 'Open Payments team' }).waitFor()
+      assert.equal(await page.locator('.osp-portal').evaluate(node => getComputedStyle(node).colorScheme), theme)
+      await capture(page, 'home-' + theme + '-320')
+      await fits(page)
+      const menu = page.locator('[data-testid="mobile-sidebar-root"] [aria-label="Menu"]')
+      await menu.focus()
+      await page.keyboard.press('Enter')
+      await page.locator('a[aria-label="Teams"]:visible').first().click()
+      const team = page.getByRole('link', { name: 'Payments', exact: true })
+      await team.waitFor()
+      await fits(page)
+      await team.focus()
+      await page.keyboard.press('Enter')
+      const owned = page.getByRole('region', { name: 'What this team owns' })
+      await owned.getByRole('link', { name: scope.component, exact: true }).waitFor()
+      await capture(page, 'payments-' + theme + '-320')
+      await fits(page)
+      const start = page.getByRole('link', { name: 'Create a service' })
+      await start.focus()
+      await page.keyboard.press('Enter')
+      await page.getByRole('textbox', { name: 'App name' }).fill('orders-api')
+      await page.getByRole('button', { name: 'Copy dry run' }).waitFor()
+      await fits(page)
+    })
+  })
+}
+
+if (registry.service && registry.diagnostics) {
+  test('the compiled specialist modules share the existing session and scoped release', async () => {
+    await withBrowser(async page => {
+      const state = await compiledPortal(page)
+      state.session = true
+      await page.goto('https://portal.test/')
+      await page.getByRole('link', { name: 'Open Payments team' }).click()
+      await page.getByRole('region', { name: 'What this team owns' })
+        .getByRole('link', { name: scope.component, exact: true }).click()
+      await page.getByRole('combobox', { name: 'Environment' }).selectOption('staging')
+      await page.getByText(/example\.invalid\/test\/service:staging/).first().waitFor()
+      await capture(page, 'service')
+      await page.getByRole('navigation', { name: 'Service views' }).getByRole('link', { name: 'Diagnostics' }).click()
+      await page.getByRole('heading', { name: /cannot pull its image/ }).waitFor()
+      assert.equal(page.url(), 'https://portal.test' + workPath('diagnostics', scope))
+      await capture(page, 'diagnostics')
+      await fits(page)
+      await page.goBack()
+      await page.getByRole('heading', { name: /Deployment in staging/ }).waitFor()
+      assert.equal(await page.getByRole('combobox', { name: 'Environment' }).inputValue(), 'staging')
+    })
+  })
+}
+
+if (registry.service || registry.diagnostics) {
+  test('native entity shortcuts preserve staging and only list installed views', async () => {
+    await withBrowser(async page => {
+      const state = await compiledPortal(page)
+      state.session = true
+      const view = registry.service ? 'service' : 'diagnostics'
+      await page.goto('https://portal.test' + workPath(view, scope))
+      await page.getByRole('heading', { name: scope.component, exact: true }).waitFor()
+      await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('osp.visits.')))
+      await page.getByRole('link', { name: 'Catalogue entry' }).click()
+      const shortcuts = page.getByRole('navigation', { name: 'Service shortcuts' })
+      await shortcuts.getByText('staging', { exact: true }).waitFor()
+      const overview = shortcuts.getByRole('link', { name: 'Service overview' })
+      const diagnostics = shortcuts.getByRole('link', { name: 'Diagnostics' })
+      assert.equal(await overview.count(), registry.service ? 1 : 0)
+      assert.equal(await diagnostics.count(), registry.diagnostics ? 1 : 0)
+      await (registry.service ? overview : diagnostics).click()
+      await page.waitForURL('https://portal.test' + workPath(view, scope))
+      assert.equal(await page.getByRole('combobox', { name: 'Environment' }).inputValue(), 'staging')
+      await page.goto('https://portal.test/catalog/team-payments/api/payments-osp-smoke-api-http')
+      await shortcuts.getByText('staging', { exact: true }).waitFor()
+      const api = shortcuts.getByRole('link', { name: 'API examples' })
+      assert.equal(await api.count(), registry.api ? 1 : 0)
+      assert.equal(await diagnostics.count(), registry.diagnostics ? 1 : 0)
+    })
+  })
+}

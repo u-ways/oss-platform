@@ -6,7 +6,7 @@ import { entry, listing, providedBy } from '../../platform/portal/catalogue'
 import { createHost } from '../../platform/portal/host'
 import { register } from '../../platform/portal/registry'
 import { parseWork, servicePath, workPath } from '../../platform/portal/routes'
-import { directory, exampleComponent, exampleEntities, flatBinding, partner, resource, scope } from './example'
+import { boundTree, directory, exampleComponent, exampleEntities, flatBinding, observedAt, partner, resource, scope } from './example'
 
 const { signal } = new AbortController()
 const registry = register(() => null, () => null)
@@ -120,7 +120,7 @@ test('binding comparison sends only names and validated external routes, never e
   const row = (environment: string) => ({
     ...flatBinding({ ...scope, environment }),
     workloadOverrides: { container: { env: [{ key: 'MODE', value: hidden + environment }] } },
-    conditions: [{ type: 'Ready', status: 'False', message: hidden }],
+    conditions: [{ type: 'Ready', status: 'True', message: hidden }],
     endpoints: [{ name: 'http', externalURLs: Object.fromEntries(
       ['/osp-smoke-api-http', '/osp-smoke-api-http/metrics', '//outside', '/a?token=x', '/wrong-http'].map((path, key) => [key, {
         host: 'staging-team-payments.openchoreoapis.localhost', scheme: 'http', port: 19080, path,
@@ -282,16 +282,17 @@ test('only a current accepted serving rule for the registered gateway produces a
   const host = 'staging-team-payments.openchoreoapis.localhost'
   const prefix = '/osp-smoke-api-http'
   const parentRef = { name: 'gateway-default', namespace: 'openchoreo-data-plane' }
-  const route = (hostname: string, value: string, generation: number, backend: string) => {
+  const route = (hostname: string, value: string, generation: number, backend: string, group = '',
+                 parent: object = {}, accepted: object = parent) => {
     const node = resource('HTTPRoute', 'orders')
     return { ...node, object: { ...node.object,
       metadata: { ...node.object.metadata, generation, labels: {
         'openchoreo.dev/endpoint-name': 'http', 'openchoreo.dev/endpoint-visibility': 'external',
       } },
-      spec: { hostnames: [hostname], parentRefs: [parentRef], rules: [{
-        matches: [{ path: { type: 'PathPrefix', value } }], backendRefs: [{ name: backend }],
+      spec: { hostnames: [hostname], parentRefs: [{ ...parentRef, ...parent }], rules: [{
+        matches: [{ path: { type: 'PathPrefix', value } }], backendRefs: [{ name: backend, group }],
       }] },
-      status: { parents: [{ parentRef, conditions: ['Accepted', 'ResolvedRefs'].map(type => ({
+      status: { parents: [{ parentRef: { ...parentRef, ...accepted }, conditions: ['Accepted', 'ResolvedRefs'].map(type => ({
         type, status: 'True', observedGeneration: 4,
       })) }] },
     } }
@@ -301,10 +302,178 @@ test('only a current accepted serving rule for the registered gateway produces a
       renderedReleases: [{ name: 'web-staging', targetPlane: 'dataplane', nodes }],
     }).read('route', scope, signal)
   for (const node of [route('other.example', prefix, 4, scope.component), route(host, prefix + '/metrics', 4, scope.component),
-    route(host, prefix, 5, scope.component), route(host, prefix, 4, 'elsewhere')]) {
+    route(host, prefix, 5, scope.component), route(host, prefix, 4, 'elsewhere'),
+    route(host, prefix, 4, scope.component, 'external.example'),
+    ...[{ group: 'other.example' }, { kind: 'Service' }, { port: 443 }, { sectionName: 'other' }].flatMap(ref => [
+      route(host, prefix, 4, scope.component, '', ref, {}), route(host, prefix, 4, scope.component, '', {}, ref),
+    ])]) {
     assert.deepEqual(await result([node]), { state: 'empty' })
   }
   const verified = await result([route(host, prefix, 4, scope.component)])
   assert.ok('data' in verified)
   assert.deepEqual(verified.data, [{ endpoint: 'http', scheme: 'http', host, port: 19080, prefix, releaseName: 'snapshot-staging' }])
+})
+
+test('separate per-source timers cannot combine an old binding with a new release', async () => {
+  let releaseName = 'first'
+  let reads = 0
+  const host = from(async path => {
+    if (path === 'platform-resource/definition') return { success: true, data: exampleComponent() }
+    if (path === 'release-bindings') return responses([{ ...flatBinding(), releaseName }])
+    reads++
+    throw new ReadError()
+  })
+  const read = (source: 'binding' | 'component' | 'release' | 'tree') =>
+    host.read(source, scope, new AbortController().signal)
+  assert.equal((await read('binding')).state, 'ready')
+  releaseName = 'second'
+  assert.deepEqual(await read('release'), { state: 'unavailable' })
+  assert.deepEqual(await read('tree'), { state: 'unavailable' })
+  assert.equal(reads, 0)
+  await read('component')
+  assert.match(JSON.stringify(await read('binding')), /second/)
+})
+
+test('unusable repository and path evidence stays distinct from absence without forwarding it', async () => {
+  const unsafe = 'PRIVATE_MARKER?query=value'
+  const host = from(async path => {
+    if (path === 'platform-resource/definition') {
+      const component = exampleComponent()
+      component.metadata.annotations['github.com/project-slug'] = unsafe
+      return { success: true, data: component }
+    }
+    return {
+      metadata: { namespace: scope.namespace, name: 'workload' },
+      spec: {
+        owner: { componentName: scope.component, projectName: scope.project },
+        source: { repository: unsafe },
+        endpoints: { good: { basePath: '/v1.1' }, unsafe: { basePath: '/a/../b' }, omitted: {} },
+        dependencies: { resources: [{ ref: 'store', fileBindings: { secret: unsafe } }, { ref: unsafe }] },
+      },
+    }
+  })
+  const identity = await host.read('component', scope, signal)
+  const result = await host.read('workload', scope, signal)
+  assert.match(JSON.stringify(identity), /"github.com\/project-slug":null/)
+  assert.doesNotMatch(JSON.stringify([identity, result]), /PRIVATE_MARKER|fileBindings|a\/\.\./)
+  assert.ok('data' in result)
+  const { spec } = result.data as { spec: {
+    endpoints: Record<string, { basePath?: string }>, source: { repository: unknown }, dependencies: { resources: unknown },
+  } }
+  assert.equal(spec.endpoints.good.basePath, '/v1.1')
+  assert.equal(spec.endpoints.unsafe.basePath, null)
+  assert.equal(spec.endpoints.omitted.basePath, undefined)
+  assert.equal(spec.source.repository, null)
+  assert.deepEqual(spec.dependencies.resources, [{ ref: 'store' }])
+})
+
+test('deadline or cancellation interrupts discovery, identity, transport and response decoding', async () => {
+  for (const phase of ['discover', 'identity', 'fetch', 'json']) {
+    const controller = new AbortController()
+    const hang = () => {
+      controller.abort()
+      return new Promise<never>(() => {})
+    }
+    const read = connect({
+      origin: 'https://portal.test',
+      discover: async () => phase === 'discover' ? hang() : '/api',
+      identity: async () => phase === 'identity' ? hang() : 'one',
+      fetch: async () => phase === 'fetch' ? hang() : Object.assign(Response.json({}), { json: hang }),
+    }, 'one', () => {})
+    await assert.rejects(read('workload', {}, controller.signal), { name: 'AbortError' })
+  }
+  let user = 'one'
+  let invalidated = false
+  const read = connect({
+    origin: 'https://portal.test', identity: async () => user, discover: async () => '/api',
+    fetch: async () => { user = 'two'; return new Response(null, { status: 503 }) },
+  }, 'one', () => { invalidated = true })
+  await assert.rejects(read('workload', {}, signal), { state: 'denied' })
+  assert.equal(invalidated, true)
+})
+
+test('refresh rechecks every environment and invalidates a changed selector before serving bindings', async () => {
+  let changes = 0
+  let reads = 0
+  const decisions = new Map<string, boolean>([['staging', true], ['development', true]])
+  const read: Read = async (path, query) => {
+    if (path === 'platform-resource/definition') return { success: true, data: exampleComponent() }
+    if (path === 'evaluate-with-context') return { allowed: decisions.get(query.environment) }
+    reads++
+    return responses([flatBinding(), flatBinding({ ...scope, environment: 'production' })])
+  }
+  const access = await releaseAccess(read, current, entry(exampleEntities().component, 'component')!, signal)
+  const host = createHost(read, current, registry, scope, access, {}, () => { changes++ })
+  const production = { ...scope, environment: 'production' }
+  assert.equal((await host.read('component', scope, signal)).state, 'ready')
+  assert.equal((await host.read('binding', scope, signal)).state, 'ready')
+  assert.equal((await host.read('binding', production, signal)).state, 'unavailable')
+  decisions.set('production', true)
+  await host.read('component', scope, signal)
+  assert.equal(changes, 1)
+  assert.ok(host.href('compare', production))
+  assert.equal((await host.read('binding', production, signal)).state, 'ready')
+  decisions.set('staging', false)
+  const [service, binding] = await Promise.all([host.read('component', scope, signal), host.read('binding', scope, signal)])
+  assert.equal(changes, 2)
+  assert.equal(host.href('service', scope), undefined)
+  assert.equal(service.state, 'denied')
+  assert.equal(binding.state, 'denied')
+  assert.equal(reads, 2)
+})
+
+test('a previous generation cannot make a new binding ready, suspended, rejected or serving', async () => {
+  const old = [
+    { type: 'Ready', status: 'True', observedGeneration: 1 },
+    { type: 'ResourcesReady', status: 'True', reason: 'ReadyWithSuspendedResources', observedGeneration: 1 },
+    { type: 'ReleaseSynced', status: 'False', reason: 'AdmissionDenied', observedGeneration: 1 },
+  ]
+  const row = { ...flatBinding(), status: 'NotReady', conditions: old,
+    endpoints: [{ name: 'http', externalURLs: { http: {
+      host: 'staging-team-payments.openchoreoapis.localhost', scheme: 'http', port: 19080, path: '/osp-smoke-api-http',
+    } } }] }
+  let requests = 0
+  const host = from(async path => {
+    requests++
+    assert.equal(path, 'release-bindings')
+    return responses([row])
+  })
+  const binding = await host.read('binding', scope, signal)
+  assert.equal(binding.state, 'ready')
+  assert.match(JSON.stringify(binding), /"conditions":\[\]/)
+  for (const source of ['tree', 'route', 'rollout', 'analysis', 'events'] as const) {
+    assert.deepEqual(await host.read(source, scope, signal), { state: 'unavailable' })
+  }
+  assert.equal(requests, 1)
+  const confirmed = from(async () => responses([{ ...row, status: 'Ready', conditions: [
+    ...old.slice(1), { type: 'Ready', status: 'True', observedGeneration: 2 },
+  ] }]))
+  const now = JSON.stringify(await confirmed.read('binding', scope, signal))
+  assert.match(now, /"observedGeneration":2/)
+  assert.doesNotMatch(now, /Suspended|AdmissionDenied/)
+})
+
+test('the safe tree preserves absent parents and skips event identities also found in another plane', async () => {
+  const tree = boundTree(scope, 'web-staging')
+  const pod = tree.renderedReleases[0].nodes[2]
+  const calls: string[] = []
+  const host = from(async (path, query) => {
+    if (path === 'release-bindings') return responses([flatBinding()])
+    if (path === 'resourcetree') return { renderedReleases: [
+      ...tree.renderedReleases, { targetPlane: 'observabilityplane', nodes: [{ ...pod, uid: 'other-uid' }] },
+    ] }
+    calls.push(query.kind)
+    return { events: [] }
+  })
+  const result = await host.read('tree', scope, signal)
+  assert.ok('data' in result)
+  const { renderedReleases } = result.data as typeof tree
+  const projected = renderedReleases[0].nodes[2]
+  assert.ok('createdAt' in projected)
+  assert.equal(projected.createdAt, observedAt)
+  assert.equal('parentRefs' in projected && projected.parentRefs !== undefined, false)
+  assert.equal(projected.object.metadata.ownerReferences[0].kind, 'ReplicaSet')
+  assert.doesNotMatch(JSON.stringify(result), /other-uid/)
+  assert.equal((await host.read('events', scope, signal)).state, 'ready')
+  assert.deepEqual(calls.sort(), ['Deployment', 'ReplicaSet'])
 })

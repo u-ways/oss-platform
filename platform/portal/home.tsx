@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { Reading } from './access'
 import type { Binding } from './bindings'
 import { entries, visibleService, type Directory, type Entry } from './catalogue'
@@ -79,11 +79,13 @@ function Deployment({ item, binding, observedAt, registry, preferences }: {
   item: Entry, binding: Binding, observedAt: string, registry: PageData['registry'], preferences: Preferences
 }) {
   const scope = scopeOf(item, binding.environment)
+  const description = useId()
   return <li className="osp-row osp-between">
     <div className="osp-grow">
-      <a className="osp-title" href={servicePath(registry, item, binding.releaseName ? binding.environment : undefined)}
+      <a className="osp-title" aria-describedby={description}
+        href={servicePath(registry, item, binding.releaseName ? binding.environment : undefined)}
         onClick={() => binding.releaseName && preferences.visit(scope)}>{item.name} · {binding.environment}</a>
-      <p className="osp-muted">{item.project} · {binding.lastSpecUpdateTime ? 'Updated' : 'Created'} <Observed at={binding.updated!} /></p>
+      <p className="osp-muted" id={description}>{item.namespace} / {item.project} · {binding.lastSpecUpdateTime ? 'Updated' : 'Created'} <Observed at={binding.updated!} /></p>
     </div>
     <div>
       <span className="osp-status" data-state={binding.state}>Binding · {binding.state}</span>
@@ -97,13 +99,16 @@ function ServiceLink({ service, registry, preferences, environment }: {
   service: Service, registry: PageData['registry'], preferences: Preferences, environment?: string
 }) {
   const { item } = service
-  const selected = environment ?? (registry.service ? firstEnvironment(service) : undefined)
+  const description = useId()
+  const selected = environment ?? (registry.service && service.deployments.state !== 'loading'
+    ? firstEnvironment(service, preferences.saved) : undefined)
   const bound = service.deployments.state === 'ready' && service.deployments.data.some(row =>
     row.environment === selected && row.releaseName)
   return <div className="osp-grow">
-    <a className="osp-title" href={servicePath(registry, item, registry.service || bound ? selected : undefined)}
+    <a className="osp-title" aria-describedby={description}
+      href={servicePath(registry, item, registry.service || bound ? selected : undefined)}
       onClick={() => selected && preferences.visit(scopeOf(item, selected))}>{item.name}</a>
-    <p className="osp-muted">{item.namespace} / {item.project}{selected && ` · ${selected}`}</p>
+    <p className="osp-muted" id={description}>{item.namespace} / {item.project}{selected && ` · ${selected}`}</p>
   </div>
 }
 
@@ -170,7 +175,7 @@ export function Home(data: PageData) {
     const pinned = all.filter(item => favourites.state === 'ready' && favourites.data.has(item.ref))
     return [...new Set([...recent, ...pinned, ...all].filter((item): item is Entry => !!item))].slice(0, limit)
   }, [component, saved, favourites, limit])
-  const summary = useServices(data, choices, true)
+  const summary = useServices(data, choices, 'all')
   return <main className="osp-page osp-stack">
     <header className="osp-row osp-between osp-heading">
       <div>
@@ -187,7 +192,7 @@ export function Home(data: PageData) {
       <div className="osp-stack">
         <Projects {...data} />
         <Deployments {...data} summary={summary} />
-        {choices.length === limit && summary.services.length > 0 && <div className="osp-row osp-between">
+        {entries(component).length > limit && <div className="osp-row osp-between">
           <p className="osp-muted">Showing a selection, starting with recent and favourite services.</p>
           <button type="button" className="osp-button" onClick={() => setLimit(value => value + batch)}>Load more services</button>
         </div>}

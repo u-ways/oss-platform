@@ -37,6 +37,12 @@
 }
 .osp-portal a { color: var(--osp-accent); text-underline-offset: .2em; }
 .osp-portal :focus-visible { outline: 3px solid var(--osp-accent); outline-offset: 3px; }
+.osp-portal :where(a, button, input, select, summary, [tabindex]) { scroll-margin-block: 1rem 5rem; }
+/* Backstage fixes its narrow navigation to the bottom of the viewport. A
+   focused control can be inside the document viewport but behind that bar. */
+@media (max-width: 64rem) {
+  html:has(.osp-portal) { scroll-padding-block-end: 4rem; }
+}
 .osp-portal :where(button, input, select) { font: inherit; color: inherit; max-width: 100%; }
 .osp-portal :where(button, summary, select) { cursor: pointer; }
 .osp-portal :where(h1, h2, h3, h4, p, ul, ol, dl, pre) { margin-block: 0; }

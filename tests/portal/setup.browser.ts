@@ -49,6 +49,41 @@ test('Home and the Group lead to a scoped, copy-only app preview', async () => {
   })
 })
 
+test('returning from the guide rechecks access without losing the current account’s valid preview', async () => {
+  await withBrowser(async page => {
+    await start(page, '/start-service')
+    const teams = page.getByRole('combobox', { name: 'Team', exact: true })
+    const app = page.getByLabel('App name', { exact: true })
+    await teams.selectOption('payments')
+    await app.fill('orders-api')
+    await page.getByText(dryRun, { exact: true }).waitFor()
+    async function resume() {
+      await page.evaluate(() => {
+        window.requests = []
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await page.waitForFunction(() => window.requests.some(url => url.includes('kind%3Dgroup')))
+      await page.getByRole('option', { name: 'Delivery' }).waitFor({ state: 'attached' })
+    }
+    await resume()
+    assert.equal(await app.inputValue(), 'orders-api')
+    assert.equal(await teams.inputValue(), 'payments')
+    await page.getByText(dryRun, { exact: true }).waitFor()
+    assert.doesNotMatch(await page.evaluate(() =>
+      JSON.stringify([window.requests, localStorage, sessionStorage, location.href, history.state])), /orders-api/)
+    await page.evaluate(() => { window.scenario = { omit: 'group' } })
+    await resume()
+    assert.equal(await teams.inputValue(), '')
+    assert.equal(await page.getByRole('button', { name: 'Copy dry run' }).count(), 0)
+    await teams.selectOption('delivery')
+    await page.getByRole('button', { name: 'Copy dry run' }).waitFor()
+    await page.evaluate(() => window.changeUser('another'))
+    await page.waitForFunction(() => document.querySelector<HTMLInputElement>('input')?.value === '')
+    assert.equal(await teams.inputValue(), '')
+    assert.doesNotMatch(await page.locator('#root').innerHTML(), /orders-api/)
+  })
+})
+
 test('unknown, duplicate and hostile team choices or app names never reach a command', async () => {
   await withBrowser(async page => {
     for (const value of ['missing', 'payments%3Bid', 'payments&team=delivery', 'payments&extra=something']) {

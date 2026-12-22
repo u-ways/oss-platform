@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
-import { connect, type Connection, type Read, type Reading } from './access'
+import { bounded, connect, type Connection, type Read, type Reading } from './access'
 import { kinds, listing, type Directory } from './catalogue'
 import { usePreferences, type Preferences } from './personal'
 import type { Registry } from './registry'
 
+type Draft = { preview?: { account: string, team: string, name: string } }
+
 export type PageData = {
   account: string
+  draft: Draft
   read: Read
   directory: Directory
   registry: Registry
@@ -51,9 +54,15 @@ type SessionProps = {
 // A change of scope must clear the previous render before waiting for any new read.
 export function Session(props: SessionProps) {
   const [version, setVersion] = useState(0)
+  // Keep only valid setup input across a same-page access check, for example
+  // when the developer switches back from the guide. Never persist a draft.
+  const draft = useMemo<Draft>(() => ({}), [props.connection, props.location])
   const retry = useCallback(() => setVersion(value => value + 1), [])
   useEffect(() => {
-    const unsubscribe = props.subscribe(retry)
+    const unsubscribe = props.subscribe(() => {
+      delete draft.preview
+      retry()
+    })
     const restore = (event: PageTransitionEvent) => { if (event.persisted) retry() }
     const recheck = () => { if (document.visibilityState === 'visible') retry() }
     window.addEventListener('pageshow', restore)
@@ -63,7 +72,7 @@ export function Session(props: SessionProps) {
       document.removeEventListener('visibilitychange', recheck)
       unsubscribe()
     }
-  }, [props.subscribe, retry])
+  }, [props.subscribe, retry, draft])
 
   // Preserve native anchor behaviour for keyboard use, modified clicks and new tabs.
   function follow(event: MouseEvent<HTMLDivElement>) {
@@ -76,24 +85,31 @@ export function Session(props: SessionProps) {
   }
 
   return <div className="osp-portal" onClick={follow}>
-    <Account key={`${version}:${props.location}`} {...props} retry={retry} />
+    <Account key={`${version}:${props.location}`} {...props} draft={draft} retry={retry} />
   </div>
 }
 
-function Account(props: SessionProps & { retry(): void }) {
+type ActiveSession = SessionProps & { draft: Draft, retry(): void }
+
+function Account(props: ActiveSession) {
   const { connection, retry } = props
-  const [resolved, setResolved] = useState<{ account: string, connection: Connection }>()
+  const [resolved, setResolved] = useState<{ account?: string, connection: Connection }>()
   useEffect(() => {
-    let current = true
-    connection.identity().catch(() => '').then(account => { if (current) setResolved({ account, connection }) })
-    return () => { current = false }
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
+    bounded(connection.identity(), signal).catch(() => undefined).then(account => {
+      if (!controller.signal.aborted) setResolved({ account, connection })
+    })
+    return () => controller.abort()
   }, [connection])
-  const account = resolved?.connection === connection ? resolved.account : undefined
-  if (!account) return <Status result={{ state: account === '' ? 'denied' : 'loading' }} name="your session" retry={retry} />
+  const active = resolved?.connection === connection
+  const account = active && resolved.account
+  if (!account) return <Status result={{ state: !active ? 'loading' : account === '' ? 'denied' : 'unavailable' }}
+    name="your session" retry={retry} />
   return <SignedIn key={account} {...props} account={account} />
 }
 
-function SignedIn({ connection, retry, children, registry, account }: SessionProps & { retry(): void, account: string }) {
+function SignedIn({ connection, retry, children, registry, account, draft }: ActiveSession & { account: string }) {
   const read = useMemo(() => connect(connection, account, retry), [connection, account, retry])
   const [directory, setDirectory] = useState<Directory>({
     group: { state: 'loading' }, system: { state: 'loading' }, component: { state: 'loading' },
@@ -112,6 +128,6 @@ function SignedIn({ connection, retry, children, registry, account }: SessionPro
   return <>
     {preferences.saveError && <p className="osp-alert" role="alert">Could not save your favourites. Try again.</p>}
     {preferences.historyError && <p className="osp-alert" role="alert">Visit history is unavailable. Check browser storage.</p>}
-    {children({ read, registry, directory, retry, account, preferences })}
+    {children({ read, registry, directory, retry, account, preferences, draft })}
   </>
 }

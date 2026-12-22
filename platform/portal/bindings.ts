@@ -65,6 +65,27 @@ export function condition(raw: unknown) {
   }
 }
 
+// The pinned backend derives status and statusReason from the current generation,
+// but its flat conditions array can still contain the previous release's Ready.
+// Generation itself is absent. Keep only evidence corroborated by that summary.
+function currentConditions(row: Fields) {
+  const all = array(row.conditions).map(condition)
+  const suspended = row.status === 'Ready' && row.statusReason === 'ReadyWithSuspendedResources'
+  const ready = all.filter(item => item.type === 'Ready' &&
+    (row.status === 'Ready' ? item.status === 'True' && (suspended || item.reason === row.statusReason)
+      : (row.status === 'NotReady' || row.status === 'Failed') && item.status === 'False' &&
+        item.reason !== undefined && item.reason === row.statusReason))
+  if (ready.length !== 1) return []
+  const [current] = ready
+  const related = all.filter(item => item.type !== 'Ready' &&
+    (item.observedGeneration !== undefined && item.observedGeneration === current.observedGeneration ||
+      suspended && item.observedGeneration === undefined && item.type === 'ResourcesReady' &&
+        item.reason === row.statusReason) &&
+    (suspended || item.reason !== 'ReadyWithSuspendedResources'))
+  if (suspended && !related.some(item => item.type === 'ResourcesReady' && item.reason === row.statusReason)) return []
+  return [current, ...related]
+}
+
 function routes(row: Fields) {
   return array(row.endpoints).flatMap(raw => {
     const { name, externalURLs } = fields(raw)
@@ -110,14 +131,16 @@ export async function bindings(read: Read, id: ServiceId, access: ReleaseAccess,
     if (!identifier(name) || (releaseName !== '' && !identifier(releaseName)) || items.has(environment)) throw new ReadError()
     const values = releaseName && overrides(raw)
     if (values) settings.set(environment, values)
+    const conditions = releaseName ? currentConditions(raw) : []
     items.set(environment, {
       name, releaseName, environment, configurationChanges: {},
       lastSpecUpdateTime: timestamp(raw.lastSpecUpdateTime),
       updated: timestamp(raw.lastSpecUpdateTime) ?? timestamp(raw.createdAt),
-      state: !releaseName ? 'Pending' : raw.statusReason === 'ReadyWithSuspendedResources' ? 'Suspended'
+      state: !releaseName ? 'Pending' : raw.status === 'Ready' && !conditions.length ? 'Unknown'
+        : raw.status === 'Ready' && raw.statusReason === 'ReadyWithSuspendedResources' ? 'Suspended'
         : raw.status === 'Ready' || raw.status === 'Failed' ? raw.status
         : raw.status === 'NotReady' ? 'Not ready' : 'Unknown',
-      conditions: array(raw.conditions).map(condition), routes: releaseName ? routes(raw) : [],
+      conditions, routes: conditions.length && raw.status === 'Ready' ? routes(raw) : [],
     })
   }
   for (const [from, a] of settings) {

@@ -4,6 +4,7 @@ import { permitted, releaseAccess, requireAccess, type ReleaseAccess } from './b
 import { entries, environments, providedBy, visibleService, type Entry } from './catalogue'
 import type { PortalContext, PortalView } from './contract'
 import { createHost, readComponent } from './host'
+import { firstEnvironment, useServices } from './inspection'
 import { Favourite } from './personal'
 import { entityPath, parseWork, scopeOf, viewList, viewNames, workPath, type NativeLinks } from './routes'
 import { Status, type PageData } from './session'
@@ -45,14 +46,14 @@ function VerifiedWork(props: WorkProps & { service: Entry, view: PortalView, con
   </Permissions>
 }
 
-function useServiceAccess({ read, directory }: PageData, service: Entry, context?: PortalContext) {
+function useServiceAccess({ read, directory }: PageData, service: Entry, context: PortalContext) {
   const [access, setAccess] = useState<Reading<ReleaseAccess>>({ state: 'loading' })
   const { environment } = directory
   useEffect(() => {
     const controller = new AbortController()
-    readComponent(read, context ?? scopeOf(service, ''), controller.signal).then(async () => {
+    readComponent(read, context, controller.signal).then(async () => {
       const data = await releaseAccess(read, directory, service, controller.signal)
-      if (context) requireAccess(data, context.environment)
+      requireAccess(data, context.environment)
       if (!controller.signal.aborted) setAccess({ state: 'ready', data, observedAt: new Date().toISOString() })
     }).catch(error => {
       if (!controller.signal.aborted) setAccess(failure(error))
@@ -62,12 +63,12 @@ function useServiceAccess({ read, directory }: PageData, service: Entry, context
   return access
 }
 
-function SelectedWork({ service, context, view, registry, directory, navigate, read, links, access, preferences }: WorkProps & {
+function SelectedWork({ service, context, view, registry, directory, navigate, read, links, access, preferences, retry }: WorkProps & {
   service: Entry, view: PortalView, context: PortalContext, links: NativeLinks, access: ReleaseAccess
 }) {
   const { logs, events, metrics } = links
-  const host = useMemo(() => createHost(read, directory, registry, context, access, { logs, events, metrics }),
-    [read, directory, registry, context, access, logs, events, metrics])
+  const host = useMemo(() => createHost(read, directory, registry, context, access, { logs, events, metrics }, retry),
+    [read, directory, registry, context, access, logs, events, metrics, retry])
   const owner = host.href('owner', context)
   const View = registry[view]
   const { visit } = preferences
@@ -105,17 +106,17 @@ function SelectedWork({ service, context, view, registry, directory, navigate, r
 // This card appears on an existing entity, without replacing native tabs or links.
 export function Shortcuts(props: PageData & { entity: Entry }) {
   const { entity, directory } = props
-  const service = entries(directory.component).find(item =>
+  const matches = entries(directory.component).filter(item =>
     entity.kind === 'api' ? providedBy(entity, item) : item.ref === entity.ref)
-  if (!service || !environments(directory, service).length) return null
+  const [service] = matches
+  if (matches.length !== 1 || !environments(directory, service).length) return null
   return <VerifiedLinks {...props} service={service} />
 }
 
 function VerifiedLinks(props: PageData & { entity: Entry, service: Entry }) {
   const { entity, service, registry } = props
-  const access = useServiceAccess(props, service)
-  if (access.state !== 'ready') return null
-  const [environment] = permitted(access.data)
+  const [confirmed] = useServices(props, [service], 'recent').services
+  const environment = confirmed && firstEnvironment(confirmed, props.preferences.saved)
   if (!environment) return null
   const scope = scopeOf(service, environment)
   const view = entity.kind === 'api' ? 'api' : 'service'

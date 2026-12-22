@@ -22,7 +22,7 @@ function pick(value: unknown, ...keys: string[]) {
 }
 
 function details(kind: string, spec: Fields, status: Fields) {
-  const desired = pick(spec, 'replicas')
+  const desired = pick(spec, 'replicas', 'paused')
   const observed = pick(status, 'phase', 'replicas', 'readyReplicas', 'availableReplicas', 'observedGeneration')
   observed.conditions = array(status.conditions).map(condition)
   if (kind === 'Pod') {
@@ -55,7 +55,7 @@ function details(kind: string, spec: Fields, status: Fields) {
   }
   if (kind === 'AnalysisRun') {
     observed.metricResults = array(status.metricResults).map(metric => ({
-      ...pick(metric, 'name', 'phase', 'count', 'successful', 'failed', 'error'),
+      ...pick(metric, 'name', 'phase', 'count', 'successful', 'failed', 'error', 'dryRun'),
       measurements: array(fields(metric).measurements).slice(-10).map(item => {
         const { startedAt, finishedAt, value } = fields(item)
         const numeric = typeof value === 'number' ||
@@ -67,14 +67,25 @@ function details(kind: string, spec: Fields, status: Fields) {
   }
   if (kind === 'Service') desired.ports = array(spec.ports).map(port => pick(port, 'port', 'name', 'protocol', 'targetPort'))
   if (kind === 'HTTPRoute') {
-    desired.parentRefs = array(spec.parentRefs).map(parent => pick(parent, 'name', 'namespace', 'kind'))
+    const gateway = (raw: unknown) => {
+      const { name, namespace, kind, group, sectionName, port } = fields(raw)
+      if (name !== 'gateway-default' || namespace !== 'openchoreo-data-plane' ||
+          kind !== undefined && kind !== 'Gateway' || group !== undefined && group !== 'gateway.networking.k8s.io' ||
+          sectionName !== undefined && sectionName !== 'http' || port !== undefined && port !== appsGateway.port) return []
+      return [{ name, namespace, kind: 'Gateway', group: 'gateway.networking.k8s.io', sectionName, port }]
+    }
+    desired.parentRefs = array(spec.parentRefs).flatMap(gateway)
     observed.parents = array(status.parents).map(parent => ({
-      parentRef: pick(fields(parent).parentRef, 'name', 'namespace', 'kind'),
+      parentRef: gateway(fields(parent).parentRef)[0],
       conditions: array(fields(parent).conditions).map(condition),
     }))
     desired.hostnames = array(spec.hostnames).filter(token)
     desired.rules = array(spec.rules).map(rule => ({
-      backendRefs: array(fields(rule).backendRefs).map(backend => pick(backend, 'kind', 'namespace', 'name', 'port', 'weight')),
+      backendRefs: array(fields(rule).backendRefs).map(backend => {
+        const { group } = fields(backend)
+        if (group !== undefined && group !== '' && !token(group)) throw new ReadError()
+        return pick(backend, 'group', 'kind', 'namespace', 'name', 'port', 'weight')
+      }),
       matches: array(fields(rule).matches).map(match => {
         const { type, value } = fields(fields(match).path)
         return { path: { type: token(type) ? type : undefined, value: typeof value === 'string' && /^\/[a-zA-Z0-9/-]{0,254}$/.test(value) ? value : undefined } }
@@ -85,7 +96,7 @@ function details(kind: string, spec: Fields, status: Fields) {
 }
 
 function projectNode(input: unknown, scope: PortalContext) {
-  const { name, namespace, kind, group = '', version, uid, object, parentRefs } = fields(input)
+  const { name, namespace, kind, group = '', version, uid, object, parentRefs, createdAt } = fields(input)
   if (!token(kind) || !kinds.includes(kind) || !identifier(namespace) || !token(name) ||
       !token(version) || !token(uid) || (group !== '' && !token(group))) return []
   const resource = fields(object)
@@ -99,7 +110,8 @@ function projectNode(input: unknown, scope: PortalContext) {
   }
   const parent = (ref: unknown) => pick(ref, 'name', 'namespace', 'kind', 'version', 'group', 'uid', 'controller')
   return [{
-    name, namespace, kind, group, version, uid, parentRefs: array(parentRefs).map(parent),
+    name, namespace, kind, group, version, uid, createdAt: timestamp(createdAt),
+    parentRefs: parentRefs === undefined ? undefined : array(parentRefs).map(parent),
     object: {
       kind, metadata: {
         name, namespace, uid, generation: pick(metadata, 'generation').generation,
@@ -135,11 +147,19 @@ export async function resourceTree(read: Read, scope: PortalContext, binding: Bi
     metadata: { name, namespace: scope.namespace },
     spec: { owner: { componentName: scope.component, projectName: scope.project }, environmentName, targetPlane },
   } : undefined
-  return { bindingName: binding.name, releaseName: binding.releaseName,
+  // The native event reader accepts no UID or namespace for a node. Include
+  // discarded rows and other planes when checking whether a key is ambiguous.
+  const all = result.renderedReleases.flatMap(plane => array(fields(plane).nodes).map(fields))
+  const eventNodes = visible.filter(node => node.kind !== 'Service' && node.kind !== 'HTTPRoute' &&
+    !all.some(other => other.kind === node.kind && other.name === node.name && (other.group ?? '') === node.group &&
+      other.version === node.version && (other.uid !== node.uid || other.namespace !== node.namespace)))
+  const tree = { bindingName: binding.name, releaseName: binding.releaseName,
     renderedReleases: [{ name, targetPlane: 'dataplane', nodes: visible, renderedRelease: projection }] }
+  return { tree, eventNodes }
 }
 
-type Tree = Awaited<ReturnType<typeof resourceTree>>
+type Snapshot = Awaited<ReturnType<typeof resourceTree>>
+type Tree = Snapshot['tree']
 
 export function linkedResource(tree: Tree, source: 'rollout' | 'analysis') {
   const { nodes } = tree.renderedReleases[0]
@@ -157,16 +177,10 @@ export function linkedResource(tree: Tree, source: 'rollout' | 'analysis') {
   return runs[0].object
 }
 
-export async function resourceEvents(read: Read, scope: PortalContext, tree: Tree, signal: AbortSignal) {
-  const { nodes } = tree.renderedReleases[0]
-  // This backend identifies events by name, group, version and kind within a
-  // binding. Do not associate events when those keys identify multiple nodes.
-  const selected = nodes.filter(node => node.kind !== 'Service' && node.kind !== 'HTTPRoute')
-  if (selected.length > 12) throw new ReadError()
-  return Promise.all(selected.map(async node => {
+export async function resourceEvents(read: Read, scope: PortalContext, { tree, eventNodes }: Snapshot, signal: AbortSignal) {
+  if (!eventNodes.length || eventNodes.length > 12) throw new ReadError()
+  return Promise.all(eventNodes.map(async node => {
     const { kind, name, namespace, uid, group, version } = node
-    if (nodes.some(other => other !== node && other.kind === kind && other.name === name &&
-        other.group === group && other.version === version)) throw new ReadError()
     const body = fields(await read('resource-events', {
       namespaceName: scope.namespace, releaseBindingName: tree.bindingName, group, version, kind, name,
     }, signal))
@@ -188,19 +202,18 @@ export function servingRoutes(tree: Tree, scope: PortalContext) {
     const endpoint = metadata.labels['openchoreo.dev/endpoint-name']
     if (!identifier(endpoint) || metadata.labels['openchoreo.dev/endpoint-visibility'] !== 'external' ||
         !array(spec.hostnames).includes(host)) return []
-    const gateway = (raw: unknown) => {
-      const ref = fields(raw)
-      return ref.name === 'gateway-default' && ref.namespace === 'openchoreo-data-plane' &&
-        (ref.kind ?? 'Gateway') === 'Gateway'
-    }
-    if (!Number.isSafeInteger(metadata.generation) || !array(spec.parentRefs).some(gateway) ||
-        !array(status.parents).map(fields).some(parent =>
-      gateway(parent.parentRef) && ['Accepted', 'ResolvedRefs'].every(type => array(parent.conditions).map(fields)
-        .some(check => check.type === type && check.status === 'True' && check.observedGeneration === metadata.generation)))) return []
+    if (!Number.isSafeInteger(metadata.generation) || !array(status.parents).map(fields).some(parent => {
+      if (!parent.parentRef) return false
+      const accepted = fields(parent.parentRef)
+      return array(spec.parentRefs).map(fields).some(ref =>
+        ref.sectionName === accepted.sectionName && ref.port === accepted.port) &&
+        ['Accepted', 'ResolvedRefs'].every(type => array(parent.conditions).map(fields).some(check =>
+          check.type === type && check.status === 'True' && check.observedGeneration === metadata.generation))
+    })) return []
     const prefix = `/${scope.component}-${endpoint}`
     return array(spec.rules).map(fields).flatMap(rule => {
       const backends = array(rule.backendRefs).map(fields)
-      if (backends.length !== 1 || backends[0].name !== scope.component ||
+      if (backends.length !== 1 || backends[0].group || backends[0].name !== scope.component ||
           (backends[0].kind ?? 'Service') !== 'Service' || (backends[0].namespace ?? namespace) !== namespace ||
           backends[0].weight === 0) return []
       const serving = array(rule.matches).some(match => {

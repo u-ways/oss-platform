@@ -70,9 +70,54 @@ export function flatBinding(current = scope) {
 }
 
 export function resource(kind: string, name: string, data: object = {}) {
-  const identity = { namespace: 'cell', name, uid: `uid-${kind}-${name}` }
+  const identity = { namespace: 'cell', name, uid: `uid-${kind.toLowerCase()}-${name}` }
   return {
     ...identity, kind, group: kind === 'Pod' ? '' : 'apps', version: 'v1',
     object: { kind, metadata: identity, ...data },
   }
+}
+
+export function boundRelease(current: PortalContext, releaseName: string) {
+  return {
+    metadata: { name: releaseName, namespace: current.namespace },
+    spec: {
+      owner: { projectName: current.project, componentName: current.component },
+      workload: {
+        container: { image: 'example.invalid/test/service:staging' },
+        source: { repository: 'https://github.com/sample/osp-smoke-api', commit: 'a'.repeat(40), authoredAt: observedAt },
+        endpoints: { http: { type: 'HTTP', port: 8080, visibility: ['external'] } },
+      },
+    },
+  }
+}
+
+export function boundTree(current: PortalContext, bindingName: string) {
+  const deployment = resource('Deployment', current.component)
+  const replicaSet = resource('ReplicaSet', 'api-current')
+  const pod = resource('Pod', 'api-candidate')
+  const labels = {
+    'openchoreo.dev/namespace': current.namespace, 'openchoreo.dev/component': current.component,
+    'openchoreo.dev/project': current.project, 'openchoreo.dev/environment': current.environment,
+  }
+  const annotations = { 'deployment.kubernetes.io/revision': '7' }
+  const controller = (node: typeof deployment, parent?: typeof deployment) => ({
+    ...node, parentRefs: parent ? [{ ...parent.object.metadata, kind: parent.kind }] : [],
+    object: {
+      ...node.object, metadata: { ...node.object.metadata, labels, annotations, generation: 1 },
+      spec: { replicas: 1 }, status: { observedGeneration: 1, replicas: 1, readyReplicas: 0 },
+    },
+  })
+  const candidate = {
+    ...pod, createdAt: observedAt, object: {
+      ...pod.object, metadata: { ...pod.object.metadata, labels, ownerReferences: [{
+        kind: replicaSet.kind, name: replicaSet.name, uid: replicaSet.uid, controller: true,
+      }] },
+      status: {
+        phase: 'Pending', conditions: [{ type: 'Ready', status: 'False' }],
+        containerStatuses: [{ name: 'app', ready: false, state: { waiting: { reason: 'ImagePullBackOff' } } }],
+      },
+    },
+  }
+  return { renderedReleases: [{ name: bindingName, targetPlane: 'dataplane',
+    nodes: [controller(deployment), controller(replicaSet, deployment), candidate] }] }
 }

@@ -6,18 +6,20 @@ import { kinds } from '../../platform/portal/catalogue'
 import type { PortalProps } from '../../platform/portal/contract'
 import { register } from '../../platform/portal/registry'
 import { Home } from '../../platform/portal/home'
+import { registry as installed } from '../../platform/portal/available'
 import { Setup } from '../../platform/portal/setup'
 import { GroupOverview, Teams } from '../../platform/portal/teams'
 import { Session } from '../../platform/portal/session'
 import { Work, type Permissions } from '../../platform/portal/work'
-import { exampleComponent, flatBinding, partner, rawList, scope } from './example'
+import { boundRelease, boundTree, exampleComponent, flatBinding, partner, rawList, scope } from './example'
 
 export type Scenario = {
-  modules?: 'both' | 'services' | 'operations' | 'none'
+  modules?: 'both' | 'services' | 'operations' | 'none' | 'installed'
   deny?: string
   unavailable?: string
   omit?: string
   delay?: number
+  deniedServices?: number
   stars?: string[]
   saveError?: boolean
 }
@@ -74,16 +76,26 @@ let connection: Connection = {
     if (kind) {
       const hidden = omit === kind || omit === 'services' && (kind === 'component' || kind === 'api')
       const items = visible.flatMap(selected => hidden && selected === scope ? [] : rawList(kind, selected))
+      if (kind === 'component') {
+        for (let i = 0; i < (window.scenario.deniedServices ?? 0); i++) {
+          items.push(...rawList(kind, { ...scope, component: `denied-${i}` }))
+        }
+      }
       return Response.json({ items, pageInfo: {} })
     }
     const selected = visible.find(item => item.namespace === searchParams.get('namespaceName'))
     if (!selected) return new Response(null, { status: 403 })
     if (selected === scope && delay) await new Promise(resolve => setTimeout(resolve, delay))
-    if (request === 'definition') return Response.json({ success: true, data: exampleComponent(selected) })
+    if (request === 'definition') return searchParams.get('resourceName')?.startsWith('denied-')
+      ? new Response(null, { status: 403 }) : Response.json({ success: true, data: exampleComponent(selected) })
     if (request === 'release-bindings') {
       const items = omit === 'release-bindings' ? [] : [flatBinding(selected)]
       return Response.json({ success: true, data: { items } })
     }
+    if (request === 'component-release') return Response.json({ success: true,
+      data: boundRelease(selected, searchParams.get('releaseName')!) })
+    if (request === 'resourcetree') return Response.json(boundTree(selected, searchParams.get('releaseBindingName')!))
+    if (request === 'resource-events') return Response.json({ events: [] })
     throw new Error('unexpected fixture read')
   },
 }
@@ -102,7 +114,7 @@ function ExampleView({ context, view, host }: PortalProps) {
 }
 
 const enabled = window.scenario.modules ?? 'both'
-const registry = register(
+const registry = enabled === 'installed' ? installed : register(
   enabled === 'both' || enabled === 'services' ? ExampleView : undefined,
   enabled === 'both' || enabled === 'operations' ? ExampleView : undefined,
 )

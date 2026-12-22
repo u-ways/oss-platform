@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'esbuild'
@@ -66,4 +67,20 @@ export async function withPortal(run: (driver: {
       },
     })
   })
+}
+
+export async function fits(page: Page) {
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement
+    const warnings = root.scrollWidth > innerWidth ? ['page'] : []
+    for (const element of document.querySelectorAll<HTMLElement>('.osp-portal :is(button, input, select, summary, a[href])')) {
+      const rect = element.getBoundingClientRect()
+      if (rect.width && (rect.left < -1 || rect.right > innerWidth + 1 ||
+          element.clientWidth && element.scrollWidth > element.clientWidth + 2 && element.tagName !== 'INPUT')) {
+        warnings.push(element.tagName + '.' + element.className)
+      }
+    }
+    return warnings
+  })
+  assert.deepEqual(overflow, [])
 }

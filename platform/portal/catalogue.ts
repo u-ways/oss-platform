@@ -15,7 +15,7 @@ export type Entry = {
   provides: string[]
   providers: string[]
   endpoint?: string
-  repository?: string
+  repository?: string | null
 }
 export type Directory = Record<Kind, Reading<Entry[]>>
 
@@ -104,8 +104,8 @@ export function entry(input: unknown, expected: Kind): Entry | undefined {
     title: summary(metadata.title, 100) ?? name,
     description: metadata.description === name ? undefined : summary(metadata.description, 200),
     endpoint: identifier(endpoint) ? endpoint : undefined,
-    repository: typeof repository === 'string' && /^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(repository)
-      ? repository : undefined,
+    repository: repository === undefined ? undefined :
+      typeof repository === 'string' && /^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(repository) ? repository : null,
   }
 }
 

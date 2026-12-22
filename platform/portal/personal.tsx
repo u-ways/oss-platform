@@ -69,12 +69,37 @@ function useVisits(account: string) {
 
 // Read the existing Backstage star bucket directly. The singleton star observable
 // can immediately replay the previous account's set before settings refresh.
-async function stars(read: Read, signal: AbortSignal) {
+export async function stars(read: Read, signal: AbortSignal) {
   const { items } = fields(await read('multiget', {}, signal))
   if (!Array.isArray(items) || items.length !== 1) throw new ReadError()
   const refs: unknown = items[0] === null ? [] : fields(items[0]).value
   if (!Array.isArray(refs) || !refs.every(ref => typeof ref === 'string')) throw new ReadError()
   return new Set<string>(refs)
+}
+
+// Both the native catalogue control and the shell write the same account's
+// Backstage bucket. Serialise read-modify-write requests and never replay a
+// cached set across accounts or overwrite an unrelated template favourite.
+let pendingWrite = Promise.resolve()
+export const starUpdates = new EventTarget()
+
+export function changeStar(connection: Connection, account: string, read: Read, signal: AbortSignal,
+                           ref: string, selected?: boolean) {
+  const write = pendingWrite.then(async () => {
+    signal.throwIfAborted()
+    const refs = await stars(read, signal)
+    const add = selected ?? !refs.has(ref)
+    if (add) refs.add(ref)
+    else refs.delete(ref)
+    await saveStars(connection, account, [...refs], signal)
+    const data = await stars(read, signal)
+    if (data.has(ref) !== add) throw new ReadError()
+    signal.throwIfAborted()
+    starUpdates.dispatchEvent(new Event('change'))
+    return data
+  })
+  pendingWrite = write.then(() => {}, () => {})
+  return write
 }
 
 export function usePreferences(account: string, connection: Connection, read: Read) {
@@ -102,13 +127,7 @@ export function usePreferences(account: string, connection: Connection, read: Re
     setPending(true)
     setSaveError(false)
     try {
-      // Preserve stars for templates and entities outside this page's results.
-      const refs = await stars(read, signal)
-      if (remove) refs.delete(service.ref)
-      else refs.add(service.ref)
-      await saveStars(connection, account, [...refs], signal)
-      const data = await stars(read, signal)
-      if (data.has(service.ref) === remove) throw new ReadError()
+      const data = await changeStar(connection, account, read, signal, service.ref, !remove)
       if (!signal.aborted) setFavourites({ state: 'ready', data, observedAt: new Date().toISOString() })
     } catch {
       if (!signal.aborted) setSaveError(true)
@@ -126,7 +145,8 @@ export function Favourite({ service, preferences }: { service: Entry, preference
   if (favourites.state !== 'ready') return null
   const selected = favourites.data.has(service.ref)
   const action = selected ? `Remove ${service.name} from favourites` : `Add ${service.name} to favourites`
-  return <button type="button" className="osp-button osp-star" aria-label={action} title={action}
+  return <button type="button" className="osp-button osp-star" title={action}
+    aria-label={`${action} in ${service.namespace} / ${service.project}`}
     aria-pressed={selected} disabled={pending} onClick={() => toggle(service)}>
     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor"
       fill={selected ? 'currentColor' : 'none'} strokeWidth="1.8" strokeLinejoin="round">

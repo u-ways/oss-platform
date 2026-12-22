@@ -1,5 +1,5 @@
 import { array, failure, fields, identifier, ReadError, timestamp, type Read } from './access'
-import { asResource, bindings, requireAccess, resultData, selector, type Binding, type ReleaseAccess } from './bindings'
+import { asResource, bindings, releaseAccess, requireAccess, resultData, selector, type Binding, type ReleaseAccess } from './bindings'
 import { entries, environments, providedBy, visibleService, type Directory, type Entry } from './catalogue'
 import type { PortalContext, PortalHost, PortalSource } from './contract'
 import { linkedResource, resourceEvents, resourceTree, servingRoutes } from './resources'
@@ -15,7 +15,7 @@ function catalogueRecord(entry: Entry, owner?: string) {
         'openchoreo.io/namespace': entry.namespace,
         ...(entry.kind === 'component' && { 'openchoreo.io/component': entry.name }),
         ...(entry.project && { 'openchoreo.io/project': entry.project }),
-        ...(entry.repository && { 'github.com/project-slug': entry.repository }),
+        ...(entry.repository !== undefined && { 'github.com/project-slug': entry.repository }),
         ...(entry.endpoint && { 'openchoreo.io/endpoint-name': entry.endpoint }),
       },
     },
@@ -48,7 +48,9 @@ export async function readComponent(read: Read, scope: PortalContext, signal: Ab
   const type = fields(componentType).name
   return {
     metadata: { name, namespace, annotations: {
-      ...(typeof slug === 'string' && /^[\w.-]+\/[\w.-]+$/.test(slug) && { 'github.com/project-slug': slug }),
+      ...(slug !== undefined && {
+        'github.com/project-slug': typeof slug === 'string' && /^[\w.-]+\/[\w.-]+$/.test(slug) ? slug : null,
+      }),
       ...(group === visibleOwner && typeof group === 'string' && /^group:default\/team-[a-z0-9-]+$/.test(group) && { 'backstage.io/owner': group }),
     } },
     spec: {
@@ -73,7 +75,9 @@ function workloadData(value: unknown) {
     return [[key, {
       type: typeof type === 'string' && /^[a-zA-Z]+$/.test(type) ? type : undefined,
       port: typeof port === 'number' ? port : undefined,
-      basePath: typeof basePath === 'string' && /^\/[\w/-]{0,255}$/.test(basePath) ? basePath : undefined,
+      basePath: basePath === undefined ? undefined :
+        typeof basePath === 'string' && /^\/[\w./-]{0,255}$/.test(basePath) &&
+        !basePath.includes('//') && !basePath.split('/').some(part => part === '.' || part === '..') ? basePath : null,
       visibility: array(visibility).filter(identifier),
       schema: typeof content === 'string' ?
         { type: typeof schemaType === 'string' ? schemaType : undefined, content } : undefined,
@@ -84,11 +88,16 @@ function workloadData(value: unknown) {
     return { name, component, project, visibility }
   }).filter(item => identifier(item.name) && identifier(item.component) &&
     (item.project === undefined || identifier(item.project)) && identifier(item.visibility))
+  const resources = array(fields(body.dependencies).resources).flatMap(item => {
+    const { ref } = fields(item)
+    return identifier(ref) ? [{ ref }] : []
+  })
   return {
-    endpoints, dependencies: { endpoints: dependencies },
+    endpoints, dependencies: { endpoints: dependencies, resources },
     container: { image: typeof image === 'string' && /^[\w./:-]+(?:@sha256:[a-f0-9]{64})?$/.test(image) ? image : undefined },
     source: {
-      repository: typeof repository === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository) ? repository : undefined,
+      repository: repository === undefined ? undefined :
+        typeof repository === 'string' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository) ? repository : null,
       commit: typeof commit === 'string' && /^[a-f0-9]{40}$/.test(commit) ? commit : undefined,
       authoredAt: timestamp(authoredAt),
     },
@@ -109,7 +118,7 @@ function projectWorkload(raw: unknown, scope: PortalContext, binding?: Binding) 
 // A host is short-lived and tied to a single authenticated selection. Cross-environment
 // comparison is allowed only for this component and the caller's visible environments.
 export function createHost(read: Read, directory: Directory, registry: Registry, selected: PortalContext,
-                           access: ReleaseAccess, links: NativeLinks = {}): PortalHost {
+                           initial: ReleaseAccess, links: NativeLinks = {}, invalidate?: () => void): PortalHost {
   const service = visibleService(directory, selected)
   const allowed = service ? environments(directory, service) : []
   // Share the initial snapshot only within one module load. A new selection,
@@ -118,19 +127,52 @@ export function createHost(read: Read, directory: Directory, registry: Registry,
     bindings: Promise<Binding[]>
     trees: Map<string, ReturnType<typeof resourceTree>>
   }
-  const loads = new WeakMap<AbortSignal, Snapshot>()
+  let loads = new WeakMap<AbortSignal, Snapshot>()
+  // Some consumers give each source its own cancellation signal. Preserve the
+  // explicit binding across those requests until the next component refresh.
+  let selection = new Map<string, Binding>()
+  let access = initial
+  let started = false
+  let rechecking: Promise<void> | undefined
+
+  // The page verifies permissions on entry. A module's Refresh starts a new
+  // component load without necessarily unmounting the page. Repeat all decisions
+  // before using a broad list of bindings and rebuild the selector if they change.
+  async function recheck(item: Entry, signal: AbortSignal) {
+    const current = selection
+    const decisions = await releaseAccess(read, directory, item, signal)
+    signal.throwIfAborted()
+    if (selection !== current) throw new ReadError()
+    const changed = allowed.some(name => decisions.get(name) !== access.get(name))
+    access = decisions
+    if (changed) invalidate?.()
+  }
+
+  function sameBinding(a: Binding, b: Binding) {
+    return a.name === b.name && a.releaseName === b.releaseName && a.environment === b.environment &&
+      a.lastSpecUpdateTime === b.lastSpecUpdateTime
+  }
 
   async function verifiedTree(scope: PortalContext, binding: Binding, signal: AbortSignal) {
     const tree = await resourceTree(read, scope, binding, signal)
     const latest = await bindings(read, scope, access, signal)
-    if (!latest.some(row => row.name === binding.name && row.releaseName === binding.releaseName &&
-        row.environment === scope.environment && row.lastSpecUpdateTime === binding.lastSpecUpdateTime)) throw new ReadError()
+    if (!latest.some(row => row.conditions.length && sameBinding(row, binding))) throw new ReadError()
     return tree
   }
 
   async function sourceData(source: PortalSource, scope: PortalContext, signal: AbortSignal) {
     if (!service || scope.namespace !== selected.namespace || scope.project !== selected.project ||
         scope.component !== selected.component || !allowed.includes(scope.environment)) throw new ReadError('denied')
+    if (source === 'component' && scope.environment === selected.environment) {
+      selection = new Map()
+      loads = new WeakMap()
+      rechecking = started ? recheck(service, signal) : undefined
+      started = true
+    }
+    const current = selection
+    if (rechecking) await rechecking
+    signal.throwIfAborted()
+    if (selection !== current) throw new ReadError()
     requireAccess(access, scope.environment)
     if (source === 'catalogue') return catalogue(directory, service)
     if (source === 'component') {
@@ -140,16 +182,26 @@ export function createHost(read: Read, directory: Directory, registry: Registry,
     if (source === 'workload') return projectWorkload(await read('workload', selector(scope), signal), scope)
     if (source === 'builds' || source === 'history' || source === 'metrics') throw new ReadError()
 
+    const pins = selection
     let load = loads.get(signal)
     if (!load) {
       load = { bindings: bindings(read, scope, access, signal), trees: new Map() }
       loads.set(signal, load)
     }
     const all = await load.bindings
+    signal.throwIfAborted()
+    if (selection !== pins) throw new ReadError()
     const binding = all.find(item => item.environment === scope.environment)
+    const pin = pins.get(scope.environment)
+    if (pin && (!binding || !sameBinding(binding, pin))) throw new ReadError()
     if (!binding) throw new ReadError('empty')
     if (!binding.releaseName) throw new ReadError()
+    pins.set(scope.environment, binding)
     if (source === 'binding') return asResource(binding, scope)
+    // The release name is explicit even before reconciliation. Old rendered
+    // objects, events and endpoints cannot be attributed to that new release.
+    if (source !== 'release' && !binding.conditions.length) throw new ReadError()
+    if (source === 'route' && binding.state !== 'Ready' && binding.state !== 'Suspended') throw new ReadError()
     if (source === 'route' && binding.routes.length) return binding.routes
     if (source === 'release') {
       const raw = resultData(await read('component-release', {
@@ -162,20 +214,24 @@ export function createHost(read: Read, directory: Directory, registry: Registry,
       pending = verifiedTree(scope, binding, signal)
       load.trees.set(scope.environment, pending)
     }
-    const tree = await pending
+    const snapshot = await pending
+    const { tree } = snapshot
     if (source === 'tree') return tree
     if (source === 'route') return servingRoutes(tree, scope)
-    if (source === 'events') return resourceEvents(read, scope, tree, signal)
+    if (source === 'events') return resourceEvents(read, scope, snapshot, signal)
     return linkedResource(tree, source)
   }
 
   return {
-    href: destinations(directory, registry, selected, access, links),
+    href: (view, scope) => destinations(directory, registry, selected, access, links)(view, scope),
     async read(source, scope, signal) {
       try {
         signal.throwIfAborted()
-        const data = await sourceData(source, scope, signal)
+        const pending = sourceData(source, scope, signal)
+        const current = selection
+        const data = await pending
         signal.throwIfAborted()
+        if (selection !== current) throw new ReadError()
         if (Array.isArray(data) && !data.length) return { state: 'empty' }
         return { state: 'ready', data, observedAt: new Date().toISOString() }
       } catch (error) {

@@ -54,7 +54,8 @@ export function destinations(directory: Directory, registry: Registry, selected:
     }
     if (view === 'definition') {
       const apis = entries(directory.api).filter(api => providedBy(api, service))
-      const chosen = apis.length === 1 ? apis[0] : apis.find(api => api.endpoint === 'http')
+      const matches = apis.length === 1 ? apis : apis.filter(api => api.endpoint === 'http')
+      const chosen = matches.length === 1 ? matches[0] : undefined
       return chosen && `${entityPath(chosen)}/definition`
     }
     if (view === 'logs' || view === 'events' || view === 'metrics') {

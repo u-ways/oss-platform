@@ -65,15 +65,20 @@ function Prerequisites() {
 }
 
 export function Setup({ search, ...data }: PageData & { search: string }) {
-  const { directory, retry } = data
-  const [choice, setChoice] = useState(() => fromSearch(search))
-  const [name, setName] = useState('')
+  const { account, directory, draft, retry } = data
+  const previous = draft.preview?.account === account ? draft.preview : undefined
+  const [choice, setChoice] = useState(() => previous?.team ?? fromSearch(search))
+  const [name, setName] = useState(previous?.name ?? '')
   const [multiline, setMultiline] = useState(false)
   const teams = entries(directory.group)
   const team = selectedTeam(choice ?? '', teams)
   const teamError = (choice !== '' && !team && directory.group.state !== 'loading') || choice === undefined
   const problem = multiline ? 'Use a single line for the app name.' : name ? appProblem(name, teams) : undefined
   const command = !problem && directory.group.state === 'ready' ? preview(name, choice ?? '', teams) : undefined
+  useEffect(() => {
+    if (choice && command) draft.preview = { account, team: choice, name }
+    else if (directory.group.state !== 'loading') delete draft.preview
+  }, [account, choice, command, directory.group.state, draft, name])
 
   return <main className="osp-page osp-stack">
     <div className="osp-row"><a href="/">Home</a><a href="/teams">Teams</a>{team && <a href={entityPath(team)}>{team.title}</a>}</div>
@@ -122,7 +127,7 @@ export function Setup({ search, ...data }: PageData & { search: string }) {
         {command && team && <section className="osp-card osp-stack" aria-labelledby="osp-preview">
           <h2 id="osp-preview">Preview in the terminal</h2>
           <Command text={command} label="dry run" />
-          <p>Review the plan before deciding whether to create the app. A dry run changes nothing.</p>
+          <p>A dry run changes nothing. It checks the name and team against your local checkout. Review the plan before creating the app.</p>
           <h3>What creation would do</h3>
           <ol className="osp-steps">
             <li>Prepare the repository <code>u-ways/{name}</code> by default and record ownership for {team.title}.</li>

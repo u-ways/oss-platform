@@ -1,23 +1,43 @@
 // The only file that depends on Backstage. It is type-checked inside the pinned workspace.
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { discoveryApiRef, fetchApiRef, identityApiRef, useApi } from '@backstage/core-plugin-api'
-import { AppRootElementBlueprint, createFrontendModule, createFrontendPlugin, createRouteRef, PageBlueprint } from '@backstage/frontend-plugin-api'
+import { discoveryApiRef, errorApiRef, fetchApiRef, identityApiRef, useApi, type ApiRef } from '@backstage/core-plugin-api'
+import { ApiBlueprint, AppRootElementBlueprint, createFrontendModule, createFrontendPlugin,
+  createRouteRef, PageBlueprint } from '@backstage/frontend-plugin-api'
 import GroupIcon from '@material-ui/icons/People'
 import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
-import { useEntity } from '@backstage/plugin-catalog-react'
+import { starredEntitiesApiRef, useEntity, type StarredEntitiesApi } from '@backstage/plugin-catalog-react'
 import { EntityCardBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { openChoreoAuthApiRef } from '@openchoreo/backstage-plugin'
 import { openchoreoEventsViewPermission, openchoreoLogsViewPermission, openchoreoMetricsViewPermission } from '@openchoreo/backstage-plugin-common'
 import { useAuthEnabled, useAuthzEnabled, useEnvScopedPermission, useObservabilityEnabled } from '@openchoreo/backstage-plugin-react'
 import { registry } from './available'
+import { bounded, connect, type Connection } from './access'
 import { entry, managedGroup } from './catalogue'
 import { Home } from './home'
+import { changeStar, stars, starUpdates } from './personal'
 import { Session, type PageData } from './session'
 import { Setup } from './setup'
 import { GroupOverview, Teams } from './teams'
 import { Shortcuts, Work, type Permissions } from './work'
 import './portal.css'
+
+const dependencies = { auth: openChoreoAuthApiRef, identity: identityApiRef, discovery: discoveryApiRef, fetchApi: fetchApiRef }
+type Client = { [K in keyof typeof dependencies]: typeof dependencies[K] extends ApiRef<infer T> ? T : never }
+
+function caller({ auth, identity, discovery, fetchApi }: Client, enabled = true): Connection {
+  return {
+    origin: window.location.origin,
+    async identity() {
+      if (!enabled || !await auth.getAccessToken(undefined, { optional: true })) return ''
+      const current = await auth.getBackstageIdentity({ optional: true })
+      const signedInRef = (await identity.getBackstageIdentity()).userEntityRef
+      return current?.identity.userEntityRef === signedInRef ? signedInRef : ''
+    },
+    discover: (plugin: string) => discovery.getBaseUrl(plugin),
+    fetch: (url: string, options: RequestInit) => fetchApi.fetch(url, options),
+  }
+}
 
 function Portal({ children }: { children(data: PageData): ReactNode }) {
   const identity = useApi(identityApiRef)
@@ -28,17 +48,8 @@ function Portal({ children }: { children(data: PageData): ReactNode }) {
   const authorised = useAuthzEnabled()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
-  const connection = useMemo(() => ({
-    origin: window.location.origin,
-    async identity() {
-      if (!signedIn || !authorised || !await auth.getAccessToken(undefined, { optional: true })) return ''
-      const current = await auth.getBackstageIdentity({ optional: true })
-      const signedInRef = (await identity.getBackstageIdentity()).userEntityRef
-      return current?.identity.userEntityRef === signedInRef ? signedInRef : ''
-    },
-    discover: (plugin: string) => discovery.getBaseUrl(plugin),
-    fetch: (url: string, options: RequestInit) => fetchApi.fetch(url, options),
-  }), [identity, auth, discovery, fetchApi, signedIn, authorised])
+  const connection = useMemo(() => caller({ auth, identity, discovery, fetchApi }, signedIn && authorised),
+    [identity, auth, discovery, fetchApi, signedIn, authorised])
   const subscribe = useCallback((invalidate: () => void) => {
     const subscription = auth.sessionState$().subscribe({ next: invalidate })
     return () => subscription.unsubscribe()
@@ -136,4 +147,77 @@ const visits = createFrontendModule({
   extensions: [AppRootElementBlueprint.make({ name: 'visit-listener', disabled: true, params: { element: <></> } })],
 })
 
-export const portalFeatures = [discovery, home, visits]
+// Native catalogue and template controls consume StarredEntitiesApi. An update
+// carries no refs. Subscribers always read them under the current identity.
+function nativeStars(client: Client, failed: () => void): StarredEntitiesApi {
+  const connection = caller(client)
+  const listeners = new Set<(data: Set<string>) => void>()
+  let active: AbortController | undefined
+  let session = new AbortController()
+  function publish(data: Set<string>) {
+    for (const listener of listeners) listener(new Set(data))
+  }
+  function refresh() {
+    if (!listeners.size || active) return
+    const controller = new AbortController()
+    active = controller
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
+    bounded(connection.identity(), signal).then(account =>
+      stars(connect(connection, account, () => publish(new Set())), signal)
+    ).then(data => {
+      if (!signal.aborted) publish(data)
+    }).catch(() => {
+      if (!controller.signal.aborted) publish(new Set())
+    }).finally(() => { if (active === controller) active = undefined })
+  }
+  function invalidate() {
+    active?.abort()
+    active = undefined
+    refresh()
+  }
+  starUpdates.addEventListener('change', invalidate)
+  client.auth.sessionState$().subscribe({ next() {
+    session.abort()
+    session = new AbortController()
+    publish(new Set())
+    invalidate()
+  } })
+  const observable: ReturnType<StarredEntitiesApi['starredEntitie$']> = {
+    [Symbol.observable]() { return this },
+    subscribe(observer) {
+      const next = (refs: Set<string>) => typeof observer === 'function' ? observer(refs) : observer?.next?.(refs)
+      listeners.add(next)
+      refresh()
+      return {
+        get closed() { return !listeners.has(next) },
+        unsubscribe() { listeners.delete(next) },
+      }
+    },
+  }
+  return {
+    starredEntitie$: () => observable,
+    async toggleStarred(ref) {
+      const { signal } = session
+      try {
+        const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)])
+        const account = await bounded(connection.identity(), deadline)
+        await changeStar(connection, account, connect(connection, account, invalidate), deadline, ref)
+      } catch {
+        if (!signal.aborted) failed()
+      }
+    },
+  }
+}
+
+const favourites = createFrontendModule({
+  pluginId: 'catalog',
+  extensions: [ApiBlueprint.make({
+    name: 'starred-entities',
+    params: define => define({
+      api: starredEntitiesApiRef, deps: { ...dependencies, errors: errorApiRef },
+      factory: client => nativeStars(client, () => client.errors.post(new Error('Could not save favourites.'))),
+    }),
+  })],
+})
+
+export const portalFeatures = [discovery, home, visits, favourites]

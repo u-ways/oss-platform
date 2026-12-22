@@ -46,26 +46,37 @@ export type Connection = {
   fetch(url: string, options: RequestInit): Promise<Response>
 }
 
+// Discovery and session APIs may do their own asynchronous work before the
+// native fetch receives a signal. An unresponsive provider must not block a page.
+export function bounded<T>(request: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+    request.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
 // The native storage wrapper can silently fall back to an unscoped browser
 // bucket if sign-in expires. Only write to the authenticated Backstage bucket.
 export async function saveStars(connection: Connection, account: string, refs: string[], parent: AbortSignal) {
-  const base = await connection.discover('user-settings')
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(12000)])
+  const base = await bounded(connection.discover('user-settings'), signal)
   const url = new URL(`${base}/buckets/default.starredEntities/keys/entityRefs`, connection.origin)
   if (url.origin !== connection.origin || url.username || url.password || url.search || url.hash) throw new ReadError()
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(12000)])
-  if (!account || await connection.identity() !== account) throw new ReadError('denied')
+  if (!account || await bounded(connection.identity(), signal) !== account) throw new ReadError('denied')
   signal.throwIfAborted()
-  const response = await connection.fetch(url.href, {
+  const response = await bounded(connection.fetch(url.href, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: refs }),
     cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
-  })
+  }), signal)
   if (!response.ok) throw new ReadError()
 }
 
 export function connect(connection: Connection, account: string, invalidate: () => void): Read {
   async function check(signal: AbortSignal) {
     signal.throwIfAborted()
-    const current = await connection.identity().catch(() => '')
+    const current = await bounded(connection.identity().catch(() => ''), signal)
     signal.throwIfAborted()
     if (!account || current !== account) {
       invalidate()
@@ -79,7 +90,7 @@ export function connect(connection: Connection, account: string, invalidate: () 
     const permission = endpoint === 'evaluate-with-context'
     const plugin = permission ? 'permission' : endpoint === 'multiget' ? 'user-settings'
       : endpoint === 'entities/by-query' ? 'catalog' : 'openchoreo'
-    const base = await connection.discover(plugin)
+    const base = await bounded(connection.discover(plugin), signal)
     const url = new URL(`${base}/${endpoint}`, connection.origin)
     if (url.origin !== connection.origin || url.username || url.password || url.search || url.hash) throw new ReadError()
     // The policy module accepts a POST for this read-only evaluation. The target
@@ -101,15 +112,17 @@ export function connect(connection: Connection, account: string, invalidate: () 
       url.search = new URLSearchParams(query).toString()
     }
     await check(signal)
-    const response = await connection.fetch(url.href, {
-      ...options, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
-    })
-    if (response.status === 401 || response.status === 403) throw new ReadError('denied')
-    if (response.status === 404 && endpoint === 'workload') throw new ReadError('empty')
-    if (!response.ok || Number(response.headers.get('content-length')) > 8_000_000) throw new ReadError()
-    const data: unknown = await response.json()
-    // Some transports cannot cancel in flight. Never publish an earlier account's reply.
-    await check(signal)
-    return data
+    try {
+      const response = await bounded(connection.fetch(url.href, {
+        ...options, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
+      }), signal)
+      if (response.status === 401 || response.status === 403) throw new ReadError('denied')
+      if (response.status === 404 && endpoint === 'workload') throw new ReadError('empty')
+      if (!response.ok || Number(response.headers.get('content-length')) > 8_000_000) throw new ReadError()
+      return await bounded(response.json(), signal)
+    } finally {
+      // Even a failed response can be the first sign that the session changed.
+      await check(signal)
+    }
   }
 }

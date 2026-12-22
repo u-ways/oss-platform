@@ -18,7 +18,7 @@
 
 ## 3. Verify the complete journey
 
-- [ ] 3.1 Exercise compact layouts and recovery states in browser tests across both
+- [x] 3.1 Exercise compact layouts and recovery states in browser tests across both
   themes and widths with keyboard navigation. Verify optional module links and the
   complete Home to team to service to diagnostics journey. Run `just check`.
 - [ ] 3.2 Document usage, packaging and rollback in `docs/portal.md`. Test the build
