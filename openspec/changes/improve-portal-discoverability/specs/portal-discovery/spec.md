@@ -132,3 +132,24 @@ to the stock portal that leaves team and application data unchanged.
 - **WHEN** the pinned integration and its fallback are rendered and exercised
 - **THEN** existing URLs still resolve, the organisation file and stock catalogue
   locations remain configured, and workflow-plane builds remain disabled
+
+### Requirement: Reversible live portal preview
+
+The workstation SHALL identify a tested portal build by its content tag and Docker
+image ID. A delegated lab preview SHALL verify the image in the node and change
+only the Backstage container image. A failed preview MUST restore the previous
+image if the preview still owns the change. Stock restoration MUST be explicit,
+idempotent and preserve application releases, catalogue and permissions.
+
+#### Scenario: Preview and restore
+
+- **WHEN** a local tested build matches its receipt, transferred image and node image
+- **THEN** the recipe switches the portal, checks rollout and HTTP readiness, and
+  allows the operator to restore the public stock frontend without rebuilding
+
+#### Scenario: Guard against the wrong image or deployment
+
+- **WHEN** an image check fails or the deployment changes concurrently
+- **THEN** the preview refuses to overwrite it and reports the failed check
+- **AND** after a rollout failure the recipe attempts a guarded restoration and
+  reports its outcome

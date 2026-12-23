@@ -24,3 +24,5 @@
 - [x] 3.2 Document usage, packaging and rollback in `docs/portal.md`. Test the build
   and rendered configuration for the enhanced and stock portal, including sign-in,
   existing routes, catalogue locations and disabled workflows. Run `just check`.
+- [ ] 3.3 Add an explicit lab preview and stock restore through delegated recipes.
+  Test image checks, concurrency, automatic recovery and scope. Run `just check`.

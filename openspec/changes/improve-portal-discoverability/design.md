@@ -37,7 +37,7 @@ export type PortalView = 'service' | 'compare' | 'api' | 'history'
   | 'diagnostics' | 'canary' | 'architecture'
 export type PortalSource = 'catalogue' | 'component' | 'workload' | 'binding'
   | 'release' | 'route' | 'builds' | 'history' | 'tree' | 'events'
-  | 'rollout' | 'analysis' | 'metrics'
+  | 'rollout' | 'analysis' | 'metrics' | 'requests'
 export type PortalResult =
   | { state: 'ready' | 'stale', data: unknown, observedAt: string }
   | { state: 'empty' | 'denied' | 'unavailable' }
@@ -86,3 +86,13 @@ unavailable companion. Check keyboard navigation, narrow screens and both themes
 then repeat service and diagnostics navigation with each module present and absent.
 Verify integration against the pinned portal build and render the fallback separately.
 Keep evidence from fixture runs distinct from any later signed-in checks.
+
+## Live acceptance
+
+Keep the normal public image installation under ADR 005. For a lab rehearsal,
+relay a tested, content-addressed build through the existing delegated connection,
+as in the application rehearsal. Verify its identity before changing just the
+Backstage image. Guard the deployment version and restore on a failed rollout.
+A full control-plane reinstall would also reconcile unrelated resources. Publishing
+an unreviewed build publicly would make a temporary rehearsal externally visible.
+The preview is temporary and leaves the public chart default unchanged.

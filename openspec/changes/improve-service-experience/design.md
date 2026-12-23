@@ -49,3 +49,12 @@ Keep the source link and event timestamp. A Git change records intent, and only 
 deployment event establishes promotion or rollback. Neither the commit author nor the team
 owner establishes who promoted a release. Avoid inferring missing events from the order of
 snapshot names or adding a separate event store.
+
+## Live evidence
+
+Use the signed-in component release list and current binding as dated observations.
+A release creation time cannot establish a promotion. Allow only a reviewed public
+repository, component and workflow tuple for browser access to public workflow runs.
+The first mapping is [Payments CI](https://github.com/u-ways/osp-smoke-api/blob/c515bbd90da60f870fb310b3e4a933014a309955/.github/workflows/CI.yml).
+Match full commits locally to avoid sending release identities. Never forward the
+portal session. For other repositories and rate limits retain verified Actions links.

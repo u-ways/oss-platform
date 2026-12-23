@@ -21,6 +21,11 @@ guidance on how to find a service, get access or create an app with `osp`.
 
 - `portal-discovery` covers the portal shell, Home, team discovery and onboarding.
 
+### Modified capabilities
+
+- `platform-foundation` allows a verified portal image relay during an explicit
+  lab rehearsal while retaining the public registry and stock install policy.
+
 ## Impact
 
 Integrate with the existing OpenChoreo portal and keep the Teams companion and CLI
@@ -28,3 +33,6 @@ as the established paths for requests. This work adds no team membership sync,
 access grant, new build plane, browser command execution or automatic publication.
 Service and API detail belongs to `improve-service-experience`. Diagnosis and
 architecture belong to `improve-operational-experience`.
+
+A reversible, operator-requested preview on the lab cluster supports signed-in
+acceptance before any public image publication.

@@ -139,3 +139,22 @@ call or dependency from a shared label, namespace or configured route alone.
 - **WHEN** an observed target differs from the declared one or the runtime tree is unavailable
 - **THEN** the declaration remains visible alongside the discrepancy or limitation,
   without inventing a connection or presenting missing observations as an outage.
+
+### Requirement: Scoped service metrics
+
+Diagnostics SHALL show the latest available CPU and memory readings with units
+and sample times from the portal's authorised Observer for the selected environment.
+The portal MUST keep service-wide readings separate from evidence for a revision.
+
+#### Scenario: Inspect a service during a canary
+
+- **WHEN** the caller can read metrics and Observer returns resource samples for
+  the selected service in the last ten minutes
+- **THEN** diagnostics shows recent samples with their times while candidate request
+  volume remains unknown without independent revision-specific evidence
+
+#### Scenario: Metrics unavailable
+
+- **WHEN** permission is absent, the source fails or the window contains no samples
+- **THEN** the portal identifies the limitation, preserves the other evidence and
+  never substitutes zero or another environment's readings

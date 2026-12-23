@@ -31,3 +31,5 @@
   Test keyboard access and a change of environment. Record sanitised browser evidence
   and any unavailable sources in the guide, distinguishing fixtures from signed-in
   observations of `osp-smoke-api`. Do not induce a failure or rollout. Run `just check`.
+- [ ] 3.3 Read service metrics with the caller's permission. Test sample times,
+  missing evidence and separation from candidate traffic. Run `just check`.

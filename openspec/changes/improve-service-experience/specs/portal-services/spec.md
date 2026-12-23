@@ -106,3 +106,24 @@ that action and mark gaps in the available history.
   deployment event
 - **THEN** the actor is unknown, the Git record remains a recorded target and
   the timeline makes no claim that the change went live
+
+### Requirement: Evidence from permitted sources
+
+The production host SHALL read the caller's scoped release history and corroborate
+builds for explicitly approved public workflows. It MUST keep private identifiers,
+credentials, request bodies and release selections out of external requests.
+
+#### Scenario: Public build for the deployed commit
+
+- **WHEN** the authorised component, bound release and image agree with a reviewed
+  public workflow and commit
+- **THEN** the browser can fetch that workflow's public runs anonymously without a
+  referrer and show a matching run, keeping newer unrelated runs out of the result
+- **AND** missing approval or conflicting identity prevents the external request
+
+#### Scenario: History without audit access
+
+- **WHEN** a permitted release snapshot and binding transition are available but
+  audit events or build status cannot be read
+- **THEN** the history still shows the dated records with their sources, leaves
+  unknown actions and actors unassigned and makes the gap visible

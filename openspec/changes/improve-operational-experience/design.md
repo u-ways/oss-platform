@@ -78,3 +78,10 @@ sanitised evidence, distinguishing fixtures from authorised observations. Use th
 [existing portal tunnel](../../../docs/platform-core.md#access) for any signed-in proof.
 Do not trigger faults or change a release. If integration fails, the shell can withdraw
 the operations entry while existing service and portal views remain available.
+
+## Service measurements
+
+Reuse the signed-in Observer client for a ten-minute resource window, checking the
+native Metrics permission for that environment first. Project only timestamps and
+numeric CPU and memory samples. An unrestricted Prometheus proxy would bypass
+that decision. The service series cannot establish traffic for a particular revision.
