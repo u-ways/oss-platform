@@ -96,6 +96,9 @@ function VerifiedMessage(props: MessageProps & { graph: Graph }) {
     {mode === 'architecture' && <h2>Declared messaging</h2>}
     <p>{selected?.ref === sender.ref ? 'Declared sender for' : 'Declared receiver for'}{' '}
       <a className="osp-title" href={entityPath(api)}>{api.title}</a> · AsyncAPI · Development only</p>
+    {mode === 'summary' && <p className="osp-muted">
+      Runs on demand via <code>{selected?.ref === sender.ref ? 'publish()' : 'work()'}</code> in <code>receipt.py</code>.
+    </p>}
     {mode === 'architecture' && <>{roles}<p className="osp-muted">Catalogue relationships describe intent. They do not confirm traffic.</p></>}
   </section>
   return <Document {...props} api={api} roles={roles} owner={team} />

@@ -159,6 +159,8 @@ function Overview(props: PageData & { team: Entry }) {
                 <div className="osp-grow">
                   <a className="osp-title" href={servicePath(registry, service.item,
                     registry.service ? firstEnvironment(service, preferences.saved) : undefined)}>{service.item.name}</a>
+                  {service.source && <> · <a aria-label={'Source for ' + service.item.name}
+                    href={service.source} target="_blank" rel="noopener noreferrer">Source</a></>}
                   <p className="osp-muted">{service.item.namespace} / {service.item.project}</p>
                 </div>
                 <Favourite service={service.item} preferences={preferences} />

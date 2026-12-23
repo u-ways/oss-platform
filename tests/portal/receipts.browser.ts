@@ -5,7 +5,7 @@ import { registry } from '../../platform/portal/available'
 import { workPath } from '../../platform/portal/routes'
 import { capture, fits, withBrowser } from './browser'
 import { partner } from './example'
-import { broker, publisher, receiptPath, worker } from './receipts'
+import { broker, publisher, receiptFile, receiptPath, receiptRepository, worker } from './receipts'
 import { start } from './siteDriver'
 
 const receipts = readFileSync('examples/payments-receipts/asyncapi.yaml', 'utf8')
@@ -88,6 +88,55 @@ test('without specialist modules the contract links to the visible native compon
     assert.equal(await page.locator('a[href^="/work"]').count(), 0)
   })
 })
+
+test('the team links to source only for a verified service with matching repository evidence', async () => {
+  await withBrowser(async page => {
+    const team = '/catalog/default/group/team-payments'
+    const owned = page.getByRole('region', { name: 'What this team owns' })
+    const source = (name: string) => owned.getByRole('link', { name: 'Source for ' + name, exact: true })
+    await page.setViewportSize({ width: 320, height: 820 })
+    await start(page, team, { receipts, modules: 'none' })
+    for (const { component } of [publisher, worker]) {
+      const link = source(component)
+      assert.equal(await link.getAttribute('href'), receiptFile)
+      assert.equal(await link.innerText(), 'Source')
+      assert.match(await link.getAttribute('rel') ?? '', /noreferrer/)
+    }
+    assert.equal(await owned.getByRole('link', { name: /^Source for / }).count(), 2)
+    await fits(page)
+    await capture(page, 'receipt-team-source-narrow')
+    await start(page, team, { receipts, deny: worker.component })
+    await owned.getByText(/Access denied/).waitFor()
+    assert.equal(await source(publisher.component).getAttribute('href'), receiptFile)
+    assert.doesNotMatch(await owned.innerHTML(), /receipt-worker/)
+    await start(page, team, { receipts, omit: 'matching-repository' })
+    await owned.getByRole('link', { name: worker.component, exact: true }).waitFor()
+    assert.equal(await source(worker.component).count(), 0)
+    assert.equal(await source(publisher.component).getAttribute('href'), receiptFile)
+  })
+})
+
+if (registry.service) {
+  test('unbound clients share a source file and identify their own entry point without implying a build', async () => {
+    await withBrowser(async page => {
+      const source = page.locator('section.osp-card').filter({ has: page.getByRole('heading', { name: 'Source and build' }) })
+      for (const client of [publisher, worker]) {
+        await start(page, workPath('service', client), { receipts, modules: 'installed' })
+        await page.getByText('This environment has no release binding.').waitFor()
+        await page.getByText(client === publisher ? 'publish()' : 'work()', { exact: true }).waitFor()
+        assert.equal(await source.getByRole('link', { name: 'u-ways/oss-platform', exact: true }).getAttribute('href'), receiptRepository)
+        const file = source.getByRole('link', { name: 'examples/payments-receipts/receipt.py', exact: true })
+        assert.equal(await file.getAttribute('href'), receiptFile)
+        assert.match(await source.innerText(), /Build\s+Unknown/)
+        assert.equal(await source.locator('a[href*="/commit/"], a[href*="/actions/runs/"]').count(), 0)
+        await capture(page, client.component + '-source')
+      }
+      await start(page, workPath('service', worker), { receipts, modules: 'installed', omit: 'matching-repository' })
+      await source.getByText(/repositories disagree/).waitFor()
+      assert.equal(await source.locator('a[href*="github.com"]').count(), 0)
+    })
+  })
+}
 
 if (registry.service && registry.api && registry.architecture) {
   test('the receiver keeps its selected service and environment without a release or HTTP endpoint', async () => {

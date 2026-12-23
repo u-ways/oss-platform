@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import type { PortalContext, PortalHost } from '../contract'
+import { sourceFile } from '../monorepo'
 import { deployment } from './deployment'
 import { builds, sourceIdentity } from './github'
 import { Actions, DeploymentStatus, Facts, Link, Sources, limitation } from './presentation'
@@ -30,6 +32,10 @@ export function Overview({ host, component, data }: {
   const { context, health, binding, release, rollout } = selected
   const production = context.environment === 'production'
   const repository = source.slug && `https://github.com/${source.slug}`
+  const file = source.slug && component.state === 'ready' &&
+    sourceFile(component.data?.repository, component.data?.location, registered.data?.repository)
+  const sourceRows: [string, ReactNode][] = file
+    ? [['Source on main', <a href={file.href} target="_blank" rel="noopener noreferrer">{file.path}</a>]] : []
   const run = runs?.state === 'ready' ? runs.data?.[0] : undefined
   const commit = release?.data?.commit
   const problem = binding.data?.health === 'Not ready' || ['Not ready', 'Degraded', 'Paused', 'Suspended'].includes(health)
@@ -87,6 +93,7 @@ export function Overview({ host, component, data }: {
           <Facts rows={[
             ['Owner', owner ? <Link href={host.href('owner', context)}>{owner}</Link> : 'Unverified'],
             ['Repository', repository ? <a href={repository}>{source.slug}</a> : 'Unverified'],
+            ...sourceRows,
             ['Build', run ? <a href={run.href}>{run.outcome} · Run {run.id}</a> : 'Unknown'],
           ]} />
           {source.reason && (!source.slug || bound) && <p className="osp-muted">{source.reason}</p>}

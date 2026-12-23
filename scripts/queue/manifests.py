@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 MANAGER = "oss-platform-queue"
 BROKER = "receipt-queue"
 ROLES = ("broker", "publisher", "worker")
+CLIENT_SOURCE = {
+    "github.com/project-slug": "u-ways/oss-platform",
+    "backstage.io/source-location": "url:https://github.com/u-ways/oss-platform/blob/main/examples/payments-receipts/receipt.py",
+}
 MANAGED = "app.kubernetes.io/managed-by"
 ROLE = "oss-platform.dev/receipt-role"
 TEAM = "oss-platform.dev/team"
@@ -208,6 +212,8 @@ def _register(cells: Cells, role: str) -> list[Doc]:
     })
     component["metadata"]["labels"][OC + "project"] = project
     component["metadata"]["annotations"] = {"backstage.io/owner": f"group:default/{cp}", "oss-platform.dev/contract": "payment-receipts"}
+    if not broker:
+        component["metadata"]["annotations"].update(CLIENT_SOURCE)
     runtime = _pod(role, cells)["containers"][0]
     container = {k: runtime[k] for k in ("image", "command", "args") if k in runtime}
     workload = _object("Workload", cp, f"{name}-workload", spec={

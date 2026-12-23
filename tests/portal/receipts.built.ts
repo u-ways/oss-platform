@@ -6,7 +6,7 @@ import { workPath } from '../../platform/portal/routes'
 import { capture, fits, withBrowser } from './browser'
 import { compiledPortal } from './built'
 import { scope } from './example'
-import { broker, publisher, receiptPath, worker } from './receipts'
+import { broker, publisher, receiptFile, receiptPath, receiptRepository, worker } from './receipts'
 
 const origin = 'https://portal.test'
 const source = readFileSync('examples/payments-receipts/asyncapi.yaml', 'utf8')
@@ -56,8 +56,11 @@ test('the compiled APIs page opens the processed message, its source, both servi
     await page.goBack()
     await overview.getByRole('link', { name: 'Payments', exact: true }).click()
     const owned = page.getByRole('region', { name: 'What this team owns' })
-    await owned.getByRole('link', { name: worker.component }).waitFor()
-    await owned.getByRole('link', { name: publisher.component }).waitFor()
+    for (const { component } of [worker, publisher]) {
+      await owned.getByRole('link', { name: component, exact: true }).waitFor()
+      const file = owned.getByRole('link', { name: 'Source for ' + component, exact: true })
+      assert.equal(await file.getAttribute('href'), receiptFile)
+    }
     await owned.getByRole('link', { name: 'osp-smoke-api HTTP API' }).waitFor()
     assert.equal(await owned.locator(`a[href="${receiptPath}"]`).count(), 1)
     await owned.locator(`a[href="${receiptPath}"]`).click()
@@ -66,6 +69,11 @@ test('the compiled APIs page opens the processed message, its source, both servi
         await overview.getByRole('link', { name: service.component }).click()
         await page.waitForURL(origin + workPath('service', service))
         await page.getByText('This environment has no release binding.').waitFor()
+        await page.getByText(service === worker ? 'work()' : 'publish()', { exact: true }).waitFor()
+        const card = page.locator('section.osp-card').filter({ has: page.getByRole('heading', { name: 'Source and build' }) })
+        await card.locator(`a[href="${receiptRepository}"]`).waitFor()
+        await card.locator(`a[href="${receiptFile}"]`).waitFor()
+        assert.match(await card.innerText(), /Build\s+Unknown/)
         await page.getByRole('link', { name: 'Architecture', exact: true }).click()
         await page.getByRole('link', { name: broker.component }).waitFor()
         await receipt.click()

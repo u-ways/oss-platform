@@ -3,12 +3,14 @@ import { failure, type Reading } from './access'
 import { bindings, permitted, releaseAccess, type Binding, type ReleaseAccess } from './bindings'
 import type { Entry } from './catalogue'
 import { readComponent } from './host'
+import { sourceFile } from './monorepo'
 import { scopeOf } from './routes'
 import type { Saved } from './personal'
 import type { PageData } from './session'
 
 export type Service = {
   item: Entry
+  source?: string
   access: ReleaseAccess
   deployments: Reading<Binding[]>
 }
@@ -54,10 +56,12 @@ export function useServices({ read, directory, preferences }: PageData, choices:
     async function inspect(item: Entry) {
       const scope = scopeOf(item, '')
       try {
-        await readComponent(read, scope, signal)
+        const { annotations } = (await readComponent(read, scope, signal)).metadata
+        const source = sourceFile(annotations['github.com/project-slug'],
+          annotations['backstage.io/source-location'], item.repository)?.href
         const access = await releaseAccess(read, directory, item, signal)
         const observedAt = new Date().toISOString()
-        const data: Service = { item, access, deployments: { state: 'loading' } }
+        const data: Service = { item, source, access, deployments: { state: 'loading' } }
         if (needsBindings(item)) {
           if (include === 'all') publish(item, { state: 'ready', data, observedAt })
           let deployments: Reading<Binding[]>

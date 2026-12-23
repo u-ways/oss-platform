@@ -20,6 +20,17 @@ command starts a disposable broker on loopback with fresh certificates. It
 tests restart, interruption, invalid messages, capacity and denied clients.
 It needs Python 3.10 or newer, OpenSSL and access to download the pinned broker on first use.
 
+## Find the clients
+
+Both clients live in [the Payments example](../examples/payments-receipts/README.md).
+Use [Source on main](portal-services.md#find-code-in-a-shared-repository)
+to open their shared implementation from the service or team page.
+On an older matching installation, `just install-queue --dry-run` reports
+`annotate` for the two client Components. After reviewing the plan,
+`just install-queue --apply` fills in the missing source annotations.
+An annotation-only upgrade leaves the broker and its stored work alone.
+An existing conflicting source stops the operation.
+
 ## Inspect the contract
 
 In the enhanced signed-in portal, open **APIs → Payment receipts** or follow

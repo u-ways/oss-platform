@@ -10,6 +10,27 @@ component and environment. **Refresh service** repeats those reads. Expand
 **Sources** for the observation time and access state. A missing binding means
 *unbound*. A denied or unavailable read leaves the answer unknown.
 
+## Find code in a shared repository
+
+Choose **Teams → Payments**. **Source** beside either receipt client opens
+[receipt.py](../examples/payments-receipts/receipt.py). The same file is
+linked under **Source and build → Source on main** on the service overview.
+
+| Service | Entry point | What it does |
+| --- | --- | --- |
+| `receipt-publisher` | `publish()` | Validates the message and publishes it to JetStream. |
+| `receipt-worker` | `work()` | Pulls a message, records a result and acknowledges it. |
+
+The two clients run on demand. An unbound service can have a known source
+file while the build remains unknown. The file link opens the current
+`main` branch. For deployed code use the commit on a bound release.
+
+To identify a file, pair the Component's `github.com/project-slug` with
+`backstage.io/source-location` in the form
+`url:https://github.com/OWNER/REPO/blob/main/path/to/file.py`.
+The portal accepts only a file path in the same GitHub repository. It
+omits the shortcut if the location is missing or inconsistent.
+
 ## Check the build
 
 The owner links to the portal Group. The repository comes from the catalogue,

@@ -131,3 +131,23 @@ description as its Backstage metadata on every full import.
 - **WHEN** a permitted caller opens All APIs after an import
 - **THEN** the Payment receipts row shows the contract description
 - **AND** a refresh replaces stale or missing text without a second entry
+
+### Requirement: Find source inside a shared repository
+
+The portal SHALL link from an authorised service on its team page and
+from Source and build to its recorded source file when a validated GitHub
+repository and matching file location are available. The link MUST be
+labelled as source and MUST NOT imply a bound release or successful build.
+
+#### Scenario: Inspect either receipt client
+
+- **WHEN** a caller views the Payments publisher or worker
+- **THEN** they can open the shared receipt implementation on GitHub and
+  distinguish the publisher and worker entry points
+- **AND** an unbound client retains its source link without invented build evidence
+
+#### Scenario: Withhold unsafe or inaccessible source
+
+- **WHEN** access is denied or the file location is malformed or disagrees with repository evidence
+- **THEN** the portal shows no unverified file link
+- **AND** a service without a file location keeps its existing repository behaviour

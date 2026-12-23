@@ -36,10 +36,15 @@
 
 ## 7. Explain the destination
 
-- [ ] 7.1 Display compact development targets for HTTP and messages and
+- [x] 7.1 Display compact development targets for HTTP and messages and
   test explicit copying without sending or allowing destination changes.
 
 ## 8. Show the description in All APIs
 
-- [ ] 8.1 Project the reviewed AsyncAPI metadata, then test import, refresh
+- [x] 8.1 Project the reviewed AsyncAPI metadata, then test import, refresh
   and the signed-in catalogue list.
+
+## 9. Find the client implementation
+
+- [ ] 9.1 Record the shared source on both client registrations, test the
+  upgrade and link the reviewed location from Teams and Source and build.

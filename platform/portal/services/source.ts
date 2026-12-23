@@ -76,6 +76,7 @@ export function component(data: Fields, context: PortalContext) {
   return {
     owner: annotations['backstage.io/owner'],
     repository: annotations['github.com/project-slug'],
+    location: annotations['backstage.io/source-location'],
   }
 }
 
@@ -95,6 +96,7 @@ export function catalogue(data: Fields, context: PortalContext): Component | und
   return {
     owner: spec.owner,
     repository: annotations['github.com/project-slug'],
+    location: annotations['backstage.io/source-location'],
   }
 }
 

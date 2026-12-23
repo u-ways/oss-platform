@@ -101,3 +101,12 @@ details. Its loopback address is local to the Pod and would misdirect a
 developer copying it on their workstation. Let them copy the subject
 instead. Name the test stream and consumer explicitly to distinguish
 them from the shared example.
+
+## Client source
+
+These are two roles in the same small example and share their contract,
+implementation, tests and delivery. Keep them together. Record the GitHub
+repository and source location on the Components so the links work even
+without a bound release. Link the reviewed file on the main branch, keeping
+deployed identity and build evidence separate. Do not infer source from a
+component name or construct links from unchecked URLs.

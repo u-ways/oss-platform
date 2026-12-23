@@ -3,21 +3,9 @@ import type { Release } from './deployment'
 import type { PortalContext } from '../contract'
 import { actor, fields, inScope, timestamp } from './source'
 import type { Component } from './source'
+import { githubSlug } from '../monorepo'
 
-// Use only an owner/repo slug or an exact GitHub HTTPS repository URL.
-// Rebuild links from the identity, never from a run's URL or an arbitrary annotation.
-export function githubSlug(value: unknown, allowUrl = true) {
-  if (typeof value !== 'string' || value.length > 170) return
-  const slug = allowUrl && /^https:\/\/github\.com\//i.test(value)
-    ? value.slice('https://github.com/'.length).replace(/\/$/, '').replace(/\.git$/i, '')
-    : value
-  const parts = slug.split('/')
-  const [owner, repo] = parts
-  if (parts.length !== 2 || !owner || !repo || owner.length > 39 ||
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(owner) || !/^[a-z0-9._-]{1,100}$/i.test(repo) ||
-      repo === '.' || repo === '..' || /\.git$/i.test(repo)) return
-  return slug
-}
+export { githubSlug }
 
 export type Source = { slug?: string, commit?: string, reason?: string }
 

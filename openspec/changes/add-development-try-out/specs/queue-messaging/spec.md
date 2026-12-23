@@ -21,3 +21,16 @@ work or result storage with the deployed receipt example.
 - **AND** missing or ambiguous cells, foreign objects and unsafe access stop installation
 - **AND** the queue cannot be withdrawn while the runner is installed
 - **AND** runner removal leaves the queue, catalogue registrations and stored work alone
+
+### Requirement: Declare the receipt client source
+
+The two Payments client Components SHALL record the shared GitHub repository
+and source file. An existing equivalent installation MAY receive only the
+missing source annotations with its observed revision guarded.
+
+#### Scenario: Upgrade a previously registered client
+
+- **WHEN** the operator previews and applies the change to a matching installation
+- **THEN** only missing source annotations on the two managed clients are added
+- **AND** a conflicting source or foreign registration is refused
+- **AND** subsequent plans leave the clients, broker and existing work unchanged
