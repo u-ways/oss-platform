@@ -92,6 +92,7 @@ async function main() {
   const graph = await sync(registrations)
   assert.deepEqual(errors, [])
   assert.equal(graph.length, 4)
+  await testReceiptTryOut(graph)
   function edge(source, type, targetRef) {
     const row = graph.find(entity => ref(entity) === source)
     assert.deepEqual(row.relations.filter(r => r.type === type), [{ type, targetRef }])
@@ -107,6 +108,10 @@ async function main() {
   edge(broker, 'ownedBy', 'group:default/team-platform')
   const api = graph.find(entity => ref(entity) === receipt)
   assert.equal(api.spec.type, 'asyncapi')
+  const info = JSON.parse(api.spec.definition).info
+  assert.ok(info.description.trim())
+  assert.equal(api.metadata.title, info.title)
+  assert.equal(api.metadata.description, info.description)
   assert.equal(api.metadata.labels['openchoreo.io/managed'], undefined)
   const { document, diagnostics } = await new Parser().parse(api.spec.definition)
   assert.ok(document && !diagnostics.some(d => d.severity === 0), 'invalid AsyncAPI document')
@@ -117,6 +122,7 @@ async function main() {
   await checkAccess(graph, ['ns/team-platform'], [], [broker])
   const previous = structuredClone(api)
   previous.spec.definition = 'earlier reviewed version'
+  delete previous.metadata.description
   assert.deepEqual(await sync(registrations, previous), graph)
   const withdrawn = await sync(registrations.filter(item => item.metadata.name !== 'receipt-publisher'), api)
   assert.ok(!withdrawn.some(entity => ref(entity) === receipt || entity.relations.some(r => r.targetRef === receipt)))

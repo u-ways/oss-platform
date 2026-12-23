@@ -17,6 +17,7 @@ import manifests as m
 from test_manifests import CELLS, Inventory, POLICIES
 
 PUBLISHER = "components.openchoreo.dev", "team-payments", "receipt-publisher"
+WORKER = "components.openchoreo.dev", "team-payments", "receipt-worker"
 DEPLOYMENT = "deployments.apps", CELLS.platform, m.BROKER
 CLAIM = "persistentvolumeclaims", CELLS.platform, "receipt-queue-data"
 GRANT = POLICIES, CELLS.platform, m.BROKER
@@ -50,7 +51,7 @@ class FakeCluster(Inventory):
         current = self.objects[addr]
         for operation in operations:
             parent = current
-            *names, field = operation["path"].strip("/").split("/")
+            *names, field = (token.replace("~1", "/") for token in operation["path"].strip("/").split("/"))
             for name in names:
                 parent = parent[name]
             if operation["op"] == "remove":
@@ -157,6 +158,49 @@ class Lifecycle(unittest.TestCase):
         for material in files.values():
             self.assertNotIn(material, self.output.getvalue())
         self.assertNotIn("PRIVATE KEY", self.output.getvalue())
+
+    def test_add_only_missing_client_source_links_without_provisioning_or_delivery(self):
+        Queue(self.cluster).install(True)
+        self.cluster.writes.clear()
+        self.cluster.admin_calls.clear()
+        self.cluster.counts.update(stored=1, pending=1)
+        publisher = self.cluster.objects[PUBLISHER]["metadata"]["annotations"]
+        publisher["extra"] = "preserved"
+        expected = deepcopy(self.cluster.objects)
+        for field in m.CLIENT_SOURCE:
+            del publisher[field]
+        del self.cluster.objects[WORKER]["metadata"]["annotations"]["backstage.io/source-location"]
+        Queue(self.cluster).install(False)
+        for client in (PUBLISHER, WORKER):
+            self.assertIn(f"annotate {client[0]} {client[1]}/{client[2]}", self.output.getvalue())
+        self.assertFalse(self.cluster.writes)
+        with patch.object(self.cluster, "patch", wraps=self.cluster.patch) as update:
+            Queue(self.cluster).install(True)
+            self.assertEqual([len(call.args) - 1 for call in update.call_args_list], [2, 1])
+        self.assertEqual(self.cluster.writes, [("patch", PUBLISHER), ("patch", WORKER)])
+        self.assertEqual(self.cluster.admin_calls, ["status"])
+        self.assertFalse(self.cluster.deliveries)
+        self.assertEqual(self.cluster.objects, expected)
+        self.assertEqual(set(Queue(self.cluster).actions.values()), {"keep"})
+        self.assertEqual(Queue(self.cluster).verify(True)["pending"], 1)
+
+    def test_missing_source_does_not_excuse_conflicts_or_allow_adoption(self):
+        Queue(self.cluster).install(True)
+        self.cluster.writes.clear()
+        del self.cluster.objects[PUBLISHER]["metadata"]["annotations"]["github.com/project-slug"]
+        worker = self.cluster.objects[WORKER]
+        for mutate in (
+            lambda obj: obj["metadata"]["annotations"].update({"github.com/project-slug": "different/project"}),
+            lambda obj: obj["metadata"]["annotations"].update({"backstage.io/source-location": "url:https://example.org"}),
+            lambda obj: obj["metadata"]["annotations"].pop(MARK),
+            lambda obj: obj["metadata"]["labels"].pop(m.MANAGED),
+            lambda obj: obj["spec"].update(autoDeploy=True),
+        ):
+            obj = self.cluster.objects[WORKER] = deepcopy(worker)
+            mutate(obj)
+            with self.assertRaises(Refused):
+                Queue(self.cluster).install(True)
+        self.assertFalse(self.cluster.writes)
 
     def test_only_client_code_updates_in_place(self):
         Queue(self.cluster).install(True)

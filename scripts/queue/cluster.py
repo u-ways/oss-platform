@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from manifests import ROOT
+from manifests import CONTROL, ROOT, RUNNER
 
 SOURCE = ("secrets", "oss-platform-system", "openchoreo-credentials")
 BUNDLE = "receipt-queue-tls"
@@ -80,6 +80,21 @@ class Cluster:
             "kind": "DeleteOptions", "apiVersion": "v1", "preconditions": preconditions, "propagationPolicy": "Foreground",
         })
         wait_for(f"removal of {namespace}/{name}", lambda: self.get(*key(obj)) is None)
+
+    def runner_health(self):
+        # Check the same private DNS path used by the portal. Do not send a test message.
+        url = f"http://{RUNNER}.{CONTROL}.svc.cluster.local:8080/health"
+        script = """
+fetch(process.argv[1], { redirect: 'error', signal: AbortSignal.timeout(4000) })
+  .then(async response => {
+    const size = Number(response.headers.get('content-length'))
+    if (!response.ok || !Number.isInteger(size) || size < 1 || size > 256 ||
+        response.headers.has('content-encoding')) process.exit(1)
+    const { environment, digest } = await response.json()
+    console.log(JSON.stringify({ environment, digest }))
+  }).catch(() => process.exit(1))
+"""
+        return json.loads(kubectl("exec", "-n", CONTROL, "deployment/backstage", "--", "node", "-e", script, url, timeout=10))
 
     def catalogue(self):
         # Use the same read-only SQLite path as verify-teams. Return only the

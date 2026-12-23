@@ -6,6 +6,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 cd "$ROOT"
 case ${1:-} in
   plan) [[ $# == 1 ]] || die 'usage: just plan-queue' ;;
+  runner-install | runner-remove)
+    [[ $# == 2 && ( $2 == --dry-run || $2 == --apply ) ]] ||
+      die "usage: just ${1#runner-}-receipt-runner --dry-run|--apply"
+    ;;
+  runner-verify) [[ $# == 1 ]] || die 'usage: just verify-receipt-runner' ;;
   install | remove)
     [[ ( ${2:-} == --dry-run || ${2:-} == --apply ) &&
       ( $# == 2 || ( $1 == remove && $# == 3 && $3 == --delete-storage ) ) ]] ||
@@ -30,4 +35,5 @@ else
   scripts/queue/install-client.sh
 fi
 export PYTHONPATH="$ROOT/.tools/queue/nats.whl:$ROOT/examples/payments-receipts:$ROOT/scripts/openchoreo"
+if [[ $1 == runner-* ]]; then exec python3 -B scripts/queue/runner.py "$@"; fi
 exec python3 -B scripts/queue/lifecycle.py "$@"

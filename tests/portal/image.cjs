@@ -44,7 +44,7 @@ add(coreServices.permissions, () => ({
   },
 }))
 
-let check, withdrawn
+let check, withdrawn, checkTryOut
 backend.add(createBackendPlugin({
   pluginId: 'probe',
   register(env) {
@@ -53,6 +53,20 @@ backend.add(createBackendPlugin({
       async init({ catalog, auth }) {
         const options = { credentials: await auth.getOwnServiceCredentials() }
         const read = ref => catalog.getEntityByRef(ref, options)
+        checkTryOut = async () => {
+          // A plugin that could read the catalogue is still not an end user.
+          const issued = await auth.getPluginRequestToken({ onBehalfOf: options.credentials, targetPluginId: 'catalog' })
+          const result = await originalFetch(baseUrl + '/api/catalog/osp/receipts/try', {
+            method: 'POST',
+            headers: {
+              Origin: baseUrl, 'Content-Type': 'application/json', 'X-OSP-Receipt-Digest': digest,
+              Authorization: 'Bearer ' + issued.token,
+            },
+            body: JSON.stringify({ requestId: 'receipt-0000000000000000', paymentId: 'payment-0000000000000000' }),
+          })
+          assert.equal(result.status, 401)
+          await result.body?.cancel()
+        }
         check = async visible => {
           const api = await read('api:team-payments/payment-receipts')
           const result = await catalog.queryEntities({ filter: { kind: 'api' } }, options)
@@ -74,6 +88,7 @@ async function main() {
   while (!readReceiptCatalogue().digest) await new Promise(resolve => setTimeout(resolve, 500))
   assert.deepEqual(readReceiptCatalogue(), { collision: false, digest })
   await check(true)
+  await checkTryOut()
   allowed = false
   await check(false)
   allowed = true

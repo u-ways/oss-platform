@@ -20,11 +20,24 @@ command starts a disposable broker on loopback with fresh certificates. It
 tests restart, interruption, invalid messages, capacity and denied clients.
 It needs Python 3.10 or newer, OpenSSL and access to download the pinned broker on first use.
 
+## Find the clients
+
+Both clients live in [the Payments example](../examples/payments-receipts/README.md).
+Use [Source on main](portal-services.md#find-code-in-a-shared-repository)
+to open their shared implementation from the service or team page.
+On an older matching installation, `just install-queue --dry-run` reports
+`annotate` for the two client Components. After reviewing the plan,
+`just install-queue --apply` fills in the missing source annotations.
+An annotation-only upgrade leaves the broker and its stored work alone.
+An existing conflicting source stops the operation.
+
 ## Inspect the contract
 
 In the enhanced signed-in portal, open **APIs → Payment receipts** or follow
-**Teams → Payments**. Expand **Payload schema**, copy the synthetic JSON and
-open **Definition** to see the original file. Follow the publisher or worker
+**Teams → Payments**. The title and description in **All APIs** come from
+the contract's `info` block. Find the owner and clients on **Overview**. Open
+**Definition** to inspect the fields, copy the synthetic JSON or choose
+**View source** for the original file. Follow either client
 to **API examples** or **Architecture**. The sender provides the contract,
 the worker consumes it and each depends on Platform's broker. Links require
 access to their targets. The browser never connects to NATS. A declaration
@@ -63,6 +76,39 @@ verify the request remains pending. Preview removal while it is pending.
 Then run `just run-receipt work` once and verify again. The
 [example guide](../examples/payments-receipts/README.md) explains retries.
 
+## Install the optional development runner
+
+After `just verify-queue` passes, preview the private route for **Try Out**.
+
+```bash
+just install-receipt-runner --dry-run
+just install-receipt-runner --apply
+just verify-receipt-runner
+```
+
+Check for five objects. The Payments development cell gets a NetworkPolicy,
+an immutable ConfigMap, a Deployment and a private Service. An ExternalName
+Service in the control plane points Backstage at that cell. Verification
+checks the catalogue, isolation and contract digest, then checks broker
+health from Backstage without publishing.
+
+In **APIs → Payment receipts → Try Out**, use the synthetic example and
+send once. A processed result confirms delivery to the isolated development
+worker and its acknowledgement. Repeating the same pair of identifiers
+returns a duplicate while the runner retains the result. Use a fresh request
+ID for a different payment. If the result is uncertain, check the runner
+before choosing whether to repeat the same example.
+
+Only Backstage can reach the adapter on TCP 8080 under the policy. It
+accepts the two reviewed fields and has no outbound network access.
+The Pod runs its own JetStream on loopback. Its in-memory `TRY` stream
+holds one message. Consumer `RUN` explicitly acknowledges a recorded result.
+The subject matches the shared example, whose stream and consumer are
+`RECEIPTS` and `WORKER`. Test results are temporary. Restarting the runner can clear duplicate detection.
+This exercises the real channel and worker logic without consuming or
+adding work on Platform's queue. Use `just run-receipt prove` for the
+shared queue and its delivery guarantees.
+
 ## Boundaries and recovery
 
 - One replica, one file-backed stream, one durable pull consumer, one request
@@ -87,6 +133,17 @@ Then run `just run-receipt work` once and verify again. The
   counts before attempting removal.
 
 ## Withdraw the example
+
+If the runner is installed, withdraw it first. Do this before replacing
+its immutable source too, using the checkout that installed it.
+
+```bash
+just remove-receipt-runner --dry-run
+just remove-receipt-runner --apply
+```
+
+This removes the private route and temporary results. It leaves the
+shared queue, pending messages, catalogue and application data in place.
 
 Run `just remove-queue --dry-run`, drain remaining valid work, then run
 `just remove-queue --apply`. Removal refuses stored work and rechecks after

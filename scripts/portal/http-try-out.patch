@@ -1,0 +1,136 @@
+--- a/plugins/openchoreo/src/components/ApiTryOut/index.ts
++++ b/plugins/openchoreo/src/components/ApiTryOut/index.ts
+@@ -1 +1 @@
+-export { ApiTryOut } from './ApiTryOut';
++export { ApiTryOut } from './DevelopmentApiTryOut';
+--- a/plugins/openchoreo/src/components/ApiTryOut/GraphQlConsole.tsx
++++ b/plugins/openchoreo/src/components/ApiTryOut/GraphQlConsole.tsx
+@@ -90,10 +90,12 @@
+       // request time, so editing auth fields doesn't recreate the fetcher (which
+       // would reset the GraphiQL editor/tabs).
+-      const authFetch: typeof fetch = (input, init = {}) => {
++      const authFetch: typeof fetch = (_input, init = {}) => {
+         const merged = new Headers(init.headers);
+         Object.entries(headersRef?.current ?? {}).forEach(([key, value]) =>
+           merged.set(key, value),
+         );
+-        return fetch(input, { ...init, headers: merged });
++        return fetch(url, {
++          ...init, headers: merged, credentials: 'omit', redirect: 'error',
++        });
+       };
+       return createGraphiQLFetcher({ url, fetch: authFetch });
+@@ -106,5 +108,10 @@
+   }, [url, headersRef]);
+
++  // GraphiQL introspects the endpoint on mount if it receives no schema.
++  if (!schema) {
++    return <p role="status">Try Out needs a valid GraphQL schema. See the Definition tab for the contract.</p>;
++  }
++
+   return (
+     <Box className={`${classes.root} ${isDark ? classes.dark : classes.light}`}>
+       <GraphiQL fetcher={fetcher} schema={schema} forcedTheme={forcedTheme} />
+--- a/plugins/openchoreo/src/components/ApiTryOut/TryOutAuthFields.tsx
++++ b/plugins/openchoreo/src/components/ApiTryOut/TryOutAuthFields.tsx
+@@ -180,5 +180,4 @@
+           <MenuItem value="apiKey">API Key</MenuItem>
+           <MenuItem value="bearer">Bearer token</MenuItem>
+-          <MenuItem value="oauth2">OAuth2 (Client Credentials)</MenuItem>
+         </Select>
+       </FormControl>
+--- a/plugins/openchoreo/src/components/ApiTryOut/useTryOutAuth.ts
++++ b/plugins/openchoreo/src/components/ApiTryOut/useTryOutAuth.ts
+@@ -82,4 +82,6 @@
+
+   const setScheme = useCallback((scheme: AuthScheme) => {
++    // A developer-supplied OAuth URL would bypass the development gateway.
++    if (scheme === 'oauth2') return;
+     setConfig(prev => ({ ...prev, scheme }));
+   }, []);
+--- /dev/null
++++ b/plugins/openchoreo/src/components/ApiTryOut/DevelopmentApiTryOut.tsx
+@@ -0,0 +1,83 @@
++import { lazy, Suspense, useMemo, type ComponentType } from 'react';
++import { EmptyState, Progress } from '@backstage/core-components';
++import { OpenApiDefinitionWidget } from '@backstage/plugin-api-docs';
++import { useEntity } from '@backstage/plugin-catalog-react';
++import { makeStyles } from '@material-ui/core/styles';
++import { parse } from 'yaml';
++import { TryOutAuthFields } from './TryOutAuthFields';
++import { useTryOutAuth } from './useTryOutAuth';
++import { developmentRequest, pinOpenApi, type SwaggerRequest } from './httpTarget';
++
++const GraphQlConsole = lazy(() => import('./GraphQlConsole'));
++const useStyles = makeStyles({
++  root: {
++    // Definition owns the reference tables. Keep the live response, its
++    // headers, request URL and any response content type selector.
++    '& .swagger-ui .scheme-container, & .swagger-ui .information-container': { display: 'none' },
++    '& .responses-wrapper > .opblock-section-header:not(:has(label))': { display: 'none' },
++    '& .responses-inner > .responses-table:not(:has(select option:nth-child(2)))': { display: 'none' },
++    '& .responses-inner > div > h4:last-child': { display: 'none' },
++  },
++});
++
++// The pinned Backstage widget forwards Swagger UI options to its renderer.
++const OpenApiConsole = OpenApiDefinitionWidget as unknown as ComponentType<{
++  definition: string;
++  requestInterceptor(request: SwaggerRequest): SwaggerRequest;
++  validatorUrl: null;
++  defaultModelsExpandDepth: number;
++  tryItOutEnabled: boolean;
++}>;
++
++// The signed-in portal verifies the gateway and release before mounting.
++// Never default to a URL from the definition or the first deployment.
++export function ApiTryOut({ developmentUrl }: { developmentUrl: string }) {
++  const { entity } = useEntity();
++  const auth = useTryOutAuth();
++  const classes = useStyles();
++  const definition = entity.spec?.definition;
++  const type = entity.spec?.type;
++  const document = useMemo(() => {
++    if (!developmentUrl || typeof definition !== 'string') return undefined;
++    if (type === 'graphql') return definition;
++    if (type !== 'openapi') return undefined;
++    try {
++      return pinOpenApi(parse(definition), developmentUrl);
++    } catch {
++      return undefined;
++    }
++  }, [type, definition, developmentUrl]);
++  const { headersRef } = auth;
++  const intercept = useMemo(
++    () => (request: SwaggerRequest) =>
++      developmentRequest(request, developmentUrl, headersRef.current),
++    [developmentUrl, headersRef],
++  );
++
++  if (!document) {
++    return (
++      <EmptyState
++        missing="info"
++        title="Try Out unavailable"
++        description="Try Out needs a self-contained definition. See the Definition tab for the contract."
++      />
++    );
++  }
++
++  return (
++    <div className={classes.root}>
++      <details>
++        <summary>Authentication</summary>
++        <TryOutAuthFields {...auth} />
++      </details>
++      {type === 'graphql' ? (
++        <Suspense fallback={<Progress />}>
++          <GraphQlConsole url={developmentUrl} definition={document} headersRef={headersRef} />
++        </Suspense>
++      ) : (
++        <OpenApiConsole definition={document} requestInterceptor={intercept} validatorUrl={null}
++          defaultModelsExpandDepth={-1} tryItOutEnabled />
++      )}
++    </div>
++  );
++}

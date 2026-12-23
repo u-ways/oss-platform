@@ -81,7 +81,7 @@ test('the native Home extension preserves other favourites and omits the global 
   })
 })
 
-test('the stock API owner link and Teams navigation reach the same Group overview', async () => {
+test('the API owner link and Teams navigation reach the same Group overview', async () => {
   await withBrowser(async page => {
     const state = await compiledPortal(page)
     state.session = true

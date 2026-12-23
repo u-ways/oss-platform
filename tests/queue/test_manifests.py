@@ -194,6 +194,16 @@ class Render(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.render(CELLS, self.files)
 
+    def test_only_payments_client_components_declare_the_shared_source(self):
+        source = {
+            "github.com/project-slug": "u-ways/oss-platform",
+            "backstage.io/source-location": "url:https://github.com/u-ways/oss-platform/blob/main/examples/payments-receipts/receipt.py",
+        }
+        for item in m.registrations(CELLS):
+            meta = item["metadata"]
+            client = item["kind"] == "Component" and meta["name"] in ("receipt-publisher", "receipt-worker")
+            self.assertEqual({k: v for k, v in meta.get("annotations", {}).items() if k in source}, source if client else {})
+
     def test_app_and_workload_descriptions(self):
         code = self.by_name["ConfigMap", "receipt-clients"]
         self.assertEqual(base64.b64decode(code["binaryData"]["nats.whl"]), (ROOT / ".tools/queue/nats.whl").read_bytes())

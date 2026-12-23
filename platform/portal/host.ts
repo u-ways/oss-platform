@@ -2,6 +2,7 @@ import { array, failure, fields, identifier, ReadError, timestamp, type Read } f
 import { asResource, bindings, releaseAccess, requireAccess, resultData, selector, type Binding, type ReleaseAccess } from './bindings'
 import { entries, environments, providedBy, visibleService, type Directory, type Entry } from './catalogue'
 import type { PortalContext, PortalHost, PortalSource } from './contract'
+import { sourceFile } from './monorepo'
 import { readBuilds, readHistory } from './evidence'
 import { linkedResource, resourceEvents, resourceTree, servingRoutes } from './resources'
 import { destinations, type NativeLinks } from './routes'
@@ -45,6 +46,7 @@ export async function readComponent(read: Read, scope: PortalContext, signal: Ab
   if (name !== scope.component || namespace !== scope.namespace ||
       fields(owner).projectName !== scope.project) throw new ReadError()
   const slug = fields(annotations)['github.com/project-slug']
+  const file = sourceFile(slug, fields(annotations)['backstage.io/source-location'])
   const group = fields(annotations)['backstage.io/owner']
   const type = fields(componentType).name
   return {
@@ -52,6 +54,7 @@ export async function readComponent(read: Read, scope: PortalContext, signal: Ab
       ...(slug !== undefined && {
         'github.com/project-slug': typeof slug === 'string' && /^[\w.-]+\/[\w.-]+$/.test(slug) ? slug : null,
       }),
+      ...(file && { 'backstage.io/source-location': 'url:' + file.href }),
       ...(group === visibleOwner && typeof group === 'string' && /^group:default\/team-[a-z0-9-]+$/.test(group) && { 'backstage.io/owner': group }),
     } },
     spec: {

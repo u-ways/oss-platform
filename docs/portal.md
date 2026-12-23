@@ -15,7 +15,11 @@ tunnel if it already forwards the gateways.
 2. Open a team. **What this team owns** links to the projects, services and APIs
    visible to you. From an API, the Group owner opens the same overview.
    With the [receipt example](queue.md) installed, Payments also owns the
-   **Payment receipts** AsyncAPI beside its HTTP APIs.
+   **Payment receipts** AsyncAPI beside its HTTP APIs. [Read a registered
+   API](portal-services.md#read-a-registered-api) to find the people behind it
+   and explore its contract. Use [Try Out](portal-services.md#try-a-message-in-development)
+   to send an isolated synthetic example. Every Try Out console targets
+   development only, even when you start from another environment.
 3. Open a service and choose an environment. Follow a deployment to keep its
    environment selected. Use **Catalogue entry** for the native tabs. Browser
    Back returns to the previous selection.
@@ -202,7 +206,8 @@ available. The service setup preview selected Payments and produced a dry run
 for `orders-api`. It created no resources.
 
 The portal, sign-in redirect, issuer and Observer checks passed. The catalogue
-check resolved five owner links across three managed team Groups. See the
+initially resolved five owner links across three managed team Groups. With
+the queue example installed, all nine owner links resolved. See the
 [release and API checks](portal-services.md#signed-in-lab-check) and
 [operational checks](portal-operations.md#signed-in-lab-check).
 

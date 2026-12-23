@@ -8,13 +8,15 @@ import GroupIcon from '@material-ui/icons/People'
 import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import { starredEntitiesApiRef, useEntity, type StarredEntitiesApi } from '@backstage/plugin-catalog-react'
 import { EntityCardBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
-import { openChoreoAuthApiRef } from '@openchoreo/backstage-plugin'
+import { ApiTryOut, openChoreoAuthApiRef } from '@openchoreo/backstage-plugin'
 import { observabilityApiRef } from '@openchoreo/backstage-plugin-openchoreo-observability'
 import { openchoreoEventsViewPermission, openchoreoLogsViewPermission, openchoreoMetricsViewPermission } from '@openchoreo/backstage-plugin-common'
 import { useAuthEnabled, useAuthzEnabled, useEnvScopedPermission, useObservabilityEnabled } from '@openchoreo/backstage-plugin-react'
 import { registry } from './available'
 import { bounded, connect, type Connection } from './access'
-import { entry, managedGroup } from './catalogue'
+import { entry, isReceiptApi, managedGroup } from './catalogue'
+import { DevelopmentConsole } from './DevelopmentConsole'
+import { HttpApi } from './HttpApi'
 import { Home } from './home'
 import { changeStar, stars, starUpdates } from './personal'
 import { Receipts } from './receipts'
@@ -84,10 +86,21 @@ function ServicePage() {
   return <Portal>{data => <Work {...data} search={search} navigate={navigate} Permissions={NativePermissions} />}</Portal>
 }
 
-// Use a fresh signed-in read on both native tabs. The entity page itself
-// may have been seeded from a previous catalogue response.
-export function MessagePage({ source }: { source?: boolean }) {
+// Recheck the signed-in catalogue on every tab, including a direct link to Try Out.
+export function ApiPage({ source }: { source?: boolean }) {
+  const { entity } = useEntity()
+  if (!isReceiptApi(entity)) return <Portal>{data =>
+    <HttpApi {...data} entity={entity} definition={!!source} />}
+  </Portal>
   return <Portal>{data => <Receipts {...data} mode={source ? 'definition' : 'message'} />}</Portal>
+}
+
+export function EntityTryOut() {
+  const { entity } = useEntity()
+  if (!isReceiptApi(entity)) return <Portal>{data =>
+    <DevelopmentConsole {...data} entity={entity}>{url => <ApiTryOut developmentUrl={url} />}</DevelopmentConsole>}
+  </Portal>
+  return <Portal>{data => <Receipts {...data} mode="try-out" />}</Portal>
 }
 
 function EntityLinks() {

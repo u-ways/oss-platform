@@ -204,10 +204,98 @@
 }
 
 .osp-portal .osp-message { padding: 1rem; border-radius: .5rem; background: var(--osp-tint); }
-.osp-portal .osp-message-roles {
+.osp-portal :is(.osp-message-roles, .osp-target-facts) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: .75rem;
 }
-.osp-portal .osp-message-roles dt { font-size: .875rem; font-weight: 600; color: var(--osp-muted); }
-.osp-portal .osp-message-roles dd { margin: 0; }
+.osp-portal :is(.osp-message-roles, .osp-target-facts) dt { font-size: .875rem; font-weight: 600; color: var(--osp-muted); }
+.osp-portal :is(.osp-message-roles, .osp-target-facts) dd { margin: 0; }
+
+.osp-portal .osp-target {
+  border: 1px solid var(--osp-border);
+  background: var(--osp-surface);
+  border-radius: .65rem;
+  font-size: .92rem;
+}
+.osp-portal .osp-target-facts { padding: .7rem 1rem; }
+.osp-portal .osp-address { padding: .4rem 1rem; border-bottom: 1px solid var(--osp-border); }
+.osp-portal .osp-address pre { user-select: all; flex: 1 1 auto; }
+.osp-portal .osp-address .osp-row { gap: .35rem; }
+.osp-portal .osp-address .osp-row [role=status] { font-size: .85rem; color: var(--osp-muted); }
+.osp-portal .osp-message-operation { max-width: 73rem; }
+.osp-portal .osp-message-operation h2 { font-size: clamp(1.3rem, 3cqi, 1.8rem); }
+.osp-portal .osp-message-operation header.osp-stack { gap: .55rem; }
+.osp-portal .osp-environment {
+  padding: .24rem .65rem;
+  border-radius: 2rem;
+  color: var(--osp-accent);
+  background: var(--osp-tint);
+  border: 1px solid currentColor;
+  font-weight: 600;
+  font-size: .82rem;
+}
+.osp-portal .osp-operation {
+  --osp-verb: var(--osp-success);
+  background: var(--osp-surface);
+  border: 1px solid color-mix(in srgb, var(--osp-verb) 65%, var(--osp-border));
+  border-radius: .65rem;
+}
+.osp-portal .osp-operation > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: .8rem 1rem;
+  gap: .65rem;
+  color: var(--osp-text);
+  background: color-mix(in srgb, var(--osp-verb) 9%, transparent);
+  border-radius: .6rem;
+  list-style: none;
+}
+.osp-portal .osp-operation > summary::-webkit-details-marker { display: none; }
+.osp-portal .osp-operation > summary::after {
+  content: '';
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  width: .5rem;
+  height: .5rem;
+  margin-inline: auto .3rem;
+  transform: rotate(45deg);
+}
+.osp-portal .osp-operation[open] > summary::after { transform: rotate(225deg); }
+.osp-portal .osp-operation:has(.osp-method-get, .osp-method-head) { --osp-verb: var(--osp-accent); }
+.osp-portal .osp-operation:has(.osp-method-delete) { --osp-verb: var(--osp-danger); }
+.osp-portal .osp-operation:has(.osp-method-put, .osp-method-patch) { --osp-verb: var(--osp-warning); }
+.osp-portal :is(.osp-send, .osp-method) {
+  background: var(--osp-verb);
+  color: var(--osp-surface);
+  padding: .28rem .8rem;
+  border-radius: .35rem;
+  font-weight: 700;
+  font-size: .83rem;
+  letter-spacing: .035em;
+}
+.osp-portal .osp-operation-body { padding: clamp(.85rem, 2cqi, 1.5rem); }
+.osp-portal .osp-message-columns { display: grid; gap: 1.5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.osp-portal .osp-message-fields { margin-top: .85rem; }
+.osp-portal .osp-message-fields code.osp-muted { font-size: .85rem; }
+.osp-portal .osp-id { gap: .3rem; }
+.osp-portal .osp-id label { font-weight: 600; }
+.osp-portal .osp-id :is(span, code) { font-size: .84rem; }
+.osp-portal .osp-id input { width: 100%; font-family: ui-monospace, monospace; background: var(--osp-bg); }
+.osp-portal .osp-snippet {
+  padding: 1rem 1rem .4rem;
+  background: var(--osp-bg);
+  border-radius: .5rem;
+  margin-top: .8rem;
+}
+.osp-portal .osp-snippet pre { user-select: all; font-size: .88rem; padding-bottom: .8rem; }
+.osp-portal .osp-snippet .osp-row { border-top: 1px solid var(--osp-border); }
+.osp-portal .osp-message-preview { padding-block: .45rem; gap: .4rem; }
+.osp-portal .osp-message-result h3 { color: var(--osp-success); }
+.osp-portal .osp-message-result .osp-stack { gap: .6rem; }
+.osp-portal .osp-message-source { padding-block: .6rem; }
+@container (max-width: 48rem) {
+  .osp-portal .osp-message-columns { grid-template-columns: 1fr; }
+  .osp-portal .osp-operation > summary code { flex: 1 1 100%; order: 1; }
+}

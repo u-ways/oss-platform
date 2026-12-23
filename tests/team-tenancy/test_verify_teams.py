@@ -88,6 +88,35 @@ class TeamsInSync(unittest.TestCase):
         with live(SEEDED, Cluster(SEEDED)) as verify:
             self.assertEqual(verify.teams_in_sync(), "3 teams")
 
+    def test_runner_allows_only_backstage_in_payments_development(self):
+        cells = vt.queue.Cells("dp-platform-dev", "dp-payments-dev")
+        name = cells.payments
+        policies = [
+            {"metadata": {"namespace": name, "name": "deny-ingress-by-default"}, "spec": {"podSelector": {}, "policyTypes": ["Ingress"]}},
+            {"metadata": {"namespace": name, "name": "allow-prometheus-scrape"}, "spec": {}},
+            vt.queue.runner_policy(cells),
+        ]
+        with (
+            live(SEEDED, Cluster(SEEDED)) as verify,
+            mock.patch.object(verify, "cells", return_value=[("payments", {}, {"metadata": {"name": name}})]) as inventory,
+            mock.patch.object(vt, "klist", return_value=policies),
+            mock.patch.object(vt.queue, "discover", return_value=cells),
+        ):
+            self.assertEqual(verify.cell_netpol(), "")
+            for mutate in (
+                lambda rule: rule["ports"].append({"port": 4222, "protocol": "TCP"}),
+                lambda rule: rule["from"][0].update(podSelector={}),
+                lambda rule: rule["from"][0].update(namespaceSelector={}),
+            ):
+                policies[-1] = vt.queue.runner_policy(cells)
+                mutate(policies[-1]["spec"]["ingress"][0])
+                with self.assertRaisesRegex(vt.Fail, "unexpected receipt runner policy"):
+                    verify.cell_netpol()
+            policies[-1] = vt.queue.runner_policy(cells)
+            inventory.return_value = [("platform", {}, {"metadata": {"name": cells.platform}})]
+            with self.assertRaisesRegex(vt.Fail, "unexpected receipt queue policy"):
+                verify.cell_netpol()
+
     def test_optional_receipt_grant_is_exact_and_only_in_platform_development(self):
         cells = vt.queue.Cells("dp-platform-dev", "dp-payments-dev")
         name = cells.platform

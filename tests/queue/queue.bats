@@ -16,7 +16,7 @@ setup() {
 }
 
 @test "the operator rejects unsafe requests before reading a cluster" {
-  for args in 'remove' 'install --force' 'install --apply --delete-storage' 'remove --delete-storage' \
+  for args in 'runner-install' 'runner-remove --delete-storage' 'runner-verify --apply' 'remove' 'install --force' 'install --apply --delete-storage' 'remove --delete-storage' \
               'remove --dry-run --apply' 'verify --apply' 'run publish real-id' 'run work --interrupt' 'run'; do
     # shellcheck disable=SC2086
     run "$script" $args
@@ -27,7 +27,8 @@ setup() {
 }
 
 @test "each server operation shares the dedicated cluster guard" {
-  for args in 'install --dry-run' 'install --apply' 'verify' 'verify --broker-only' 'run publish' 'run work' 'run prove' \
+  for args in 'runner-install --dry-run' 'runner-install --apply' 'runner-remove --apply' 'runner-verify' \
+              'install --dry-run' 'install --apply' 'verify' 'verify --broker-only' 'run publish' 'run work' 'run prove' \
               'remove --apply' 'remove --dry-run --delete-storage'; do
     # shellcheck disable=SC2086
     run "$script" $args

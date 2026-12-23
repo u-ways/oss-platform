@@ -2,6 +2,8 @@
 
 import asyncio
 from contextlib import closing
+import http.client
+from http.server import HTTPServer
 import json
 import logging
 from pathlib import Path
@@ -11,6 +13,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from urllib.parse import urlsplit
@@ -21,6 +24,7 @@ import certificates
 import contract
 import queue_admin
 import receipt
+import try_out
 
 APP = Path(receipt.__file__)
 ADMIN = Path(queue_admin.__file__)
@@ -118,6 +122,64 @@ class Broker(unittest.TestCase):
         with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(db.execute("SELECT request_id FROM receipts").fetchall(), [(REQUEST,)])
         self.assertEqual(self.status()["stored"], 0)
+
+    def test_development_try_out_is_real_and_never_drains_other_work(self):
+        self.command(APP, "publish", "--id", REQUEST)
+        before = self.status()
+        self.assertEqual(before["pending"], 1)
+        adapter_root = self.root / "private"
+        adapter_root.mkdir()
+        template = ADMIN.with_name("try-out.conf").read_text()
+        config = adapter_root / "private.conf"
+        config.write_text(template.replace("127.0.0.1:4222", "127.0.0.1:-1").replace("/tmp/jetstream", "./state"))
+        broker = subprocess.Popen(
+            [Path(".tools/bin/nats-server").absolute(), "--ports_file_dir", adapter_root, "-c", config],
+            cwd=adapter_root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(self.stop, broker)
+        ports = adapter_root / f"nats-server_{broker.pid}.ports"
+        deadline = time.monotonic() + 5
+        while not ports.exists() and time.monotonic() < deadline and broker.poll() is None:
+            time.sleep(0.02)
+        address, = json.loads(ports.read_bytes())["nats"]
+        self.assertRegex(address, r"^nats://127\.0\.0\.1:[0-9]+$")
+
+        class Adapter(try_out.Adapter):
+            broker_port = urlsplit(address).port
+
+        httpd = HTTPServer(("127.0.0.1", 0), Adapter)
+        httpd.database = adapter_root / "results.db"
+        thread = threading.Thread(target=httpd.serve_forever, args=(0.03,), daemon=True)
+        thread.start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(httpd.shutdown)
+
+        def call(message=None, expected=200):
+            with closing(http.client.HTTPConnection(*httpd.server_address, timeout=6)) as conn:
+                if message is None:
+                    conn.request("GET", "/health")
+                else:
+                    conn.request("POST", "/try", json.dumps(message), {
+                        "Content-Type": "application/json", "X-OSP-Receipt-Digest": try_out.DIGEST,
+                    })
+                response = conn.getresponse()
+                self.assertEqual(response.status, expected)
+                self.assertEqual(response.getheader("Content-Type"), "application/json")
+                self.assertIsNone(response.getheader("Content-Encoding"))
+                data = response.read()
+                self.assertTrue(0 < len(data) <= 1024)
+                self.assertEqual(int(response.getheader("Content-Length")), len(data))
+                return json.loads(data)
+
+        self.assertEqual(call(), {"environment": "development", "digest": try_out.DIGEST})
+        message = contract.request(REQUEST)
+        for number, status in enumerate(("processed", "duplicate"), 1):
+            self.assertEqual(call(message), {**message, "status": status, "sequence": number, "environment": "development"})
+        self.assertEqual(call({**message, "paymentId": "payment-ffffffffffffffff"}, 409), {})
+        self.assertEqual(call({**message, "environment": "production"}, 400), {})
+        self.assertEqual(self.status(), before)
+        self.assertEqual(self.worker(), f"processed {REQUEST} delivery=1\nacknowledged {REQUEST}")
 
     def test_malformed_payload_exhausts_delivery_limit(self):
         async def inject():

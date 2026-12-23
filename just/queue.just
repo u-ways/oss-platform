@@ -36,3 +36,21 @@ run-receipt *args:
 [positional-arguments]
 remove-queue *args:
     @scripts/on-server.sh {{ recipe_name() }} --run scripts/queue/queue.sh remove -- "$@"
+
+# Preview or install the private, development-only receipt console
+[group('server')]
+[positional-arguments]
+install-receipt-runner *args:
+    @scripts/on-server.sh {{ recipe_name() }} --run scripts/queue/queue.sh runner-install -- "$@"
+
+# Check the private route from Backstage without publishing a message
+[group('server')]
+[positional-arguments]
+verify-receipt-runner:
+    @scripts/on-server.sh {{ recipe_name() }} --run scripts/queue/queue.sh runner-verify -- "$@"
+
+# Preview or withdraw the isolated receipt console, leaving the queue alone
+[group('server')]
+[positional-arguments]
+remove-receipt-runner *args:
+    @scripts/on-server.sh {{ recipe_name() }} --run scripts/queue/queue.sh runner-remove -- "$@"

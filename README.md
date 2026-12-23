@@ -63,6 +63,8 @@ to investigate a deployment, canary or dependency.
 For asynchronous work, follow a [payment receipt](docs/queue.md) from the
 Payments publisher to its worker through Platform's private development queue.
 Run `just test-queue` locally or inspect the [application contract](examples/payments-receipts/asyncapi.yaml).
+[Try Out](docs/portal-services.md#try-a-message-in-development) lets a team edit a
+synthetic message, test it in development and copy the result for discussion.
 
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
@@ -194,6 +196,7 @@ Done once its change is archived.
 | `improve-service-experience` | Trace a service from source to releases, compare environments and explore its API | Done |
 | `improve-operational-experience` | Investigate failures, canaries and service relationships in the selected environment | Done |
 | `add-asyncapi-queue` | Follow a queued payment receipt from a private Platform broker to a Payments worker and its AsyncAPI contract | Done |
+| `add-development-try-out` | Explore HTTP and message contracts and try requests in development | Done |
 
 ## Contributing
 

@@ -47,12 +47,17 @@ def contains(actual, expected):
     return type(actual) is type(expected) and actual == expected
 
 
-def compatible(actual, desired):
-    """Only the Payments source ConfigMap is updated in place, with the observed revision."""
+def reconcile_action(actual, desired):
+    """Allow the client code update or missing client source links. Reject other drift."""
     resource, namespace, name = key(desired)
     meta = actual["metadata"]
+    required = desired["metadata"]
+    annotations = required.get("annotations", {})
+    missing = [k for k in m.CLIENT_SOURCE if k in annotations and k not in meta.get("annotations", {})]
+    if missing:
+        required = {**required, "annotations": {k: v for k, v in annotations.items() if k not in missing}}
     if (meta.get("deletionTimestamp") or meta.get("ownerReferences") or not contains(actual, {
-        "apiVersion": desired["apiVersion"], "kind": desired["kind"], "metadata": desired["metadata"],
+        "apiVersion": desired["apiVersion"], "kind": desired["kind"], "metadata": required,
     })):
         raise Refused(f"conflicting {resource} {namespace}/{name}")
     kind, spec = desired["kind"], actual.get("spec", {})
@@ -60,7 +65,7 @@ def compatible(actual, desired):
     if kind in ("Secret", "ConfigMap"):
         valid = all(actual.get(k) == desired.get(k) for k in ("data", "binaryData", "type"))
         if not valid and kind == "ConfigMap" and name == APP and not actual.get("immutable"):
-            return False
+            return "update"
     elif kind in ("Component", "Workload"):
         live = dict(spec)
         if kind == "Component":
@@ -83,7 +88,7 @@ def compatible(actual, desired):
             valid = spec == desired["spec"]
     if not valid:
         raise Refused(f"unexpected configuration of {resource} {namespace}/{name}")
-    return True
+    return "annotate" if missing else "keep"
 
 
 def dependants(cluster, cells, withdrawing=None):
@@ -107,26 +112,30 @@ def dependants(cluster, cells, withdrawing=None):
 
 
 def broker_pod(cluster, cells, deployment):
+    return managed_pod(cluster, cells.platform, "broker", deployment)
+
+
+def managed_pod(cluster, namespace, role, deployment):
     def controlled(obj, parent):
         return bool(parent) and any(owner.get("controller") and owner["uid"] == parent["metadata"]["uid"]
                                     for owner in obj["metadata"].get("ownerReferences", []))
 
     found = []
-    for pod in cluster.listing("pods", cells.platform):
+    for pod in cluster.listing("pods", namespace):
         meta = pod["metadata"]
-        if not m.labels("broker").items() <= meta.get("labels", {}).items():
+        if not m.labels(role).items() <= meta.get("labels", {}).items():
             continue
         owners = [o for o in meta.get("ownerReferences", []) if o["kind"] == "ReplicaSet" and o.get("controller")]
-        rs = cluster.get("replicasets.apps", cells.platform, owners[0]["name"]) if len(owners) == 1 else None
+        rs = cluster.get("replicasets.apps", namespace, owners[0]["name"]) if len(owners) == 1 else None
         if (not controlled(pod, rs) or not controlled(rs, deployment) or
-                set(meta["labels"]) - {*m.labels("broker"), "pod-template-hash"}):
-            raise Refused("the broker Service selects a foreign pod")
+                set(meta["labels"]) - {*m.labels(role), "pod-template-hash"}):
+            raise Refused(f"the {role} Service selects a foreign pod")
         if not meta.get("deletionTimestamp") and any(
             c["type"] == "Ready" and c["status"] == "True" for c in pod.get("status", {}).get("conditions", [])
         ):
             found.append(meta["name"])
     if len(found) > 1:
-        raise Refused("the broker Service selects several ready pods")
+        raise Refused(f"the {role} Service selects several ready pods")
     return found[0] if found else None
 
 
@@ -162,7 +171,7 @@ class Queue:
             else:
                 if not self.files:
                     raise Refused(f"cannot adopt {identity[1]}/{identity[2]} without an installation")
-                action = "keep" if compatible(previous, obj) else "update"
+                action = reconcile_action(previous, obj)
                 self.current[identity] = previous
             self.actions[identity] = action
         self.broker = self.current.get(("deployments.apps", cells.platform, m.BROKER))
@@ -190,6 +199,9 @@ class Queue:
         if not apply:
             print("Dry run. No changes made.")
             return
+        source_only = set(self.actions.values()) - {"keep"} == {"annotate"}
+        if source_only:
+            self.status()  # Verify the existing stream and consumer without provisioning either.
         if not self.files:
             material = credentials(self.cells)
             self.cluster.patch(self.source, {"op": "add", "path": f"/data/{BUNDLE}", "value": encode(json.dumps(material).encode())})
@@ -203,11 +215,17 @@ class Queue:
                 self.cluster.patch(self.current[identity], *[
                     {"op": "add", "path": f"/{field}", "value": obj[field]} for field in ("data", "binaryData")
                 ])
-            if obj["kind"] == "Deployment":
+            elif action == "annotate":
+                previous = self.current[identity]
+                self.cluster.patch(previous, *[
+                    {"op": "add", "path": "/metadata/annotations/" + k.replace("/", "~1"), "value": v}
+                    for k, v in m.CLIENT_SOURCE.items() if k not in previous["metadata"]["annotations"]
+                ])
+            if obj["kind"] == "Deployment" and not source_only:
                 self.broker = self.cluster.get(*identity)
                 self.pod = wait_for("the receipt broker", lambda: broker_pod(self.cluster, self.cells, self.broker))
                 wait_for("broker TLS and the exact stream and consumer configuration", self.provision, timeout=30)
-        print("Private broker provisioned. Check the next full catalogue import with just verify-queue.")
+        print("Check the next full catalogue import with just verify-queue.")
 
     def provision(self):
         # A running container can precede a listening TLS socket or JetStream
@@ -245,6 +263,8 @@ class Queue:
         return counts
 
     def remove(self, apply, storage):
+        if any(self.cluster.get(*key(obj)) for obj in m.runner(self.cells)):
+            raise Refused("withdraw the receipt runner before removing the queue")
         active = [obj for obj in self.current.values() if obj["kind"] != PVC]
         if not active:
             if storage and self.current:
@@ -288,7 +308,7 @@ class Queue:
                 current.get("spec") != previous.get("spec") or current.get("data") != previous.get("data") or
                 current.get("binaryData") != previous.get("binaryData")):
             raise Refused("receipt resource changed during removal")
-        compatible(current, next(obj for obj in self.items if key(obj) == key(previous)))
+        reconcile_action(current, next(obj for obj in self.items if key(obj) == key(previous)))
         self.cluster.delete(current)
 
     def publish(self, request_id):

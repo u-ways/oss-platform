@@ -2,14 +2,19 @@ import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactN
 import { bounded, connect, type Connection, type Read, type Reading } from './access'
 import { kinds, listing, type Directory } from './catalogue'
 import { usePreferences, type Preferences } from './personal'
+import { sendReceipt, type Example, type Outcome, type SendReceipt } from './receiptRun'
 import type { Registry } from './registry'
 
-type Draft = { preview?: { account: string, team: string, name: string } }
+type Draft = {
+  preview?: { account: string, team: string, name: string }
+  receipt?: { account: string, example: Example, result?: Outcome }
+}
 
 export type PageData = {
   account: string
   draft: Draft
   read: Read
+  tryReceipt: SendReceipt
   directory: Directory
   registry: Registry
   preferences: Preferences
@@ -54,13 +59,14 @@ type SessionProps = {
 // A change of scope must clear the previous render before waiting for any new read.
 export function Session(props: SessionProps) {
   const [version, setVersion] = useState(0)
-  // Keep only valid setup input across a same-page access check, for example
-  // when the developer switches back from the guide. Never persist a draft.
+  // Keep valid previews and synthetic receipts in memory across a same-page
+  // access check. Each view restores its draft only after fresh signed-in reads.
   const draft = useMemo<Draft>(() => ({}), [props.connection, props.location])
   const retry = useCallback(() => setVersion(value => value + 1), [])
   useEffect(() => {
     const unsubscribe = props.subscribe(() => {
       delete draft.preview
+      delete draft.receipt
       retry()
     })
     const restore = (event: PageTransitionEvent) => { if (event.persisted) retry() }
@@ -92,16 +98,18 @@ export function Session(props: SessionProps) {
 type ActiveSession = SessionProps & { draft: Draft, retry(): void }
 
 function Account(props: ActiveSession) {
-  const { connection, retry } = props
+  const { connection, retry, draft } = props
   const [resolved, setResolved] = useState<{ account?: string, connection: Connection }>()
   useEffect(() => {
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
     bounded(connection.identity(), signal).catch(() => undefined).then(account => {
-      if (!controller.signal.aborted) setResolved({ account, connection })
+      if (controller.signal.aborted) return
+      if (draft.receipt?.account !== account) delete draft.receipt
+      setResolved({ account, connection })
     })
     return () => controller.abort()
-  }, [connection])
+  }, [connection, draft])
   const active = resolved?.connection === connection
   const account = active && resolved.account
   if (!account) return <Status result={{ state: !active ? 'loading' : account === '' ? 'denied' : 'unavailable' }}
@@ -125,9 +133,10 @@ function SignedIn({ connection, retry, children, registry, account, draft }: Act
     return () => controller.abort()
   }, [account, read])
   const preferences = usePreferences(account, connection, read)
+  const tryReceipt: SendReceipt = (message, signal) => sendReceipt(connection, account, retry, message, signal)
   return <>
     {preferences.saveError && <p className="osp-alert" role="alert">Could not save your favourites. Try again.</p>}
     {preferences.historyError && <p className="osp-alert" role="alert">Visit history is unavailable. Check browser storage.</p>}
-    {children({ read, registry, directory, retry, account, preferences, draft })}
+    {children({ read, tryReceipt, registry, directory, retry, account, preferences, draft })}
   </>
 }
