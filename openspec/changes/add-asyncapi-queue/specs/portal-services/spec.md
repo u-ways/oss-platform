@@ -53,3 +53,9 @@ journey, honour caller visibility and separate documentation from runtime eviden
 
 - **WHEN** the developer returns to the existing smoke API
 - **THEN** its HTTP operations, observed route checks, definition and native Try Out still work
+
+#### Scenario: Enforce access to the receipt contract at the catalogue
+
+- **WHEN** the caller lacks access to the publishing Component
+- **THEN** neither a catalogue listing nor an individual read returns the receipt API
+- **AND** the visibility of other APIs is unchanged

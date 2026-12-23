@@ -91,3 +91,40 @@ rollback with explicit handling of pending work and storage. Prove an unchanged
 second install. Exercise offline happy and failure cases, then the real broker
 and compiled browser journeys. Record separately what was demonstrated in the
 lab. Retain the existing stock portal restore path.
+
+## Pinned integration findings
+
+At OpenChoreo 1.3.3 the [project binding controller](https://github.com/openchoreo/openchoreo/blob/v1.3.3/internal/controller/projectreleasebinding/controller_render.go#L175-L199)
+sets the cell identity labels. Match the two project and environment UIDs,
+the team and the binding's actual namespace. A [workload resource reference](https://github.com/openchoreo/openchoreo/blob/v1.3.3/api/v1alpha1/workload_types.go#L162-L229)
+cannot grant access to another team's broker. Use registered Components
+with automatic deployment off and separate operator-owned Kubernetes
+resources. A standalone claim survives broker replacement. Keep the two
+client Workloads endpoint-free. Do not give the broker pod OpenChoreo's
+component label, which admits Prometheus in this project type. The
+[existing cell check](../../../scripts/team-tenancy/verify_teams.py)
+rejects any additional grant. Compare this one by scope and content without
+changing the project type. [NetworkPolicy allows are additive](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
+
+The pinned [catalogue capability list](https://github.com/openchoreo/backstage-plugins/blob/6d09816f163d0455164ba72cf16054da37ed541f/plugins/openchoreo-common/src/permissions.ts#L1396-L1423)
+omits APIs. The [rule](https://github.com/openchoreo/backstage-plugins/blob/6d09816f163d0455164ba72cf16054da37ed541f/plugins/permission-backend-module-openchoreo-policy/src/rules/matchesCatalogEntityCapability.ts#L367-L486)
+allows other kinds both in individual decisions and in search. A file location
+alone would expose the definition to other signed-in users. Scope the new
+API to the publisher's component read at both entry points of the enhanced
+backend. Leave other APIs alone. Add the reviewed definition on the provider's
+full import only with the intended registrations. Emit relationship pairs
+from that API in a catalogue processor so removing the API removes its edges
+and ordinary component updates never overwrite them. Preserve the stock
+image, settings, sign-in, locations and the existing image-only rollback.
+
+Use the [ADR 006](../../../docs/adr/006-keep-platform-credentials-out-of-the-workload-secret-store.md)
+source Secret for an optional TLS file set. The core install runs before cells
+exist. Map each role in the core credentials file and derive only those files
+in the delegated queue recipe after verifying both live cell identities. Bind
+the set to namespace, project and environment UIDs because the same cell names
+can recur after deletion. Keep the operator identity out of both projects.
+
+The pinned [Backstage chart](https://github.com/openchoreo/openchoreo/blob/v1.3.3/install/helm/openchoreo-control-plane/templates/backstage/deployment.yaml#L293-L300)
+uses an emptyDir for SQLite with this repository's values. Switching to stock
+rebuilds the catalogue from its normal inputs. Only the enhanced image includes
+the extra processor, receipt definition and restricted read policy.

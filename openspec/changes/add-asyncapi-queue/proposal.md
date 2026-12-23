@@ -27,6 +27,8 @@ no incoming HTTP endpoint at all.
 
 - `portal-services` adds an application-owned AsyncAPI contract and a read-only
   message view to the existing signed-in catalogue and service journey.
+- `team-tenancy` verification recognises the exact operator-owned broker
+  grant. The project type, default deny and teams' permissions stay unchanged.
 
 ## Impact and limits
 
