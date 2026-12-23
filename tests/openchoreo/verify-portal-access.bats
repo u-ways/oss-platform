@@ -11,14 +11,23 @@ setup() {
   mkdir -p "$COPY/scripts/lib" "$COPY/scripts/openchoreo" "$COPY/scripts/foundation"
   cp "$REPO_ROOT/scripts/lib/common.sh" "$REPO_ROOT/scripts/lib/delegate.sh" "$REPO_ROOT/scripts/lib/report.sh" "$COPY/scripts/lib/"
   cp "$REPO_ROOT/scripts/openchoreo/verify-portal-access.sh" "$COPY/scripts/openchoreo/"
-  # Closing the fake also kills its sleep: an orphaned sleep would hold bats' output open for 30 s.
-  printf '#!/usr/bin/env bash\necho "open-tunnels $*" >>"%s"\ntrap "kill \\$! 2>/dev/null; echo tunnel-closed >>%s; exit 0" TERM\nsleep 30 & wait\n' "$CALLS" "$CALLS" \
-    >"$COPY/scripts/foundation/open-tunnels.sh"
+  # The tunnel and curl run concurrently. Keep their writes separate and
+  # report readiness only after the fake can handle shutdown.
+  export TUNNEL_LOG="$BATS_TEST_TMPDIR/tunnel.log"
+  cat >"$COPY/scripts/foundation/open-tunnels.sh" <<'TUNNEL'
+#!/usr/bin/env bash
+sleep 30 &
+child=$!
+trap 'kill "$child" 2>/dev/null; echo tunnel-closed >>"$TUNNEL_LOG"; exit 0' TERM
+echo "open-tunnels $*" >>"$TUNNEL_LOG"
+wait "$child"
+TUNNEL
   chmod +x "$COPY/scripts/foundation/open-tunnels.sh"
   fake hostname
   export OC_TUNNEL_WAIT=5
   export REDIRECT='http://thunder.openchoreo.localhost:8180/oauth2/authorize?response_type=code&redirect_uri=http%3A%2F%2Fopenchoreo.localhost%3A8180%2Fapi%2Fauth%2Fopenchoreo-auth%2Fhandler%2Fframe&scope=openid&client_id=openchoreo-backstage-client'
-  fake curl 'url="${*: -1}"
+  fake curl '[[ -s "$TUNNEL_LOG" ]] || exit 7
+url="${*: -1}"
 case "$url" in
   *"/api/auth/openchoreo-auth/start"*) printf %s "$REDIRECT" ;;
   *"/.well-known/openid-configuration") printf "{\"issuer\":\"%s\"}" "${FAKE_ISSUER:-http://thunder.openchoreo.localhost:8180}" ;;
@@ -30,8 +39,8 @@ esac'
   run "$COPY/scripts/openchoreo/verify-portal-access.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"PASS portal"*"PASS sign-in-redirect"*"PASS issuer"*"PASS observer"* ]]
-  grep -q '^open-tunnels openchoreo observer$' "$CALLS"
-  grep -q '^tunnel-closed$' "$CALLS"
+  grep -q '^open-tunnels openchoreo observer$' "$TUNNEL_LOG"
+  grep -q '^tunnel-closed$' "$TUNNEL_LOG"
 }
 
 @test "a redirect with another redirect_uri fails" {
@@ -39,7 +48,7 @@ esac'
   run "$COPY/scripts/openchoreo/verify-portal-access.sh"
   [ "$status" -ne 0 ]
   [[ "$output" == *"FAIL sign-in-redirect: the sign-in redirect does not carry redirect_uri=http://openchoreo.localhost:8180/api/auth/openchoreo-auth/handler/frame"* ]]
-  grep -q '^tunnel-closed$' "$CALLS"
+  grep -q '^tunnel-closed$' "$TUNNEL_LOG"
 }
 
 @test "a wrong issuer fails" {
@@ -54,5 +63,5 @@ esac'
   run "$COPY/scripts/openchoreo/verify-portal-access.sh"
   [ "$status" -ne 0 ]
   [[ "$output" == *'run `just verify-portal-access` on the workstation'* ]]
-  run ! grep -q '^open-tunnels' "$CALLS"
+  run ! grep -q '^open-tunnels' "$TUNNEL_LOG"
 }
