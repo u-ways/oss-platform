@@ -107,26 +107,30 @@ def dependants(cluster, cells, withdrawing=None):
 
 
 def broker_pod(cluster, cells, deployment):
+    return managed_pod(cluster, cells.platform, "broker", deployment)
+
+
+def managed_pod(cluster, namespace, role, deployment):
     def controlled(obj, parent):
         return bool(parent) and any(owner.get("controller") and owner["uid"] == parent["metadata"]["uid"]
                                     for owner in obj["metadata"].get("ownerReferences", []))
 
     found = []
-    for pod in cluster.listing("pods", cells.platform):
+    for pod in cluster.listing("pods", namespace):
         meta = pod["metadata"]
-        if not m.labels("broker").items() <= meta.get("labels", {}).items():
+        if not m.labels(role).items() <= meta.get("labels", {}).items():
             continue
         owners = [o for o in meta.get("ownerReferences", []) if o["kind"] == "ReplicaSet" and o.get("controller")]
-        rs = cluster.get("replicasets.apps", cells.platform, owners[0]["name"]) if len(owners) == 1 else None
+        rs = cluster.get("replicasets.apps", namespace, owners[0]["name"]) if len(owners) == 1 else None
         if (not controlled(pod, rs) or not controlled(rs, deployment) or
-                set(meta["labels"]) - {*m.labels("broker"), "pod-template-hash"}):
-            raise Refused("the broker Service selects a foreign pod")
+                set(meta["labels"]) - {*m.labels(role), "pod-template-hash"}):
+            raise Refused(f"the {role} Service selects a foreign pod")
         if not meta.get("deletionTimestamp") and any(
             c["type"] == "Ready" and c["status"] == "True" for c in pod.get("status", {}).get("conditions", [])
         ):
             found.append(meta["name"])
     if len(found) > 1:
-        raise Refused("the broker Service selects several ready pods")
+        raise Refused(f"the {role} Service selects several ready pods")
     return found[0] if found else None
 
 
@@ -245,6 +249,8 @@ class Queue:
         return counts
 
     def remove(self, apply, storage):
+        if any(self.cluster.get(*key(obj)) for obj in m.runner(self.cells)):
+            raise Refused("withdraw the receipt runner before removing the queue")
         active = [obj for obj in self.current.values() if obj["kind"] != PVC]
         if not active:
             if storage and self.current:

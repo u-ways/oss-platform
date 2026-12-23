@@ -376,7 +376,7 @@ of ours builds, so they do not apply. The namespace is on no exemption list.
 | `cell-labels` | every cell has OpenChoreo's labels with the right values and `oss-platform.dev/team` |
 | `cell-quota` | every cell's ResourceQuota equals the team's per-cell quota |
 | `cell-limits` | every cell has the LimitRange |
-| `cell-netpol` | every cell has `deny-ingress-by-default` and `allow-prometheus-scrape`, plus only component policies and the optional exact receipt grant in Platform development |
+| `cell-netpol` | every cell has `deny-ingress-by-default` and `allow-prometheus-scrape`, plus only component policies, the optional receipt grant in Platform development and the optional Backstage runner policy in Payments development |
 | `team-objects-quota` | `team-objects` holds the team's `projects` and `components` limits |
 | `agent-quota-rbac` | the data-plane agent may create ResourceQuotas and LimitRanges in a team cell |
 | `access-bindings` | every access binding has exactly the team shape |

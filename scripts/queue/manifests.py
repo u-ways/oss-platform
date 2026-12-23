@@ -253,3 +253,85 @@ def render(cells: Cells, credentials: dict[str, dict[str, str]]) -> list[Doc]:
         "template": {"metadata": {"labels": labels("broker")}, "spec": _pod("broker", cells)},
     }))
     return items + registrations(cells)
+
+
+RUNNER = "receipt-try-out"
+CONTROL = "openchoreo-control-plane"
+BACKSTAGE = {
+    "app.kubernetes.io/component": "backstage", "app.kubernetes.io/instance": CONTROL,
+    "app.kubernetes.io/name": CONTROL, "openchoreo.dev/plane": "controlplane",
+}
+
+
+def runner_policy(cells: Cells) -> Doc:
+    return _object("NetworkPolicy", cells.payments, RUNNER, spec={
+        "podSelector": {"matchLabels": labels("runner")}, "policyTypes": ["Ingress", "Egress"],
+        "ingress": [{
+            "from": [{"namespaceSelector": {"matchLabels": {NS_NAME: CONTROL, MANAGED: "oss-platform"}},
+                      "podSelector": {"matchLabels": BACKSTAGE}}],
+            "ports": [{"port": 8080, "protocol": "TCP"}],
+        }],
+    })
+
+
+def check_runner_policies(cells: Cells, policies: list[Doc]) -> None:
+    expected = runner_policy(cells)
+    pod = {**labels("runner"), "pod-template-hash": ""}
+    default_deny = False
+    for policy in policies:
+        meta, spec = policy["metadata"], policy["spec"]
+        if meta["namespace"] != cells.payments or meta.get("deletionTimestamp"):
+            raise ValueError("unexpected or terminating Payments network policy")
+        if meta["name"] == "deny-ingress-by-default":
+            default_deny = spec == {"podSelector": {}, "policyTypes": ["Ingress"]}
+        elif meta["name"] == RUNNER:
+            if meta.get("labels") != expected["metadata"]["labels"] or spec != expected["spec"]:
+                raise ValueError("unexpected receipt runner policy")
+        elif (spec.get("ingress") or spec.get("egress")) and _may_select(spec["podSelector"], pod):
+            raise ValueError("an additional policy may grant access to or from the receipt runner")
+    if not default_deny:
+        raise ValueError("expected deny-ingress-by-default in Payments")
+
+
+def runner(cells: Cells) -> list[Doc]:
+    """Keep Try Out off the shared channel and the application volume, even on restart."""
+    app = ROOT / "examples/payments-receipts"
+    data = {name: (app / name).read_text() for name in ("receipt.py", "contract.py", "asyncapi.yaml")}
+    data.update({name: (ROOT / "platform/queue" / name).read_text() for name in ("try_out.py", "try-out.conf")})
+    binary = {"nats.whl": base64.b64encode((ROOT / ".tools/queue/nats.whl").read_bytes()).decode("ascii")}
+    ns = cells.payments
+    selector = labels("runner")
+    port = {"name": "http", "port": 8080, "targetPort": 8080, "protocol": "TCP"}
+    common = {
+        "imagePullPolicy": "IfNotPresent",
+        "resources": {"requests": {"cpu": "20m", "memory": "64Mi"}, "limits": {"cpu": "500m", "memory": "256Mi"}},
+        "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True, "capabilities": {"drop": ["ALL"]}},
+        "volumeMounts": [{"name": "app", "mountPath": "/app", "readOnly": True}, {"name": "scratch", "mountPath": "/tmp"}],
+    }
+    pod = {
+        "automountServiceAccountToken": False, "enableServiceLinks": False,
+        "securityContext": {
+            "runAsNonRoot": True, "runAsUser": 65532, "runAsGroup": 65532, "fsGroup": 65532, "seccompProfile": {"type": "RuntimeDefault"},
+        },
+        "volumes": [{"name": "app", "configMap": {"name": RUNNER}},
+                    {"name": "scratch", "emptyDir": {"medium": "Memory", "sizeLimit": "16Mi"}}],
+        "containers": [
+            {**common, "name": "nats", "image": os.environ["NATS_IMAGE"], "args": ["-c", "/app/try-out.conf"]},
+            {**common, "name": "adapter", "image": os.environ["TEAMS_CONTROLLER_IMAGE"],
+             "command": ["python3", "-B", "/app/try_out.py"], "env": [{"name": "PYTHONPATH", "value": "/app/nats.whl"}],
+             "ports": [{"containerPort": 8080, "name": "http", "protocol": "TCP"}],
+             "readinessProbe": {"httpGet": {"path": "/health", "port": 8080}, "periodSeconds": 5, "timeoutSeconds": 3}},
+        ],
+    }
+    return [
+        runner_policy(cells),
+        _object("ConfigMap", ns, RUNNER, data=data, binaryData=binary, immutable=True),
+        _object("Deployment", ns, RUNNER, spec={
+            "replicas": 1, "strategy": {"type": "Recreate"}, "selector": {"matchLabels": selector},
+            "template": {"metadata": {"labels": selector}, "spec": pod},
+        }),
+        _object("Service", ns, RUNNER, spec={"type": "ClusterIP", "selector": selector, "ports": [port]}),
+        _object("Service", CONTROL, RUNNER, spec={
+            "type": "ExternalName", "externalName": f"{RUNNER}.{ns}.svc.cluster.local", "ports": [port],
+        }),
+    ]

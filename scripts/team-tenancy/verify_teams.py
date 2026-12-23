@@ -398,12 +398,15 @@ class Verify:
                 if pname in ("deny-ingress-by-default", "allow-prometheus-scrape"):
                     continue
                 labels = p["metadata"].get("labels") or {}
-                if pname == queue.BROKER or labels.get(queue.MANAGED) == queue.MANAGER:
+                if pname in (queue.BROKER, queue.RUNNER) or labels.get(queue.MANAGED) == queue.MANAGER:
                     try:
                         cells = queue.discover(lambda resource, ns, key: kget(resource, key, ns), klist)
-                        if pname != queue.BROKER or cells.platform != name:
+                        if pname == queue.BROKER and cells.platform == name:
+                            queue.check_policies(cells, list(policies.values()))
+                        elif pname == queue.RUNNER and cells.payments == name:
+                            queue.check_runner_policies(cells, list(policies.values()))
+                        else:
                             raise ValueError("unexpected receipt queue policy")
-                        queue.check_policies(cells, list(policies.values()))
                     except ValueError as err:
                         problems.append(f"{name}: {err}")
                     continue
