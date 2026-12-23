@@ -1,16 +1,16 @@
 ## 1. Build the service views
 
-- [ ] 1.1 Add the scoped overview with fixture tests for owner and build links, missing
+- [x] 1.1 Add the scoped overview with fixture tests for owner and build links, missing
   catalogue metadata, denied reads and a changed selection. Run `just check`.
-- [ ] 1.2 Compare bound releases with tests for a schema-only change, configuration
+- [x] 1.2 Compare bound releases with tests for a schema-only change, configuration
   redaction, an unbound environment and a parked Deployment. Run `just check`.
-- [ ] 1.3 Add the API explorer and test the gateway prefix, authentication examples,
+- [x] 1.3 Add the API explorer and test the gateway prefix, authentication examples,
   missing schemas and unsafe destinations without network access. Run `just check`.
-- [ ] 1.4 Add the service timeline with tests for correlated events, incomplete history
+- [x] 1.4 Add the service timeline with tests for correlated events, incomplete history
   and unknown actors. Run `just check`.
 
 ## 2. Verify the service journey
 
-- [ ] 2.1 Document the views in `docs/portal-services.md`. Exercise the module through
+- [x] 2.1 Document the views in `docs/portal-services.md`. Exercise the module through
   the shared shell contract with fixtures for two teams, checking context and links
   across all four views. Run `just check`.
