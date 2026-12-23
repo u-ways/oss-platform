@@ -55,6 +55,11 @@ the comparison with Git unavailable. The OpenChoreo evidence remains visible.
 
 ## Copy an API example
 
+For [Payment receipts](queue.md), **API examples** shows the application
+contract and a copyable synthetic JSON request. Expand the payload schema or
+open the original AsyncAPI file. A queue client needs no incoming endpoint,
+observed route or Try Out action.
+
 Choose an endpoint if there are several. Expand an operation to review its parameters
 and authentication. **Copy example** copies a curl command. If the clipboard is
 blocked, use your copy shortcut on the selected text. Review the command locally

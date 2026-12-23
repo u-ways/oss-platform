@@ -156,6 +156,10 @@ release has been corrected.
 
 ## Follow a resource
 
+For the [Payments example](queue.md), **Declared messaging** links the
+publisher and worker to the same API and the Platform broker where visible.
+These are catalogue relationships. To check delivery, use the operator proof.
+
 Open **Architecture**. Expand an endpoint under **Declared** and follow its route.
 Under **Observed**, expand a reference to see its source. Choose **Inspect** for
 the matching target or the source itself. The diagnostics panel keeps the service
