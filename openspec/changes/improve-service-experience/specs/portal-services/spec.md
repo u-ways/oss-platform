@@ -127,3 +127,12 @@ credentials, request bodies and release selections out of external requests.
   audit events or build status cannot be read
 - **THEN** the history still shows the dated records with their sources, leaves
   unknown actions and actors unassigned and makes the gap visible
+
+#### Scenario: Corroborate the public production target
+
+- **WHEN** a caller with verified production access opens the comparison for an
+  approved public service with a reviewed production record
+- **THEN** the portal reads the public record at a specific revision, checks the
+  binding identity and compares its dated target with the selected production binding
+- **AND** an inaccessible, malformed or inconsistent Git record leaves the other
+  history intact and cannot expose any override values

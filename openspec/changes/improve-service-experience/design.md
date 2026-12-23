@@ -58,3 +58,13 @@ repository, component and workflow tuple for browser access to public workflow r
 The first mapping is [Payments CI](https://github.com/u-ways/osp-smoke-api/blob/c515bbd90da60f870fb310b3e4a933014a309955/.github/workflows/CI.yml).
 Match full commits locally to avoid sending release identities. Never forward the
 portal session. For other repositories and rate limits retain verified Actions links.
+
+Read the reviewed public production file at the latest main commit for that path.
+Validate the object kind, namespace, owner, name and environment. Project only its
+target release and Git timestamp. A copy embedded at build time would become stale.
+Keep public paths fixed in the reviewed mapping and check caller access first.
+
+The gateway can reject the dedicated metrics match while serving the application.
+The pinned [kgateway translator](https://github.com/kgateway-dev/kgateway/blob/c2af2887b3c54cb00cb999711c2200cbb892fc60/pkg/kgateway/translator/irtranslator/route.go#L266-L340)
+reports replacements per match. Require the exact rejected metrics pattern and
+a separate valid serving rule for that exception. Other rejections remain blocked.
