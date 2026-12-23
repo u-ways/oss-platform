@@ -53,7 +53,7 @@ test('the compiled HTTP console restricts the actual Swagger request to developm
     await operation.locator('.opblock-summary-control').click()
     await operation.locator('button.execute').waitFor()
     assert.equal(await page.locator('.swagger-ui .models:visible, .swagger-ui .info:visible').count(), 0)
-    await operation.locator('.responses-wrapper').waitFor({ state: 'attached' })
+    await operation.locator('.responses-inner > .responses-table select option').first().waitFor({ state: 'attached' })
     assert.equal(await operation.locator('.responses-inner > .responses-table:visible').count(), 0)
     assert.equal(await page.locator('html').getAttribute('data-outbound'), null)
     await operation.locator('button.execute').click()

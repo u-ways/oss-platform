@@ -8,7 +8,10 @@ import { broker, receiptComponent, receiptWorkload, selectedClient } from './rec
 
 const openApi = JSON.stringify({
   openapi: '3.0.0', info: { title: 'Example', version: '1' },
-  paths: { '/health': { get: { responses: { 200: { description: 'Healthy' } } } } },
+  paths: { '/health': { get: { responses: { 200: {
+    description: 'Healthy',
+    content: { 'application/json': { schema: { type: 'object', properties: { status: { type: 'string' } } } } },
+  } } } } },
 })
 
 // Exercise the actual Backstage bundle, including the native sign-in and catalogue

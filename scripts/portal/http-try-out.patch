@@ -68,7 +68,7 @@
 +    // headers, request URL and any response content type selector.
 +    '& .swagger-ui .scheme-container, & .swagger-ui .information-container': { display: 'none' },
 +    '& .responses-wrapper > .opblock-section-header:not(:has(label))': { display: 'none' },
-+    '& .responses-inner > .responses-table:not(:has(select))': { display: 'none' },
++    '& .responses-inner > .responses-table:not(:has(select option:nth-child(2)))': { display: 'none' },
 +    '& .responses-inner > div > h4:last-child': { display: 'none' },
 +  },
 +});

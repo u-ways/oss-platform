@@ -1,17 +1,35 @@
 ## 1. Presentation
 
-- [ ] 1.1 Render a visual Definition with source on demand, a native Try Out
+- [x] 1.1 Render a visual Definition with source on demand, a native Try Out
   tab and keyboard-accessible transitions. Preserve the HTTP and ownership journeys.
-- [ ] 1.2 Validate editable synthetic inputs, show the development target and
+- [x] 1.2 Validate editable synthetic inputs, show the development target and
   distinguish acceptance, errors and uncertain results. Test sharing and resets.
 
 ## 2. Execution
 
-- [ ] 2.1 Provide an authorised development-only execution path for the reviewed
+- [x] 2.1 Provide an authorised development-only execution path for the reviewed
   receipt. Test identity, destination, validation and bounded error responses.
-- [ ] 2.2 Exercise a real synthetic request and prove unrelated work is untouched.
+- [x] 2.2 Exercise a real synthetic request and prove unrelated work is untouched.
 
 ## 3. Acceptance
 
-- [ ] 3.1 Verify the integrated and compiled browser paths, document the
+- [x] 3.1 Verify the integrated and compiled browser paths, document the
   developer and operator journeys, and run strict OpenSpec and just check.
+
+## 4. Native HTTP console
+
+- [x] 4.1 Fix the native HTTP consoles to the verified development route.
+  Test alternate server declarations, redirects and unavailable development deployments.
+
+## 5. Private runner
+
+- [x] 5.1 Isolate the development runner, guard installation and removal, and
+  verify the network peer, catalogue and application contract.
+- [x] 5.2 Prove a real delivery and correlated result against a disposable
+  broker. Exercise malformed, unavailable and conflicting requests.
+
+## 6. Give the API tabs distinct roles
+
+- [x] 6.1 Show purpose and ownership on Overview, a visual reference and the
+  exact source on Definition, and development execution on Try Out for both
+  API types. Check keyboard access, navigation, tab switches and absent data.

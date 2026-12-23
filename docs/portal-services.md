@@ -212,6 +212,7 @@ internal. No authenticated example was executed.
 In the enhanced Try Out preview, executing `GET /health` from Swagger
 returned HTTP 200 on the verified Payments development route. Sending one
 synthetic receipt from the signed-in AsyncAPI tab returned **Processed**
-with sequence 1. The shared queue reported zero stored, pending or
+with sequence 1 and a second run after the tab changes returned sequence 2.
+The shared queue reported zero stored, pending or
 unacknowledged messages before and after the test. The GraphQL checks use
 fixtures. There is no GraphQL deployment in this example.
