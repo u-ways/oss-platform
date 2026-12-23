@@ -6,7 +6,17 @@ import type { Investigation } from './read'
 function revisionOf(hash: string, rollout: Resource, nodes: Resource[]) {
   const set = one(nodes.filter(node => node.kind === 'ReplicaSet' &&
     node.hash === hash && parentOf(node, 'Rollout', nodes) === rollout))
-  if (!set) return { hash }
+  if (!set) {
+    // A reduced tree may omit the Rollout's ReplicaSets. Never override
+    // ambiguous ownership or evidence that a different revision is active.
+    const ready = rollout.progress?.stableReady
+    if (ready !== undefined && hash === rollout.progress?.stable &&
+        !nodes.some(node => node.kind === 'ReplicaSet' && (node.hash === hash ||
+          (parentOf(node, 'Rollout', nodes) === rollout && node.replicas !== 0)))) {
+      return { hash, ready, fromRollout: true }
+    }
+    return { hash }
+  }
 
   const pods = nodes.filter(node => node.kind === 'Pod' && parentOf(node, 'ReplicaSet', nodes) === set)
   const active = pods.filter(pod => !pod.terminating)

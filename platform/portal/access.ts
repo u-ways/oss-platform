@@ -1,3 +1,5 @@
+import type { PortalContext } from './contract'
+
 export type Fields = Record<string, unknown>
 export type Failure = 'denied' | 'empty' | 'unavailable'
 export type Reading<T> =
@@ -35,7 +37,7 @@ export function failure(error: unknown): { state: Failure } {
 // never the discovery service, credentials, fetch API or a caller-supplied URL.
 const endpoints = [
   'entities/by-query', 'platform-resource/definition', 'workload', 'release-bindings',
-  'component-release', 'resourcetree', 'resource-events', 'evaluate-with-context', 'multiget',
+  'component-release', 'component-releases', 'resourcetree', 'resource-events', 'evaluate-with-context', 'multiget', 'metrics',
 ] as const
 export type Read = (endpoint: typeof endpoints[number], query: Record<string, string>,
                     signal: AbortSignal) => Promise<unknown>
@@ -44,6 +46,7 @@ export type Connection = {
   identity(): Promise<string>
   discover(plugin: 'catalog' | 'openchoreo' | 'permission' | 'user-settings'): Promise<string>
   fetch(url: string, options: RequestInit): Promise<Response>
+  metrics?(scope: PortalContext, start: string, end: string): Promise<unknown>
 }
 
 // Discovery and session APIs may do their own asynchronous work before the
@@ -87,6 +90,35 @@ export function connect(connection: Connection, account: string, invalidate: () 
   return async (endpoint, query, parent) => {
     if (!endpoints.includes(endpoint)) throw new ReadError()
     const signal = AbortSignal.any([parent, AbortSignal.timeout(12000)])
+    if (endpoint === 'metrics') {
+      const { namespace, component, project, environment } = query
+      if (!connection.metrics || ![namespace, component, project, environment].every(identifier)) throw new ReadError()
+      await check(signal)
+      const end = Date.now()
+      const start = end - 600_000
+      try {
+        const result = fields(await bounded(connection.metrics({ namespace, component, project, environment },
+          new Date(start).toISOString(), new Date(end).toISOString()), signal))
+        const samples = (key: string) => {
+          const series = fields(result[key])[key]
+          if (!Array.isArray(series) || series.length > 100) throw new ReadError()
+          return series.flatMap(raw => {
+            const point = fields(raw)
+            const time = timestamp(point.timestamp)
+            const value = point.value
+            return time && Date.parse(time) >= start && Date.parse(time) <= end &&
+              typeof value === 'number' && Number.isFinite(value) && value >= 0
+              ? [{ timestamp: time, value }] : []
+          })
+        }
+        const cpuUsage = samples('cpuUsage')
+        const memoryUsage = samples('memoryUsage')
+        if (!cpuUsage.length && !memoryUsage.length) throw new ReadError('empty')
+        return { cpuUsage: { cpuUsage }, memoryUsage: { memoryUsage } }
+      } finally {
+        await check(signal)
+      }
+    }
     const permission = endpoint === 'evaluate-with-context'
     const plugin = permission ? 'permission' : endpoint === 'multiget' ? 'user-settings'
       : endpoint === 'entities/by-query' ? 'catalog' : 'openchoreo'

@@ -109,10 +109,41 @@ test('the host denies unknown scope and identifies unsupported sources before se
   for (const other of [partner, { ...scope, project: 'other' }, { ...scope, environment: 'hidden' }]) {
     assert.deepEqual(await host.read('component', other, signal), { state: 'denied' })
   }
-  for (const source of ['metrics', 'builds', 'history'] as const) {
-    assert.deepEqual(await host.read(source, scope, signal), { state: 'unavailable' })
-  }
+  assert.deepEqual(await host.read('requests', scope, signal), { state: 'unavailable' })
+  assert.deepEqual(await host.read('metrics', scope, signal), { state: 'denied' })
+  for (const source of ['builds', 'history'] as const)
+    assert.deepEqual(await host.read(source, partner, signal), { state: 'denied' })
   assert.equal(calls, 0)
+})
+
+test('the caller can only query Observer for the selected environment and a ten-minute window', async () => {
+  let user = 'one'
+  let calls = 0
+  let sample = ''
+  const connection: Connection = {
+    origin: 'https://portal.test', identity: async () => user, discover: async () => assert.fail(),
+    fetch: async () => assert.fail(),
+    async metrics(context, start, end) {
+      calls++
+      assert.deepEqual(context, scope)
+      assert.equal(Date.parse(end) - Date.parse(start), 600_000)
+      sample = end
+      return { cpuUsage: { cpuUsage: [
+        { timestamp: observedAt, value: 9 }, { timestamp: end, value: 0, private: 'discard' },
+      ] }, memoryUsage: { memoryUsage: [{ timestamp: end, value: -1 }] } }
+    },
+  }
+  const read = connect(connection, user, () => {})
+  const host = createHost(read, current, registry, scope, allowed, { metrics: true })
+  assert.deepEqual(await host.read('metrics', { ...scope, environment: 'development' }, signal), { state: 'denied' })
+  assert.equal(calls, 0)
+  const usage = await host.read('metrics', scope, signal)
+  assert.ok('data' in usage)
+  assert.deepEqual(usage.data, { cpuUsage: { cpuUsage: [{ timestamp: sample, value: 0 }] }, memoryUsage: { memoryUsage: [] } })
+  connection.metrics = async () => ({ cpuUsage: { cpuUsage: [] }, memoryUsage: { memoryUsage: [] } })
+  assert.deepEqual(await host.read('metrics', scope, signal), { state: 'empty' })
+  connection.metrics = async () => { user = 'two'; return {} }
+  assert.deepEqual(await host.read('metrics', scope, signal), { state: 'denied' })
 })
 
 test('binding comparison sends only names and validated external routes, never env values or denial messages', async () => {
@@ -312,6 +343,59 @@ test('only a current accepted serving rule for the registered gateway produces a
   const verified = await result([route(host, prefix, 4, scope.component)])
   assert.ok('data' in verified)
   assert.deepEqual(verified.data, [{ endpoint: 'http', scheme: 'http', host, port: 19080, prefix, releaseName: 'snapshot-staging' }])
+})
+
+test('only the kgateway replacement of the isolated metrics match leaves the serving rule usable', async () => {
+  const host = 'staging-team-payments.openchoreoapis.localhost'
+  const prefix = '/osp-smoke-api-http'
+  const parentRef = { name: 'gateway-default', namespace: 'openchoreo-data-plane' }
+  const blocked = { matches: [{ path: { type: 'PathPrefix', value: prefix + '/metrics' } }] }
+  const serving = {
+    matches: [{ path: { type: 'PathPrefix', value: prefix } }],
+    backendRefs: [{ group: '', kind: 'Service', name: scope.component, port: 8080, weight: 1 }],
+    filters: [{ type: 'URLRewrite', urlRewrite: { path: { type: 'ReplacePrefixMatch', replacePrefixMatch: '/' } } },
+      { type: 'CORS' }],
+  }
+  const rejected = { type: 'Accepted', status: 'False', observedGeneration: 1, reason: 'RouteRuleReplaced',
+    message: 'Replaced Rule (0): no action specified' }
+  const resolved = { type: 'ResolvedRefs', status: 'True', observedGeneration: 1 }
+  const parent = { controllerName: 'kgateway.dev/kgateway', parentRef, conditions: [rejected, resolved] }
+  const fixture = (rules: unknown[], parents: unknown[]) => {
+    const node = resource('HTTPRoute', 'external')
+    const route = { ...node, group: 'gateway.networking.k8s.io', object: { ...node.object,
+      metadata: { ...node.object.metadata, generation: 1, labels: {
+        'openchoreo.dev/endpoint-name': 'http', 'openchoreo.dev/endpoint-visibility': 'external',
+      } },
+      spec: { parentRefs: [parentRef], hostnames: [host], rules },
+      status: { parents },
+    } }
+    const endpoints = [{ name: 'http', externalURLs: { http: { host, port: 19080, scheme: 'http', path: prefix + '/metrics' } } }]
+    return from(async path => path === 'release-bindings' ? responses([{ ...flatBinding(), endpoints }]) : {
+      renderedReleases: [{ name: 'web-staging', targetPlane: 'dataplane', nodes: [route] }],
+    })
+  }
+  const current = fixture([blocked, serving], [parent])
+  const result = await current.read('route', scope, signal)
+  assert.ok('data' in result)
+  assert.deepEqual(result.data, [{ endpoint: 'http', host, port: 19080, scheme: 'http', prefix, releaseName: 'snapshot-staging' }])
+  assert.doesNotMatch(JSON.stringify(await current.read('tree', scope, signal)), /no action specified/)
+  for (const rules of [[serving], [serving, blocked], [blocked, serving, serving],
+    [{ ...blocked, backendRefs: serving.backendRefs }, serving], [blocked, { ...serving, matches: blocked.matches }],
+    [blocked, { ...serving, filters: [{ type: 'URLRewrite', urlRewrite: {
+      path: { type: 'ReplacePrefixMatch', replacePrefixMatch: '/other' },
+    } }] }],
+    [blocked, { ...serving, backendRefs: [{ name: 'foreign' }] }],
+    [blocked, { ...serving, backendRefs: [...serving.backendRefs, ...serving.backendRefs] }]]) {
+    assert.deepEqual(await fixture(rules, [parent]).read('route', scope, signal), { state: 'empty' })
+  }
+  for (const parents of [[parent, parent], [{ ...parent, controllerName: 'other' }],
+    [{ ...parent, conditions: [rejected, { ...resolved, status: 'False' }] }],
+    [{ ...parent, conditions: [rejected, { ...resolved, observedGeneration: 0 }] }],
+    ...[{ message: 'Replaced Rule (1): no action specified' }, { message: 'PRIVATE_MARKER' },
+      { reason: 'NotAllowedByListeners' }, { observedGeneration: 0 }].map(override =>
+      [{ ...parent, conditions: [{ ...rejected, ...override }, resolved] }])]) {
+    assert.deepEqual(await fixture([blocked, serving], parents).read('route', scope, signal), { state: 'empty' })
+  }
 })
 
 test('separate per-source timers cannot combine an old binding with a new release', async () => {

@@ -11,6 +11,7 @@ function RevisionCount({ label, revision }: { label: 'Stable' | 'Candidate', rev
     <strong>{label}</strong>
     <span>{ready === undefined ? 'Readiness unknown' : ready + ' ready'}</span>
     {revision && <code className="osp-muted">{revision.hash}</code>}
+    {revision?.fromRollout && <small className="osp-muted">From Rollout status</small>}
     {ready !== undefined && ready > 0 && ready <= 12 &&
       <div aria-hidden="true" style={{ display: 'flex', flexWrap: 'wrap', gap: '.25rem' }}>
         {Array.from({ length: ready }, (_, i) =>

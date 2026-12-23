@@ -26,6 +26,31 @@ test('production follows the parked Deployment reference and counts stable and c
   assert.equal(canary.candidate.ready, 1)
 })
 
+test('a converged Rollout identifies the single ready revision when the tree omits its ReplicaSet', async () => {
+  const healthy = {
+    phase: 'Healthy', currentPodHash: stable, updatedReplicas: 4, availableReplicas: 4,
+    currentStepIndex: 6, pauseConditions: [],
+  }
+  const current = rolloutNode(healthy)
+  const { canary } = await status(tree([parked, current]))
+  assert.equal(canary?.stable?.ready, 4)
+  assert.equal(canary?.stable?.fromRollout, true)
+  assert.equal(canary?.candidate, undefined)
+  for (const change of [
+    { observedGeneration: '3' }, { abort: true }, { phase: 'Progressing' }, { currentPodHash: candidate },
+    { updatedReplicas: undefined }, { updatedReplicas: 3 }, { availableReplicas: 3 }, { replicas: 5 },
+    { readyReplicas: 3 }, { stableRS: undefined },
+  ]) {
+    const result = await status(tree([parked, rolloutNode({ ...healthy, ...change })]))
+    assert.equal(result.canary?.stable?.ready, undefined)
+  }
+  for (const extra of [
+    [replicaSet(stable, 4, 4, { ...rollout, uid: 'foreign' })],
+    [replicaSet(candidate, 1, 1)],
+    [replicaSet(stable, 4, 4), replica(stable, 1, false)],
+  ]) assert.equal((await status(tree([parked, current, ...extra]))).canary?.stable?.ready, undefined)
+})
+
 test('a missing, ambiguous, mismatched or stale Rollout cannot attest health', async () => {
   for (const nodes of [
     [parked], [rolloutNode()], [parked, rolloutNode(), { ...rolloutNode(), uid: 'also' }],

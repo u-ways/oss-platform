@@ -60,7 +60,7 @@ export function Recovery({ canary, data }: Evidence) {
 
 export function Traffic({ data }: { data: Investigation }) {
   const { traffic } = data
-  if (data.pending?.includes('metrics')) return <p>Checking candidate requests…</p>
+  if (data.pending?.includes('requests')) return <p>Checking candidate requests…</p>
   if (!traffic) return <p>Traffic share unknown. Replica targets do not measure requests.</p>
   return <div>
     <strong>{traffic.requests === 0 ? 'No candidate traffic measured' :

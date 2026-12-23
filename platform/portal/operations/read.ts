@@ -8,6 +8,7 @@ import {
 } from './resources'
 import type { Binding, Resource, Warning } from './resources'
 import { workloadOf } from './relationships'
+import { serviceUsage } from './usage'
 
 type Observation = {
   state: PortalResult['state'] | 'unverified'
@@ -26,6 +27,7 @@ export type Investigation = {
   analysis?: ReturnType<typeof linkedAnalysis>
   ambiguousAnalysis?: boolean
   traffic?: ReturnType<typeof requestsOf>
+  usage?: ReturnType<typeof serviceUsage>
 }
 
 export function validSelection(scope: PortalContext) {
@@ -76,13 +78,14 @@ export async function investigate(
     }
   }
 
-  async function read<T>(source: PortalSource, project: (data: unknown) => T | undefined) {
+  async function read<T>(source: PortalSource, project: (data: unknown, observedAt: string) => T | undefined) {
     if (signal.aborted) return undefined
     waiting.add(source)
     if (source === 'tree' || result.sources.tree) publish()
     if (signal.aborted) return undefined
-    // The Workload is a separate declaration and can load alongside the tree.
-    const load = source === 'workload' ? boundedReader(host, scope, signal, timeout) : readSnapshot
+    // Independent sources must not cancel the resource investigation on timeout.
+    const load = source === 'workload' || source === 'metrics'
+      ? boundedReader(host, scope, signal, timeout) : readSnapshot
     const response = await load(source)
     waiting.delete(source)
     if (signal.aborted) return undefined
@@ -90,7 +93,7 @@ export async function investigate(
     const observation: Observation = { state: response.state, observedAt }
     result.sources[source] = observation
     if (response.state !== 'ready') return undefined
-    const value = observedAt ? project(response.data) : undefined
+    const value = observedAt ? project(response.data, observedAt) : undefined
     if (value === undefined) observation.state = 'unverified'
     return value
   }
@@ -104,6 +107,12 @@ export async function investigate(
     const workload = binding && view === 'architecture'
       ? read('workload', data => workloadOf(data, scope)).then(value => {
           result.workload = value
+          publish()
+        })
+      : undefined
+    const usage = binding?.release && !binding.pending && view === 'diagnostics'
+      ? read('metrics', serviceUsage).then(value => {
+          result.usage = value
           publish()
         })
       : undefined
@@ -133,13 +142,13 @@ export async function investigate(
           }
           const end = result.analysis && windowEnd(result.analysis)
           if (end) {
-            result.traffic = await read('metrics', data => requestsOf(data, rollout.namespace, candidate.hash, end))
+            result.traffic = await read('requests', data => requestsOf(data, rollout.namespace, candidate.hash, end))
           }
         }
       }
     }
     publish()
-    await workload
+    await Promise.all([workload, usage])
   }
   return signal.aborted ? undefined : result
 }

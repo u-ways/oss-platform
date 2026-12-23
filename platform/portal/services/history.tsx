@@ -30,7 +30,9 @@ function eventLabel(row: ServiceEvent) {
   switch (row.kind) {
     case 'commit': return 'Commit'
     case 'build': return row.runId ? `Build ${row.runId}` : 'Build'
+    case 'snapshot': return 'Component snapshot'
     case 'binding': return 'Release binding'
+    case 'readiness': return 'Binding readiness'
     case 'promotion': return 'Promotion'
     case 'rollback': return row.automatic === true ? 'Automatic rollback'
       : row.automatic === false ? 'Manual rollback' : 'Rollback'
@@ -46,10 +48,11 @@ function EventDetails({ row, slug, host, context }: {
   const run = repo && row.runId ? `${repo}/actions/runs/${row.runId}` : undefined
   const source = {
     commit: 'Git', build: 'GitHub Actions', binding: 'OpenChoreo',
+    snapshot: 'OpenChoreo', readiness: 'OpenChoreo',
     promotion: 'Deployment audit', rollback: 'Rollout event', target: 'Git release record',
   }[row.kind]
   const destination = row.kind === 'promotion' || row.kind === 'rollback'
-    ? host.href('events', context) : row.release && host.href('compare', context)
+    ? host.href('events', context) : row.kind !== 'snapshot' && row.release && host.href('compare', context)
   return (
     <li className="osp-card osp-stack">
       <div className="osp-row">
@@ -79,6 +82,10 @@ export function History({ host, data }: {
   const gaps = []
   if (recorded.state !== 'ready') gaps.push(`Deployment history · ${limitation(recorded)}`)
   if (recorded.data?.incomplete) gaps.push('Some events could not be verified.')
+  if (recorded.data?.records.some(row => row.kind === 'snapshot' || row.kind === 'readiness') &&
+      !entries.some(row => row.kind === 'promotion' || row.kind === 'rollback')) {
+    gaps.push('Snapshots cover the whole component. Promotion and rollback records are unavailable.')
+  }
   if (entries.some(row => !row.actor && ['binding', 'promotion', 'rollback'].includes(row.kind))) {
     gaps.push('Some actions have no recorded actor.')
   }

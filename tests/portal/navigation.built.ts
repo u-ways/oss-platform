@@ -50,6 +50,8 @@ test('narrow service navigation lists each installed view once and keeps the sig
       await page.locator('.osp-portal').getByRole('heading', { level: 2 }).first().waitFor()
       assert.equal(await tab.getAttribute('aria-current'), 'page')
       assert.equal(await page.getByRole('combobox', { name: 'Environment' }).inputValue(), scope.environment)
+      if (view === 'history') await page.getByText('Component snapshot', { exact: true }).first().waitFor()
+      if (view === 'diagnostics') await page.getByText('CPU · 25 mCPU', { exact: true }).waitFor()
       await fits(page)
     }
     assert.deepEqual(state.redirects, [])

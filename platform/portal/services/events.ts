@@ -3,7 +3,7 @@ import { fullCommit } from './deployment'
 import { buildOutcome, githubSlug, runId } from './github'
 import { actor, fields, inScope, name, timestamp } from './source'
 
-export type EventKind = 'commit' | 'build' | 'binding' | 'promotion' | 'rollback' | 'target'
+export type EventKind = 'commit' | 'build' | 'snapshot' | 'binding' | 'readiness' | 'promotion' | 'rollback' | 'target'
 
 export type ServiceEvent = {
   kind: EventKind
@@ -46,7 +46,13 @@ function event(value: unknown, context: PortalContext, slug?: string): ServiceEv
       outcome: kind === 'build' ? buildOutcome(row.outcome) : 'Authored',
     }
   }
+  if (kind === 'snapshot' && release && environment === undefined) {
+    return { ...common, kind, release, outcome: 'Created' }
+  }
   if (environment !== context.environment) return
+  if (kind === 'readiness' && release && (row.outcome === 'ready' || row.outcome === 'not_ready')) {
+    return { ...common, kind, release, environment, outcome: row.outcome === 'ready' ? 'Ready' : 'Not ready' }
+  }
   if (kind === 'target') {
     if (environment !== 'production' || !release) return
     return { ...common, kind, environment, release, outcome: 'Recorded target' }

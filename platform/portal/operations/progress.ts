@@ -33,6 +33,12 @@ export function progressOf(metadata: Fields, spec: Fields, status: Fields) {
   const stable = name(status.stableRS)
   const current = name(status.currentPodHash)
   const workload = status.workloadObservedGeneration
+  // Aggregate counts can describe one revision only after a full convergence.
+  const desired = count(spec.replicas)
+  const stableReady = stable && current === stable && status.phase === 'Healthy' &&
+    !aborted && count(metadata.generation) !== undefined && desired &&
+    [status.replicas, status.updatedReplicas, status.availableReplicas, status.readyReplicas]
+      .every(value => value === desired) ? desired : undefined
   let target: number | undefined
   if (active && current && stable && current !== stable) {
     for (const step of steps.slice(0, index + 1)) {
@@ -47,7 +53,7 @@ export function progressOf(metadata: Fields, spec: Fields, status: Fields) {
     step: active ? index + 1 : undefined,
     steps: steps.length,
     pause: aborted ? undefined : pauseDescription(spec, status, active ? steps[index] : undefined),
-    target, stable, current, aborted,
+    target, stable, current, stableReady, aborted,
     abortedAt: aborted ? timestamp(status.abortedAt) : undefined,
     analysis: analysisReference(status),
     workloadGeneration: count(workload) !== undefined ? String(workload) : name(workload),

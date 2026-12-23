@@ -2,6 +2,7 @@ import { array, failure, fields, identifier, ReadError, timestamp, type Read } f
 import { asResource, bindings, releaseAccess, requireAccess, resultData, selector, type Binding, type ReleaseAccess } from './bindings'
 import { entries, environments, providedBy, visibleService, type Directory, type Entry } from './catalogue'
 import type { PortalContext, PortalHost, PortalSource } from './contract'
+import { readBuilds, readHistory } from './evidence'
 import { linkedResource, resourceEvents, resourceTree, servingRoutes } from './resources'
 import { destinations, type NativeLinks } from './routes'
 import type { Registry } from './registry'
@@ -180,7 +181,12 @@ export function createHost(read: Read, directory: Directory, registry: Registry,
       return readComponent(read, scope, signal, group?.ref)
     }
     if (source === 'workload') return projectWorkload(await read('workload', selector(scope), signal), scope)
-    if (source === 'builds' || source === 'history' || source === 'metrics') throw new ReadError()
+    // Observer exposes service usage, without a revision-scoped request series.
+    if (source === 'requests') throw new ReadError()
+    if (source === 'metrics') {
+      if (scope.environment !== selected.environment || !links.metrics) throw new ReadError('denied')
+      return read('metrics', { ...scope }, signal)
+    }
 
     const pins = selection
     let load = loads.get(signal)
@@ -198,16 +204,29 @@ export function createHost(read: Read, directory: Directory, registry: Registry,
     if (!binding.releaseName) throw new ReadError()
     pins.set(scope.environment, binding)
     if (source === 'binding') return asResource(binding, scope)
+    const boundRelease = async () => {
+      const raw = resultData(await read('component-release', {
+        namespaceName: scope.namespace, releaseName: binding.releaseName,
+      }, signal))
+      return projectWorkload(raw, scope, binding)
+    }
+    const publicEvidence = async () => {
+      if (!binding.conditions.length) throw new ReadError()
+      const [component, release] = await Promise.all([readComponent(read, scope, signal), boundRelease()])
+      signal.throwIfAborted()
+      if (selection !== pins) throw new ReadError()
+      return { component, catalogueRepository: service.repository, release }
+    }
+    if (source === 'history') return readHistory(read, scope, binding, signal, publicEvidence)
     // The release name is explicit even before reconciliation. Old rendered
     // objects, events and endpoints cannot be attributed to that new release.
     if (source !== 'release' && !binding.conditions.length) throw new ReadError()
     if (source === 'route' && binding.state !== 'Ready' && binding.state !== 'Suspended') throw new ReadError()
     if (source === 'route' && binding.routes.length) return binding.routes
-    if (source === 'release') {
-      const raw = resultData(await read('component-release', {
-        namespaceName: scope.namespace, releaseName: binding.releaseName,
-      }, signal))
-      return projectWorkload(raw, scope, binding)
+    if (source === 'release') return boundRelease()
+    if (source === 'builds') {
+      const { component, catalogueRepository, release } = await publicEvidence()
+      return readBuilds(scope, component, catalogueRepository, release, signal)
     }
     let pending = load.trees.get(scope.environment)
     if (!pending) {

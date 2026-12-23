@@ -65,6 +65,14 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
       return respond({ items: items.map(({ id }) => ({ id, result: 'ALLOW' })) })
     }
     if (path === '/api/permission/evaluate-with-context') return respond({ allowed: true })
+    if (path === '/api/openchoreo-observability-backend/resolve-urls') return respond({ observerUrl: origin })
+    if (path === '/api/v1/metrics/query') {
+      const { searchScope, endTime, step, metric } = request.postDataJSON()
+      if (searchScope?.namespace !== scope.namespace || searchScope?.environment !== scope.environment ||
+          searchScope?.component !== scope.component || searchScope?.project !== scope.project ||
+          step !== '15s' || metric !== 'resource') return respond({}, 403)
+      return respond({ cpuUsage: [{ timestamp: endTime, value: 0.025 }], memoryUsage: [{ timestamp: endTime, value: 67108864 }] })
+    }
     if (path === `/api/scaffolder/v2/templates/default/template/${template.metadata.name}/parameter-schema`) {
       state.schemaReads++
       return respond({
@@ -110,6 +118,12 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
     if (path === '/api/openchoreo/release-bindings') return respond({ success: true, data: { items: [flatBinding(selected)] } })
     if (path === '/api/openchoreo/component-release') return respond({ success: true,
       data: boundRelease(selected, url.searchParams.get('releaseName')!) })
+    if (path === '/api/openchoreo/component-releases') {
+      const release = boundRelease(selected, flatBinding(selected).releaseName)
+      return respond({ success: true, data: { items: [{
+        ...release, metadata: { ...release.metadata, creationTimestamp: '2026-03-19T08:30:00Z' },
+      }] } })
+    }
     if (path === '/api/openchoreo/resourcetree') return respond(boundTree(selected, url.searchParams.get('releaseBindingName')!))
     if (path === '/api/openchoreo/resource-events') return respond({ events: [] })
     if (path === '/api/openchoreo/component' || path === '/api/openchoreo/project') return respond({ uid: 'fixture-id' })

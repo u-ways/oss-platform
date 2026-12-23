@@ -5,7 +5,7 @@ import type { PortalContext, PortalSource } from '../../../platform/portal/contr
 import { bundle, withBrowser, withPortal } from '../browser'
 import { architectureTree, owned, workload } from './architecture'
 import {
-  binding, development, developmentTree, eventFor, failingPod, marker, ready, ref,
+  binding, development, developmentTree, eventFor, failingPod, marker, observedAt, ready, ref,
   releaseName, responses, scope, tree,
 } from './fixtures'
 import type { Responses } from './fixtures'
@@ -59,6 +59,10 @@ test('a production failure has scoped evidence links and a keyboard-accessible r
     await mount({
       context: scope, view: 'diagnostics', width: 320, theme: 'dark', links,
       rows: rows({
+        metrics: ready({
+          cpuUsage: { cpuUsage: [{ timestamp: observedAt, value: 0.0125 }] },
+          memoryUsage: { memoryUsage: [{ timestamp: '2026-12-10T13:11:45Z', value: 3 * 1024 ** 2 }] },
+        }),
         tree: ready(failingTree()), events: ready([
           eventFor('candidate-pod', 'ImagePullBackOff', '04', 3),
           eventFor('candidate-pod', 'ImagePullBackOff', '05', 2),
@@ -66,7 +70,11 @@ test('a production failure has scoped evidence links and a keyboard-accessible r
       }),
     })
     await page.getByText('5 warnings', { exact: false }).first().waitFor()
+    await page.getByText('CPU · 12.5 mCPU').waitFor()
     const text = await page.locator('body').innerText()
+    assert.match(text, /Memory · 3 MiB/)
+    assert.match(text, /13:11:45 UTC/)
+    assert.match(text, /13:12:00 UTC/)
     assert.match(text, /published image tag and package visibility/)
     assert.match(text, /last 10 minutes/)
     assert.equal(text.match(/ImagePullBackOff/g)?.length, 1)
@@ -85,7 +93,7 @@ test('a paused rollout, missing requests, recovery and a development switch stay
   await withPortal(async ({ page, mount }) => {
     await mount({
       context: scope, view: 'canary', width: 320,
-      rows: rows({ tree: ready(pausedTree()), analysis: ready(analysisRun()), metrics: { state: 'unavailable' } }),
+      rows: rows({ tree: ready(pausedTree()), analysis: ready(analysisRun()), requests: { state: 'unavailable' } }),
     })
     await page.getByText(/A score of 1/).waitFor()
     const text = await page.locator('body').innerText()
@@ -194,7 +202,7 @@ test('the release stub and registered view preserve all four filters with only s
     const back = page.getByRole('link', { name: releaseName })
     await tabTo(page, back)
     assert.deepEqual(await page.evaluate(() => window.operationReads),
-      ['component', 'binding', 'tree', 'events'].map(source => ({ source, selection: scope })))
+      ['component', 'binding', 'metrics', 'tree', 'events'].map(source => ({ source, selection: scope })))
     await Promise.all([page.waitForURL(url('service')), page.keyboard.press('Enter')])
     await page.getByRole('link', { name: 'Investigate this release' }).waitFor()
     for (const view of ['canary', 'architecture']) {

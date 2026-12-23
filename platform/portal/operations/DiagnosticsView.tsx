@@ -12,6 +12,26 @@ function Observation({ finding }: { finding: Finding }) {
   </div>
 }
 
+function Usage({ usage }: { usage: NonNullable<ViewProps['data']['usage']> }) {
+  function format(n: number) {
+    return n > 0 && n < 0.1 ? '<0.1' : n.toLocaleString('en-GB', { maximumFractionDigits: 1 })
+  }
+  const { cpu, memory } = usage
+  return <section className="osp-card osp-stack">
+    <h3>Service usage · last 10 minutes</h3>
+    <div className="osp-grid">
+      <div>{cpu ? <>
+        <strong>CPU · {format(cpu.value * 1000)} mCPU</strong>
+        <div className="osp-muted"><When at={cpu.at} /></div>
+      </> : 'No CPU sample'}</div>
+      <div>{memory ? <>
+        <strong>Memory · {format(memory.value / 1024 ** 2)} MiB</strong>
+        <div className="osp-muted"><When at={memory.at} /></div>
+      </> : 'No memory sample'}</div>
+    </div>
+  </section>
+}
+
 export function DiagnosticsView(props: ViewProps) {
   const { data, context } = props
   const { primary, failures, warnings } = diagnose(data, context)
@@ -44,6 +64,7 @@ export function DiagnosticsView(props: ViewProps) {
       <p>{constraint ? remediation[constraint] :
         'Find the constraint in the binding status. Ask the project owner to check the rejected release against that policy.'}</p>
     </section>}
+    {data.usage && <Usage usage={data.usage} />}
     <section className="osp-card osp-stack">
       <h3>Supporting evidence</h3>
       <details>

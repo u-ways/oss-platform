@@ -21,30 +21,30 @@ async function evidence(value: unknown, sources: Responses = {}) {
 test('only the matching current analysis may request a counter', async () => {
   const current = analysisRun()
   const analysis = ready(current)
-  const metrics = ready({ namespace: runtime, revision: candidate, requests: 0, windowStart, windowEnd })
-  const { data, calls } = await evidence(pausedTree(), { analysis, metrics })
+  const requests = ready({ namespace: runtime, revision: candidate, requests: 0, windowStart, windowEnd })
+  const { data, calls } = await evidence(pausedTree(), { analysis, requests })
   assert.equal(data.analysis?.name, analysisName)
   assert.equal(data.analysis.phase, 'Running')
   assert.equal(data.traffic?.requests, 0)
-  assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'tree', 'analysis', 'metrics'])
+  assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'tree', 'analysis', 'requests'])
   assert.ok(calls.every(call => call.scope.component === scope.component))
   for (const change of [
     { namespace: 'elsewhere' }, { ownerReferences: [] }, { ownerReferences: [{ ...rollout, uid: 'previous' }] },
     { labels: { 'rollouts-pod-template-hash': stable } },
   ]) {
     const source = ready({ ...current, metadata: { ...current.metadata, ...change } })
-    const other = await evidence(pausedTree(), { analysis: source, metrics })
+    const other = await evidence(pausedTree(), { analysis: source, requests })
     assert.equal(other.data.analysis, undefined)
-    assert.equal(other.calls.some(call => call.source === 'metrics'), false)
+    assert.equal(other.calls.some(call => call.source === 'requests'), false)
   }
 })
 
 test('a linked run in the tree takes priority, unverifiable and denied counters stay unknown', async () => {
   const run = node('AnalysisRun', analysisName, analysisRun(), [rollout])
   const value = tree([parked, rolloutNode(), run])
-  const { data, calls } = await evidence(value, { metrics: { state: 'denied' } })
+  const { data, calls } = await evidence(value, { requests: { state: 'denied' } })
   assert.equal(calls.some(call => call.source === 'analysis'), false)
-  assert.equal(data.sources.metrics?.state, 'denied')
+  assert.equal(data.sources.requests?.state, 'denied')
   assert.equal(data.traffic, undefined)
   assert.equal(data.analysis?.metrics[1].sample?.value, 1)
   const previous = await evidence(tree([parked, rolloutNode({
@@ -63,11 +63,11 @@ test('a supplemental run cannot resolve multiple current matches, and older runs
   const value = tree([parked, rolloutNode(), firstNode, secondNode])
   const ambiguous = await evidence(value, {
     analysis: ready(current),
-    metrics: ready({ namespace: runtime, revision: candidate, requests: 0, windowStart, windowEnd }),
+    requests: ready({ namespace: runtime, revision: candidate, requests: 0, windowStart, windowEnd }),
   })
   assert.equal(ambiguous.data.analysis, undefined)
   assert.equal(ambiguous.data.traffic, undefined)
-  assert.ok(ambiguous.calls.every(call => call.source !== 'analysis' && call.source !== 'metrics'))
+  assert.ok(ambiguous.calls.every(call => call.source !== 'analysis' && call.source !== 'requests'))
   second.metadata.creationTimestamp = '2026-12-10T12:00:00Z'
   const unique = await evidence(value)
   assert.equal(unique.data.analysis?.name, analysisName)
@@ -132,7 +132,7 @@ test('no restoration without proof of a drained candidate, even when it has zero
   }
 })
 
-test('an initial rollout without a stable hash cannot imply a candidate or query its metrics', async () => {
+test('an initial rollout without a stable hash cannot imply a candidate or query its requests', async () => {
   const { calls, data } = await evidence(tree([parked, rolloutNode({ stableRS: undefined })]))
   assert.equal(canaryOf(data.resources)?.candidate, undefined)
   assert.equal(canaryOf(data.resources)?.progress.target, undefined)
@@ -148,5 +148,5 @@ test('a run from before the binding update or with a conflicting phase cannot pr
     canary: { currentBackgroundAnalysisRunStatus: { name: analysisName, status: 'Failed' } },
   })]), { analysis: ready(analysisRun()) })
   assert.equal(mismatch.data.analysis, undefined)
-  assert.ok(mismatch.calls.every(item => item.source !== 'metrics'))
+  assert.ok(mismatch.calls.every(item => item.source !== 'requests'))
 })

@@ -9,6 +9,7 @@ import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import { starredEntitiesApiRef, useEntity, type StarredEntitiesApi } from '@backstage/plugin-catalog-react'
 import { EntityCardBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { openChoreoAuthApiRef } from '@openchoreo/backstage-plugin'
+import { observabilityApiRef } from '@openchoreo/backstage-plugin-openchoreo-observability'
 import { openchoreoEventsViewPermission, openchoreoLogsViewPermission, openchoreoMetricsViewPermission } from '@openchoreo/backstage-plugin-common'
 import { useAuthEnabled, useAuthzEnabled, useEnvScopedPermission, useObservabilityEnabled } from '@openchoreo/backstage-plugin-react'
 import { registry } from './available'
@@ -44,12 +45,17 @@ function Portal({ children }: { children(data: PageData): ReactNode }) {
   const auth = useApi(openChoreoAuthApiRef)
   const discovery = useApi(discoveryApiRef)
   const fetchApi = useApi(fetchApiRef)
+  const observer = useApi(observabilityApiRef)
   const signedIn = useAuthEnabled()
   const authorised = useAuthzEnabled()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
-  const connection = useMemo(() => caller({ auth, identity, discovery, fetchApi }, signedIn && authorised),
-    [identity, auth, discovery, fetchApi, signedIn, authorised])
+  const connection = useMemo<Connection>(() => ({
+    ...caller({ auth, identity, discovery, fetchApi }, signedIn && authorised),
+    metrics: (scope, startTime, endTime) => observer.getMetrics(
+      scope.environment, scope.component, scope.namespace, scope.project,
+      { startTime, endTime, step: '15s', type: 'resource' }),
+  }), [identity, auth, discovery, fetchApi, signedIn, authorised, observer])
   const subscribe = useCallback((invalidate: () => void) => {
     const subscription = auth.sessionState$().subscribe({ next: invalidate })
     return () => subscription.unsubscribe()

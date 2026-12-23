@@ -65,7 +65,9 @@ test('refreshing production history keeps event links scoped and unknown actions
     const rows = serviceRows(production, {
       builds: { state: 'unavailable' },
       history: ready([
+        { kind: 'snapshot', release: recorded.release, at: '2026-02-01T10:10:00Z' },
         { ...recorded, kind: 'binding', at: '2026-02-01T11:00:00Z' },
+        { ...recorded, kind: 'readiness', at: '2026-02-01T11:02:00Z', outcome: 'not_ready' },
         { ...recorded, kind: 'rollback', at: '2026-02-01T11:10:00Z', actor: 'rollout-controller',
           automatic: true, outcome: 'recovered' },
       ]),
@@ -78,6 +80,10 @@ test('refreshing production history keeps event links scoped and unknown actions
     assert.match(await actions.nth(0).innerText(), /Automatic rollback/)
     assert.match(await actions.nth(0).innerText(), /Actor · rollout-controller/)
     assert.match(await actions.nth(1).innerText(), /Actor · Unknown/)
+    assert.match(await actions.nth(1).innerText(), /Binding readiness/)
+    assert.match(await actions.nth(1).innerText(), /Not ready/)
+    assert.match(await actions.nth(3).innerText(), /Component snapshot/)
+    assert.doesNotMatch(await actions.nth(3).innerText(), /Compare bindings/)
     const destination = history.getByRole('link', { name: 'Recent events' })
     assert.equal(await destination.getAttribute('href'), events)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true)
@@ -87,6 +93,6 @@ test('refreshing production history keeps event links scoped and unknown actions
     assert.equal(await page.locator('.osp-services a').count(), 0)
     await history.waitFor()
     assert.equal(await destination.getAttribute('href'), events)
-    assert.equal(await actions.count(), 3)
+    assert.equal(await actions.count(), 5)
   })
 })

@@ -92,7 +92,7 @@ export function Overview({ host, component, data }: {
           {source.reason && (!source.slug || bound) && <p className="osp-muted">{source.reason}</p>}
           {runs && !run && (
             <p className="osp-muted">{runs.state === 'ready' || runs.state === 'empty'
-              ? 'No build matches this repository and commit.' : `Build results · ${limitation(runs)}`}</p>
+              ? 'No recent build matches this repository and commit.' : `Build results · ${limitation(runs)}`}</p>
           )}
           {repository && <a href={`${repository}/actions`}>GitHub Actions</a>}
         </section>

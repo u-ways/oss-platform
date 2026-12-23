@@ -170,7 +170,8 @@ export function Compare({ host, context, data }: {
               (current === git.release ? 'Matches the binding. ' : 'Differs from the binding. ')}
             A Git record alone cannot confirm deployment.
           </p>
-        ) : <p>{recorded?.state === 'ready' ? 'No recorded target found.' : limitation(recorded)}</p>}
+        ) : <p>{recorded?.state === 'ready' || recorded?.state === 'empty'
+          ? 'Git target unavailable. Check the release record before promotion.' : limitation(recorded)}</p>}
       </section>
       <Actions host={host} context={context} links={[['api', 'View API'], ['history', 'View history']]} />
     </>

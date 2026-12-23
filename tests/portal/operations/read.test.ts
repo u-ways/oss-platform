@@ -60,7 +60,7 @@ test('only the selected binding and release can lead to resource events', async 
     tree([pod, pod]), { ...value, renderedReleases: [...value.renderedReleases, ...value.renderedReleases] }]) {
     const { host, calls } = reader(responses({ tree: ready(data) }))
     assert.equal((await inspect(host))?.sources.tree?.state, 'unverified')
-    assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'tree'])
+    assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'metrics', 'tree'])
   }
 })
 
@@ -75,7 +75,7 @@ test('scope is preserved and projections discard arbitrary messages, credentials
     ]),
   }))
   const result = await inspect(host)
-  assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'tree', 'events'])
+  assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'metrics', 'tree', 'events'])
   for (const call of calls) assert.deepEqual(call.scope, scope)
   assert.equal(result?.resources.length, 1)
   assert.deepEqual(result?.warnings, [{
@@ -92,7 +92,7 @@ test('denied, stale, empty and unavailable sources never reuse previous data or 
     assert.equal(result?.binding?.name, binding().metadata.name)
     assert.deepEqual(result?.resources, [])
     assert.equal(result?.sources.tree?.state, state)
-    assert.equal(calls.length, 3)
+    assert.deepEqual(calls.map(item => item.source), ['component', 'binding', 'metrics', 'tree'])
   }
   const { host, calls } = reader(responses({ component: { state: 'denied' } }))
   assert.equal((await inspect(host))?.sources.component?.state, 'denied')
@@ -178,7 +178,7 @@ test('progress preserves verified evidence while optional events are still pendi
       assert.equal(progress.sources.events, undefined)
       snapshots.push(...progress.pending ?? [])
     })
-  assert.deepEqual(snapshots, ['tree', 'events'])
+  assert.deepEqual([...new Set(snapshots)], ['metrics', 'tree', 'events'])
   assert.equal(result?.sources.events?.state, 'ready')
   assert.equal(result?.pending, undefined)
 })
@@ -200,7 +200,7 @@ test('no operational read or callback is dispatched after cancellation', async (
   const result = await investigate({ context: scope, host, view: 'diagnostics' }, controller.signal, 500,
     progress => { if (progress.pending?.includes('events')) controller.abort() })
   assert.equal(result, undefined)
-  assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'tree'])
+  assert.deepEqual(calls.map(call => call.source), ['component', 'binding', 'metrics', 'tree'])
 })
 
 test('the binding and its evidence share one host snapshot per investigation', async () => {

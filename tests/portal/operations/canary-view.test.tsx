@@ -48,9 +48,9 @@ test('development only shows its Deployment', async () => {
 })
 
 test('only the independent observation can turn a score of one into a no-traffic statement', async () => {
-  const summary = async (metrics: PortalResult) => {
+  const summary = async (requests: PortalResult) => {
     const { host } = reader(responses({
-      tree: ready(pausedTree()), analysis: ready(analysisRun()), metrics,
+      tree: ready(pausedTree()), analysis: ready(analysisRun()), requests,
     }))
     const props: PortalProps = { context: scope, host, view: 'canary' }
     const data = await investigate(props, new AbortController().signal)

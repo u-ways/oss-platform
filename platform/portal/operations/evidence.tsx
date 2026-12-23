@@ -57,7 +57,7 @@ export function EvidenceLinks(props: ViewProps & { resource?: string, logsFirst?
 const sourceNames: Partial<Record<PortalSource, string>> = {
   component: 'Component', binding: 'Release binding', tree: 'Resource tree',
   events: 'Resource events', workload: 'Workload', rollout: 'Rollout',
-  analysis: 'Analysis run', metrics: 'Request counter',
+  analysis: 'Analysis run', requests: 'Request counter', metrics: 'Service metrics (last 10 minutes)',
 }
 
 const states = {

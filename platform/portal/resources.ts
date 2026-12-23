@@ -21,6 +21,34 @@ function pick(value: unknown, ...keys: string[]) {
   return result
 }
 
+// kgateway reports a match index, so "(0)" alone does not identify the
+// replaced rule. Require the rollout-service layout with exactly one
+// actionless match. Keep the controller message out of the projection.
+function replacedMetricsOnly(parent: Fields, spec: Fields) {
+  const rules = array(spec.rules).map(fields)
+  if (parent.controllerName !== 'kgateway.dev/kgateway' || rules.length !== 2 ||
+      array(spec.parentRefs).length !== 1 || array(spec.hostnames).length !== 1) return false
+  const rejected = array(parent.conditions).map(fields).filter(item => item.type === 'Accepted')
+  if (rejected.length !== 1 || rejected[0].status !== 'False' || rejected[0].reason !== 'RouteRuleReplaced' ||
+      rejected[0].message !== 'Replaced Rule (0): no action specified') return false
+  const [blocked, serving] = rules
+  const paths = rules.map(rule => {
+    const matches = array(rule.matches).map(fields)
+    if (matches.length !== 1 || Object.keys(matches[0]).length !== 1) return undefined
+    const { type, value } = fields(matches[0].path)
+    return type === 'PathPrefix' && typeof value === 'string' ? value : undefined
+  })
+  const filters = array(serving.filters).map(fields)
+  const rewrite = fields(filters[0]?.urlRewrite)
+  const backend = fields(array(serving.backendRefs)[0])
+  return Object.keys(blocked).length === 1 && paths[1] !== undefined && paths[0] === `${paths[1]}/metrics` &&
+    array(serving.backendRefs).length === 1 && typeof backend.port === 'number' &&
+    Number.isInteger(backend.port) && backend.port > 0 && backend.port <= 65535 &&
+    filters[0]?.type === 'URLRewrite' && rewrite.hostname === undefined && fields(rewrite.path).type === 'ReplacePrefixMatch' &&
+    fields(rewrite.path).replacePrefixMatch === '/' &&
+    (filters.length === 1 || filters.length === 2 && filters[1].type === 'CORS')
+}
+
 function details(kind: string, spec: Fields, status: Fields) {
   const desired = pick(spec, 'replicas', 'paused')
   const observed = pick(status, 'phase', 'replicas', 'readyReplicas', 'availableReplicas', 'observedGeneration')
@@ -47,7 +75,8 @@ function details(kind: string, spec: Fields, status: Fields) {
       ...(fields(step).pause ? { pause: pick(fields(step).pause, 'duration') } : {}),
     }))
     desired.strategy = { canary: { steps } }
-    Object.assign(observed, pick(status, 'currentStepIndex', 'stableRS', 'currentPodHash', 'abort', 'workloadObservedGeneration'), {
+    Object.assign(observed, pick(status, 'currentStepIndex', 'stableRS', 'currentPodHash', 'updatedReplicas',
+      'abort', 'workloadObservedGeneration'), {
       abortedAt: timestamp(status.abortedAt),
       pauseConditions: array(status.pauseConditions).map(item => ({ ...pick(item, 'reason'), startTime: timestamp(fields(item).startTime) })),
       canary: { currentBackgroundAnalysisRunStatus: pick(fields(status.canary).currentBackgroundAnalysisRunStatus, 'name', 'status') },
@@ -78,6 +107,7 @@ function details(kind: string, spec: Fields, status: Fields) {
     observed.parents = array(status.parents).map(parent => ({
       parentRef: gateway(fields(parent).parentRef)[0],
       conditions: array(fields(parent).conditions).map(condition),
+      replacedMetricsOnly: replacedMetricsOnly(fields(parent), spec),
     }))
     desired.hostnames = array(spec.hostnames).filter(token)
     desired.rules = array(spec.rules).map(rule => ({
@@ -192,23 +222,31 @@ export async function resourceEvents(read: Read, scope: PortalContext, { tree, e
   }))
 }
 
-// A binding may surface only the /metrics rejection rule. In that case require
-// the actual accepted route and backend, never a path guessed from the schema.
+// A binding may surface only the /metrics rejection rule. Verify the separate
+// serving rule and backend, never a path guessed from the schema.
 export function servingRoutes(tree: Tree, scope: PortalContext) {
   const host = `${scope.environment}-${scope.namespace}${appsGateway.suffix}`
-  return tree.renderedReleases[0].nodes.flatMap(({ kind, object, namespace }) => {
+  return tree.renderedReleases[0].nodes.flatMap(({ kind, group, version, object, namespace }) => {
     if (kind !== 'HTTPRoute') return []
     const { metadata, spec, status } = object
     const endpoint = metadata.labels['openchoreo.dev/endpoint-name']
     if (!identifier(endpoint) || metadata.labels['openchoreo.dev/endpoint-visibility'] !== 'external' ||
         !array(spec.hostnames).includes(host)) return []
-    if (!Number.isSafeInteger(metadata.generation) || !array(status.parents).map(fields).some(parent => {
+    const parents = array(status.parents).map(fields)
+    if (!Number.isSafeInteger(metadata.generation) || metadata.deletionTimestamp || !parents.some(parent => {
       if (!parent.parentRef) return false
       const accepted = fields(parent.parentRef)
+      const conditions = array(parent.conditions).map(fields)
+      const current = (type: string, statusValue: string) => {
+        const matching = conditions.filter(check => check.type === type)
+        return matching.length === 1 && matching[0].status === statusValue &&
+          matching[0].observedGeneration === metadata.generation
+      }
       return array(spec.parentRefs).map(fields).some(ref =>
         ref.sectionName === accepted.sectionName && ref.port === accepted.port) &&
-        ['Accepted', 'ResolvedRefs'].every(type => array(parent.conditions).map(fields).some(check =>
-          check.type === type && check.status === 'True' && check.observedGeneration === metadata.generation))
+        current('ResolvedRefs', 'True') && (current('Accepted', 'True') ||
+          group === 'gateway.networking.k8s.io' && version === 'v1' && parents.length === 1 &&
+          parent.replacedMetricsOnly === true && current('Accepted', 'False'))
     })) return []
     const prefix = `/${scope.component}-${endpoint}`
     return array(spec.rules).map(fields).flatMap(rule => {
