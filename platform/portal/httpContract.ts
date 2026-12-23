@@ -34,7 +34,7 @@ export function httpDescription(source: string) {
 function local(components: Fields, kind: string, raw: unknown): Fields {
   const value = fields(raw)
   if (!('$ref' in value)) return value
-  const match = typeof value.$ref === 'string' && /^#\/components\/(\w+)\/([\w.-]{1,128})$/.exec(value.$ref)
+  const match = typeof value.$ref === 'string' && value.$ref.match(/^#\/components\/(\w+)\/([\w.-]{1,128})$/)
   const group = fields(components[kind])
   if (!match || match[1] !== kind || !Object.hasOwn(group, match[2])) return {}
   const target = fields(group[match[2]])
