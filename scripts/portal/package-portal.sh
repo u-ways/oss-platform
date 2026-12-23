@@ -32,6 +32,16 @@ EOF
 tag="$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
 image="localhost/oss-platform/portal:$tag"
 # A clean client config prevents login forwarding and ignores remote Docker contexts.
-env -i PATH="$PATH" HOME="$work/home" DOCKER_CONFIG="$work/home" DOCKER_HOST=unix:///var/run/docker.sock \
-  docker build --network=none --tag "$image" .
+local_docker() {
+  env -i PATH="$PATH" HOME="$work/home" DOCKER_CONFIG="$work/home" DOCKER_HOST=unix:///var/run/docker.sock \
+    docker "$@"
+}
+local_docker build --network=none --tag "$image" .
+id="$(local_docker image inspect --format '{{.Id}}' "$image")"
+[[ $id =~ ^sha256:[0-9a-f]{64}$ ]] || die 'invalid local portal image ID'
+mkdir -p "$ROOT/.render/portal"
+receipt="$(mktemp "$ROOT/.render/portal/receipt.XXXXXXXX")"
+printf '%s %s\n' "$tag" "$id" >"$receipt"
+mv "$receipt" "$ROOT/.render/portal/receipt"
 log "Built local image $image"
+log "To preview on the lab cluster, run just preview-portal $tag"

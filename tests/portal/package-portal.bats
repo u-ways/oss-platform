@@ -19,6 +19,10 @@ setup() {
 set -eu
 [[ $DOCKER_HOST == unix:///var/run/docker.sock && $DOCKER_CONFIG == "$HOME" && ! -e "$HOME/config.json" ]]
 [[ -z ${GITHUB_TOKEN:-} && -z ${DOCKER_CONTEXT:-} && -z ${DOCKER_AUTH_CONFIG:-} ]]
+if [[ $1 == image && $2 == inspect ]]; then
+  printf 'sha256:%064d\n' 1
+  exit
+fi
 [[ $1 == build && $2 == --network=none && $3 == --tag && $4 =~ ^localhost/oss-platform/portal:[0-9a-f]{64}$ && $5 == . && $# == 5 ]]
 [[ $(find . -type f | sort) == "$(printf '%s\n' ./Dockerfile ./dist/.config-schema.json ./dist/index.html.tmpl ./dist/static/app.js)" ]]
 grep -Fqx 'COPY --chown=1000:1000 dist/ /app/packages/app/dist/' Dockerfile
@@ -35,6 +39,8 @@ DOCKER
   [ "$status" -eq 0 ]
   [[ "$output" == *"FROM ghcr.io/openchoreo/openchoreo-ui:v$version@$digest"* ]]
   [[ "$output" == *'Built local image localhost/oss-platform/portal:'* ]]
+  read -r tag id <.render/portal/receipt
+  [[ $tag =~ ^[0-9a-f]{64}$ && $output == *"just preview-portal $tag"* && $id == "$(printf 'sha256:%064d' 1)" ]]
   first="$output"
   run scripts/portal/package-portal.sh dist config.yaml
   [ "$output" = "$first" ]

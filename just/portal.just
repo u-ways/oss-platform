@@ -19,3 +19,15 @@ test-portal-browser *args:
 [positional-arguments]
 build-portal *args:
     scripts/portal/build-portal.sh "$@"
+
+# Relay the tested portal image by its printed content tag for a lab preview
+[group('workstation')]
+[positional-arguments]
+preview-portal tag:
+    scripts/portal/preview-portal.sh "$@"
+
+# Restore the public portal with stock, or accept a tested image from preview-portal
+[group('server')]
+[positional-arguments]
+switch-portal *args:
+    @scripts/on-server.sh {{ recipe_name() }} "$@"
