@@ -194,6 +194,7 @@ Done once its change is archived.
 | `improve-service-experience` | Trace a service from source to releases, compare environments and explore its API | Done |
 | `improve-operational-experience` | Investigate failures, canaries and service relationships in the selected environment | Done |
 | `add-asyncapi-queue` | Follow a queued payment receipt from a private Platform broker to a Payments worker and its AsyncAPI contract | Done |
+| `add-development-try-out` | Explore a message and run a synthetic receipt only in development | Planned |
 
 ## Contributing
 
