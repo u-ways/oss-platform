@@ -1,13 +1,13 @@
 # Receipt queue checks
 
-Checks on 23 December 2026. The [operator guide](../../../docs/queue.md)
-and [Payments example](../../../examples/payments-receipts/README.md) give the
+Checks on 23 December 2026. The [operator guide](../../../../docs/queue.md)
+and [Payments example](../../../../examples/payments-receipts/README.md) give the
 repeatable commands. The isolated checks and the subsequent development
 lab rehearsal are recorded separately.
 
 ## Integration choices
 
-- [Pins](../../../versions.env) cover the [NATS Server 2.15.4 release](https://github.com/nats-io/nats-server/releases/tag/v2.15.4),
+- [Pins](../../../../versions.env) cover the [NATS Server 2.15.4 release](https://github.com/nats-io/nats-server/releases/tag/v2.15.4),
   its Linux archives and public image digest, and the
   [nats-py 2.17.0 wheel](https://pypi.org/project/nats-py/2.17.0/). Both
   [server](https://github.com/nats-io/nats-server/blob/v2.15.4/LICENSE) and
@@ -19,7 +19,7 @@ lab rehearsal are recorded separately.
   the cross-namespace limitation and the importer and policy findings.
   The separate development resources follow ADRs 004, 005, 006, 013 and 018.
   This example changes neither the golden path for `osp` nor team privileges.
-- The [contract](../../../examples/payments-receipts/asyncapi.yaml) is the one
+- The [contract](../../../../examples/payments-receipts/asyncapi.yaml) is the one
   source for validation, clients, catalogue and examples. Its exact bytes
   pass the pinned workspace's AsyncAPI parser. The frontend checks their
   digest after an authorised read. It bundles no definition or example.
@@ -69,7 +69,7 @@ synthetic identities.
 
 ## Development lab on 23 December 2026
 
-The [lab rehearsal](../../../docs/queue.md#rehearse-on-an-authorised-lab)
+The [lab rehearsal](../../../../docs/queue.md#rehearse-on-an-authorised-lab)
 used the installed OpenChoreo controllers and the packaged portal preview.
 The deployment changed only the Backstage image. The broker and clients
 used the existing Platform and Payments development cells.

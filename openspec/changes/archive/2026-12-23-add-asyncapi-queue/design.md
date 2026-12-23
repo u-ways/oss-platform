@@ -102,7 +102,7 @@ with automatic deployment off and separate operator-owned Kubernetes
 resources. A standalone claim survives broker replacement. Keep the two
 client Workloads endpoint-free. Do not give the broker pod OpenChoreo's
 component label, which admits Prometheus in this project type. The
-[existing cell check](../../../scripts/team-tenancy/verify_teams.py)
+[existing cell check](../../../../scripts/team-tenancy/verify_teams.py)
 rejects any additional grant. Compare this one by scope and content without
 changing the project type. [NetworkPolicy allows are additive](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
 
@@ -117,7 +117,7 @@ from that API in a catalogue processor so removing the API removes its edges
 and ordinary component updates never overwrite them. Preserve the stock
 image, settings, sign-in, locations and the existing image-only rollback.
 
-Use the [ADR 006](../../../docs/adr/006-keep-platform-credentials-out-of-the-workload-secret-store.md)
+Use the [ADR 006](../../../../docs/adr/006-keep-platform-credentials-out-of-the-workload-secret-store.md)
 source Secret for an optional TLS file set. The core install runs before cells
 exist. Map each role in the core credentials file and derive only those files
 in the delegated queue recipe after verifying both live cell identities. Bind
