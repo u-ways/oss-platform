@@ -68,6 +68,10 @@ let connection: Connection = {
       localStorage.setItem('fixture.stars.' + account, JSON.stringify(refs))
       return Response.json({ value: refs })
     }
+    if (pathname === '/api/catalog/osp/receipts/try') {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+      return Response.json({ ...JSON.parse(String(options.body)), environment: 'development', status: 'processed', sequence: 17 })
+    }
     if (request === 'multiget') {
       const value = window.scenario.stars ?? JSON.parse(localStorage.getItem('fixture.stars.' + account) ?? '[]')
       return Response.json({ items: [{ value }] })
@@ -143,6 +147,7 @@ function render() {
       : location.pathname === '/start-service' ? <Setup {...data} search={location.search} />
       : location.pathname === '/teams' ? <Teams {...data} />
       : location.pathname === receiptPath ? <Receipts {...data} mode="message" />
+      : location.pathname === receiptPath + '/try-out' ? <Receipts {...data} mode="try-out" />
       : location.pathname === receiptPath + '/definition' ? <Receipts {...data} mode="definition" />
       : team ? <GroupOverview {...data} teamRef={`group:default/${team[1]}`} />
       : <Work {...data} search={location.search} navigate={window.visit} Permissions={Permissions} />}

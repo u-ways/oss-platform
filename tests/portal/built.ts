@@ -13,7 +13,8 @@ const openApi = JSON.stringify({
 
 // Exercise the actual Backstage bundle, including the native sign-in and catalogue
 // components. Every request is intercepted inside a fresh offline context.
-export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'dist', receipts = false) {
+export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'dist', receipts = false,
+                                     schema = { type: 'openapi', content: openApi }) {
   const dist = join(process.cwd(), '.render/portal', variant)
   if (!existsSync(join(dist, 'index.html'))) throw new Error('Run just build-portal first')
   const html = readFileSync(dist + '.html', 'utf8')
@@ -33,7 +34,8 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
     .map(value => {
       const entity = value as { kind: string, metadata: { name: string, namespace: string }, spec?: { type?: string } }
       const ref = `${entity.kind.toLowerCase()}:${entity.metadata.namespace}/${entity.metadata.name}`
-      const spec = entity.kind === 'API' && entity.spec?.type === 'openapi' ? { ...entity.spec, definition: openApi } : entity.spec
+      const spec = entity.kind === 'API' && entity.spec?.type === 'openapi'
+        ? { ...entity.spec, type: schema.type, definition: schema.content } : entity.spec
       return { ref, entity: { apiVersion: 'backstage.io/v1alpha1', ...entity, spec,
         metadata: { ...entity.metadata, uid: ref.replace(/[:/]/g, '-') } } }
     })
@@ -127,10 +129,11 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
     const client = receipts ? selectedClient(url.searchParams) : undefined
     if (client && state.hidden.has(`component:${client.namespace}/${client.component}`)) return respond({}, 403)
     const selected = client ?? (url.searchParams.get('namespaceName') === partner.namespace ? partner : scope)
-    const endpoints = state.deployed && selected === scope ? [{ name: 'http', externalURLs: { public: {
-      scheme: appsGateway.scheme, port: appsGateway.port, host: `${scope.environment}-${scope.namespace}${appsGateway.suffix}`,
+    const publicEndpoint = (environment: string) => [{ name: 'http', externalURLs: { public: {
+      scheme: appsGateway.scheme, port: appsGateway.port, host: `${environment}-${scope.namespace}${appsGateway.suffix}`,
       path: `/${scope.component}-http`,
-    } } }] : []
+    } } }]
+    const endpoints = state.deployed && selected === scope ? publicEndpoint(selected.environment) : []
     if (path === '/api/openchoreo/deploy') return respond(state.deployed && !client ? [{
       name: 'Staging', resourceName: 'staging', bindingName: flatBinding(selected).name,
       deployment: { status: 'Ready', releaseName: flatBinding(selected).releaseName }, endpoints,
@@ -139,11 +142,16 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
       success: true, data: client ? receiptComponent(client) : exampleComponent(selected),
     })
     if (client && path === '/api/openchoreo/workload') return respond(receiptWorkload(client))
-    if (path === '/api/openchoreo/release-bindings') return respond({ success: true,
-      data: { items: client ? [] : [{ ...flatBinding(selected), endpoints }] } })
+    if (path === '/api/openchoreo/release-bindings') {
+      const items = client ? [] : [{ ...flatBinding(selected), endpoints }]
+      if (receipts && endpoints.length) items.push({
+        ...flatBinding({ ...scope, environment: 'development' }), endpoints: publicEndpoint('development'),
+      })
+      return respond({ success: true, data: { items } })
+    }
     if (path === '/api/openchoreo/component-release') {
       const data = boundRelease(selected, url.searchParams.get('releaseName')!)
-      if (endpoints.length) Object.assign(data.spec.workload.endpoints.http, { schema: { type: 'openapi', content: openApi } })
+      if (endpoints.length) Object.assign(data.spec.workload.endpoints.http, { schema })
       return respond({ success: true, data })
     }
     if (path === '/api/openchoreo/component-releases') {

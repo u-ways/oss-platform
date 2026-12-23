@@ -53,12 +53,28 @@ production target, release name and commit time reach the timeline. A mismatch
 in binding identity, an ambiguous record or an unavailable GitHub API leaves
 the comparison with Git unavailable. The OpenChoreo evidence remains visible.
 
+## Read a registered API
+
+Open **APIs** and choose an OpenAPI service or **Payment receipts**.
+Each tab answers a different question.
+
+| Tab | Question | What to look for |
+| --- | --- | --- |
+| Overview | Who can explain this API? | Its purpose, owning team, providers and consumers. For messages, follow the sender, receiver and broker links. |
+| Definition | What can I send and what should I expect? | Expand a method or message to inspect inputs and responses or a sample payload. **View source** opens the original contract. |
+| Try Out | What happens if I run this? | Check the development target, enter a request and inspect the result. Opening a tab sends no test. |
+
+Definition uses the registered contract. It remains available without a
+running release. OpenAPI 3.0 and 3.1 previews cover local schema references.
+Use the source for details outside the preview, including external references.
+For the contract bound to a specific release, use the service's **API examples**.
+
 ## Copy an API example
 
 For [Payment receipts](queue.md), **API examples** shows the application
 contract and a copyable synthetic JSON request. Expand the payload schema or
-open the original AsyncAPI file. A queue client needs no incoming endpoint,
-observed route or Try Out action.
+open the [interactive definition](#try-a-message-in-development). A queue
+client needs no incoming HTTP endpoint.
 
 Choose an endpoint if there are several. Expand an operation to review its parameters
 and authentication. **Copy example** copies a curl command. If the clipboard is
@@ -81,6 +97,49 @@ URLs, remote references and the gateway's blocked `/metrics` rule cannot supply 
 destination. If kgateway replaces only that backendless match, the portal checks
 the separate serving rule and its Service backend on the current route generation.
 Open the [application tunnel](access.md) before using an example.
+
+In the enhanced portal, **Try Out** always uses development. The service
+view can describe a staging or production release. Opening its registered
+API does not carry that environment into the console. For HTTP and GraphQL,
+check the displayed development gateway address. If there is no unique
+verified external development route, use **Definition** to read the contract.
+The development restriction applies to the console. A copied curl command
+still describes the release you selected.
+
+If the development service requires credentials, expand **Authentication**
+and supply a development API key or bearer token. The console does not
+request OAuth credentials from a separate token URL.
+
+## Try a message in development
+
+1. Open **APIs → Payment receipts**. Follow the sender, receiver or broker
+   from **Overview**. On **Definition**, inspect the **SEND** channel, required
+   fields and example. **View source** opens the exact AsyncAPI document.
+2. Choose **Try Out**. Keep the generated synthetic identifiers or edit them
+   together. The JSON preview follows the form. Use **Copy example** to share
+   a valid request. Viewing, editing and copying send no message.
+3. Choose **Send message** once. The development runner publishes the example
+   to an isolated JetStream broker. The worker checks the same request and
+   payment IDs, records a synthetic result and acknowledges the message.
+   No real payment or email is sent. **Copy result** shares the outcome with
+   its IDs and sequence. Choose **New example** for a fresh test.
+
+Switch to a team chat and return to the same tab to continue. Once access
+is checked, the valid example and completed result stay available for the
+same user. A shared page link opens a fresh example. Use **Copy example**
+or **Copy result** when colleagues need the exact details.
+
+**Processed** means the test worker recorded that receipt. **Duplicate** means
+it recognised the same request and payment. Reusing a request ID with a
+different payment conflicts. An unconfirmed send might have reached the
+worker. Keep the IDs and investigate before retrying. Test state is temporary
+and cannot establish the status of the shared queue or any real payment.
+
+A signed-in user needs access to the registered API and publisher. Backstage
+checks those permissions on each send. The portal sends neither the caller's
+credentials nor any destination to the private runner. The operator can check
+the installation with `just verify-receipt-runner`. If the runner is absent,
+developers can still discuss, edit and copy examples.
 
 ## Trace a change
 
@@ -149,3 +208,10 @@ Development listed six API operations. The public health example used the
 observed gateway prefix. A separate read-only request through that prefix
 returned HTTP 200. The portal marked greetings as protected and metrics as
 internal. No authenticated example was executed.
+
+In the enhanced Try Out preview, executing `GET /health` from Swagger
+returned HTTP 200 on the verified Payments development route. Sending one
+synthetic receipt from the signed-in AsyncAPI tab returned **Processed**
+with sequence 1. The shared queue reported zero stored, pending or
+unacknowledged messages before and after the test. The GraphQL checks use
+fixtures. There is no GraphQL deployment in this example.

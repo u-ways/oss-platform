@@ -44,6 +44,7 @@ verify "$PORTAL_LOCK_SHA256_ANY" yarn.lock
 [[ $(<VERSION) == "$OPENCHOREO_VERSION" && $(jq -r .version packages/portal-app/package.json) == "$OPENCHOREO_VERSION" ]] ||
   die 'the portal source and control plane versions differ'
 patch --dry-run --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/portal.patch"
+patch --dry-run --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/http-try-out.patch"
 
 # Use the bundled Yarn with a separate cache. Pass no login, workstation settings or .env to the build.
 network=1
@@ -61,7 +62,7 @@ if [[ ${1:-} == --prepare ]]; then exit 0; fi
 # real provider, Backstage processors and permission policy on unprivileged fixtures.
 catalog=plugins/catalog-backend-module-openchoreo/src
 patch --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/catalogue.patch"
-cp "$ROOT/platform/queue/catalogue.ts" "$catalog/"
+cp "$ROOT/platform/queue/"{catalogue,receiptTryOut}.ts "$catalog/"
 app="$ROOT/examples/payments-receipts"
 python3 "$app/contract.py"
 { printf 'export const definition = '; jq -Rs . "$app/asyncapi.yaml"; } >"$catalog/receiptDefinition.ts"
@@ -83,7 +84,7 @@ for (const plugin of ['catalog-backend-module-openchoreo', 'permission-backend-m
     bundle: true, packages: 'external', platform: 'node', format: 'cjs', target: 'node22' })
 }
 MODULES
-cat "$ROOT/tests/portal/"{openchoreo,catalogue}.cjs | portal_node
+cat "$ROOT/tests/portal/"{openchoreo,receiptTryOut,catalogue}.cjs | portal_node
 mv receipts.json "$base/"
 if [[ ${1:-} == --catalogue ]]; then exit 0; fi
 config='app-config.production.yaml'
@@ -114,6 +115,8 @@ bundle() {
 # Build stock before applying the integration, using the same immutable install.
 bundle stock
 patch --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/portal.patch"
+patch --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/http-try-out.patch"
+cp "$ROOT/platform/portal/httpTarget.ts" plugins/openchoreo/src/components/ApiTryOut/
 "$ROOT/scripts/portal/stage-portal.sh" packages/portal-app/src/osp
 portal_yarn tsc --noEmit
 bundle dist

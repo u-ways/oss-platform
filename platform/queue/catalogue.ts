@@ -18,7 +18,7 @@ const managed = 'app.kubernetes.io/managed-by'
 type Component = OpenChoreoComponents['schemas']['Component']
 type Workload = OpenChoreoComponents['schemas']['Workload']
 
-function ours(entity: Entity) {
+export function ours(entity: Entity) {
   return stringifyEntityRef(entity) === api && entity.metadata.labels?.[marker] === name &&
     entity.metadata.annotations?.['backstage.io/managed-by-location'] === location &&
     entity.spec?.owner === 'group:default/team-payments' && entity.spec.system === 'payments' &&

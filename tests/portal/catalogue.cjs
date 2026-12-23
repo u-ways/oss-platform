@@ -92,6 +92,7 @@ async function main() {
   const graph = await sync(registrations)
   assert.deepEqual(errors, [])
   assert.equal(graph.length, 4)
+  await testReceiptTryOut(graph)
   function edge(source, type, targetRef) {
     const row = graph.find(entity => ref(entity) === source)
     assert.deepEqual(row.relations.filter(r => r.type === type), [{ type, targetRef }])

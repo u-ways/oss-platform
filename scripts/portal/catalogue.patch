@@ -1,12 +1,33 @@
 --- a/plugins/catalog-backend-module-openchoreo/src/module.ts
 +++ b/plugins/catalog-backend-module-openchoreo/src/module.ts
-@@ -8,4 +8,5 @@
+@@ -8,4 +8,6 @@
    catalogServiceRef,
  } from '@backstage/plugin-catalog-node';
 +import { receiptRelations } from './catalogue';
++import { receiptTryOut } from './receiptTryOut';
  import { OpenChoreoEntityProvider } from './provider/OpenChoreoEntityProvider';
  import { ScaffolderEntityProvider } from './provider/ScaffolderEntityProvider';
-@@ -137,4 +138,5 @@
+@@ -74,4 +76,6 @@
+         permissionsRegistry: coreServices.permissionsRegistry,
+         catalogService: catalogServiceRef,
++        httpRouter: coreServices.httpRouter,
++        httpAuth: coreServices.httpAuth,
+         config: coreServices.rootConfig,
+         logger: coreServices.logger,
+@@ -87,4 +91,6 @@
+         permissionsRegistry,
+         catalogService,
++        httpRouter,
++        httpAuth,
+         config,
+         logger,
+@@ -96,4 +102,5 @@
+         urlReader,
+       }) {
++        httpRouter.use(receiptTryOut(httpAuth, catalogService, config.getString('app.baseUrl')));
+         const openchoreoConfig = config.getOptionalConfig('openchoreo');
+         const frequency =
+@@ -137,4 +144,5 @@
          // Register the Component entity processor (emits instanceOf relation to ComponentType)
          catalog.addProcessor(new ComponentEntityProcessor());
 +        catalog.addProcessor(receiptRelations);

@@ -29,44 +29,40 @@
            singularTitle="My Group"
 --- a/packages/portal-app/src/appModule.tsx
 +++ b/packages/portal-app/src/appModule.tsx
-@@ -1,2 +1,3 @@
-+import { isReceiptApi } from './osp/catalogue';
- import {
-   ApiBlueprint,
-@@ -87,5 +88,5 @@
-     title: 'Try Out',
-     group: 'api-try-out',
--    filter: { kind: 'api' },
-+    filter: entity => entity.kind.toLowerCase() === 'api' && !isReceiptApi(entity),
+@@ -89,5 +89,5 @@
+     filter: { kind: 'api' },
      loader: () =>
-       import('@openchoreo/backstage-plugin').then(m => <m.ApiTryOut />),
+-      import('@openchoreo/backstage-plugin').then(m => <m.ApiTryOut />),
++      import('./osp/backstage').then(m => <m.EntityTryOut />),
+   },
+ });
 --- a/packages/portal-app/src/components/apiOverview/ApiOverviewLayout.tsx
 +++ b/packages/portal-app/src/components/apiOverview/ApiOverviewLayout.tsx
 @@ -1,2 +1,5 @@
 +import { useEntity } from '@backstage/plugin-catalog-react';
-+import { MessagePage } from '../../osp/backstage';
-+import { isReceiptApi } from '../../osp/catalogue';
++import { ApiPage } from '../../osp/backstage';
++import { entry, isReceiptApi } from '../../osp/catalogue';
  import Grid from '@material-ui/core/Grid';
  import { makeStyles } from '@material-ui/core/styles';
 @@ -28,4 +31,6 @@
  export default function ApiOverviewLayout({ cards }: EntityContentLayoutProps) {
    const classes = useStyles();
 +  const { entity } = useEntity();
-+  if (isReceiptApi(entity)) return <MessagePage />;
++  if (isReceiptApi(entity) || (entity.spec?.type === 'openapi' && entry(entity, 'api'))) return <ApiPage />;
    return (
      <Grid container spacing={3} alignItems="stretch" className={classes.root}>
 --- a/packages/portal-app/src/components/apiOverview/ApiOpenApiDefinitionTab.tsx
 +++ b/packages/portal-app/src/components/apiOverview/ApiOpenApiDefinitionTab.tsx
 @@ -1,3 +1,5 @@
  import { useEntity } from '@backstage/plugin-catalog-react';
-+import { MessagePage } from '../../osp/backstage';
-+import { isReceiptApi } from '../../osp/catalogue';
++import { ApiPage } from '../../osp/backstage';
++import { entry, isReceiptApi } from '../../osp/catalogue';
  import Box from '@material-ui/core/Box';
  import Typography from '@material-ui/core/Typography';
 @@ -31,4 +33,5 @@
    const classes = useStyles();
    const { entity } = useEntity<ApiEntity>();
-+  if (isReceiptApi(entity)) return <MessagePage source />;
++  if (isReceiptApi(entity) || (entity.spec?.type === 'openapi' && entry(entity, 'api'))) return <ApiPage source />;
    const definition =
      typeof entity.spec?.definition === 'string' ? entity.spec.definition : '';
 --- a/plugins/openchoreo-react/src/query/CachingCatalogApi.ts

@@ -3,6 +3,7 @@ import { failure, fields, ReadError, type Read, type Reading } from './access'
 import { entries, entry, receiptGraph, type Entry } from './catalogue'
 import { CopyExample } from './CopyExample'
 import { firstEnvironment, useServices, type Service } from './inspection'
+import { MessageOperation } from './MessageOperation'
 import { receiptDigest } from './receiptDigest'
 import { entityPath, servicePath } from './routes'
 import { Status, type PageData } from './session'
@@ -45,7 +46,7 @@ export async function readMessage(read: Read, api: Entry, signal: AbortSignal) {
 }
 
 type Graph = NonNullable<ReturnType<typeof receiptGraph>>
-type MessageProps = PageData & { selected?: Entry, mode: 'message' | 'definition' | 'architecture' | 'summary' }
+type MessageProps = PageData & { selected?: Entry, mode: 'message' | 'definition' | 'try-out' | 'architecture' | 'summary' }
 
 export function Receipts(props: MessageProps) {
   const { directory, selected, retry } = props
@@ -62,7 +63,7 @@ export function Receipts(props: MessageProps) {
 function VerifiedMessage(props: MessageProps & { graph: Graph }) {
   const { graph, registry, preferences, directory, selected, mode, retry } = props
   const { api, sender, receiver, broker } = graph
-  const details = mode === 'architecture' || mode === 'message'
+  const details = mode === 'message' || mode === 'architecture'
   const choices = [sender, receiver, broker].filter((item): item is Entry =>
     !!item && (details || item === sender || item === selected))
   const { services, loading, denied } = useServices(props, choices, details ? 'recent' : 'none')
@@ -82,8 +83,10 @@ function VerifiedMessage(props: MessageProps & { graph: Graph }) {
     return team && <a href={entityPath(team)}>{team.title}</a>
   }
 
+  const team = owner(api)
   const platform = queue && owner(queue.item)
   const roles = <dl className="osp-message-roles">
+    {mode === 'message' && !selected && <div><dt>Owner</dt><dd>{team ?? 'Unavailable'}</dd></div>}
     <div><dt>Sends</dt><dd>{link(publisher)}</dd></div>
     <div><dt>Receives</dt><dd>{worker ? link(worker) : 'Unavailable'}</dd></div>
     {queue && <div><dt>Broker</dt><dd>{link(queue)}{platform && <> · {platform}</>}</dd></div>}
@@ -94,10 +97,12 @@ function VerifiedMessage(props: MessageProps & { graph: Graph }) {
       <a className="osp-title" href={entityPath(api)}>{api.title}</a> · AsyncAPI · Development only</p>
     {mode === 'architecture' && <>{roles}<p className="osp-muted">Catalogue relationships describe intent. They do not confirm traffic.</p></>}
   </section>
-  return <Document {...props} api={api} roles={roles} owner={owner(api)} />
+  return <Document {...props} api={api} roles={roles} owner={team} />
 }
 
-function Document({ api, read, mode, retry, roles, owner }: MessageProps & { api: Entry, roles: ReactNode, owner: ReactNode }) {
+function Document({ api, read, mode, retry, selected, roles, owner, account, draft, tryReceipt }: MessageProps & {
+  api: Entry, roles: ReactNode, owner: ReactNode
+}) {
   const [result, setResult] = useState<Reading<Awaited<ReturnType<typeof readMessage>>>>({ state: 'loading' })
   useEffect(() => {
     const controller = new AbortController()
@@ -108,10 +113,19 @@ function Document({ api, read, mode, retry, roles, owner }: MessageProps & { api
   }, [api, read])
   if (result.state !== 'ready') return <Status result={result} name="the message definition" retry={retry} />
   const doc = result.data
-  if (mode === 'definition') return <section className="osp-card osp-stack">
-    <h2>AsyncAPI definition</h2>
-    <a href={entityPath(api)}>Back to {api.title}</a>
-    <pre><code>{doc.source}</code></pre>
+  const apiPath = entityPath(api)
+  if (mode === 'definition' || mode === 'try-out') return <MessageOperation
+    doc={doc} apiPath={apiPath} runner={mode === 'try-out' ? { account, draft, tryReceipt } : undefined} />
+  if (!selected) return <section className="osp-page osp-stack" aria-label="Message overview">
+    <div className="osp-card osp-stack">
+      <h2>About this API</h2>
+      <p>{doc.description}</p>
+      {roles}
+      <div className="osp-row">
+        <a className="osp-button" href={apiPath + '/definition'}>View definition</a>
+        <a className="osp-button osp-primary" href={apiPath + '/try-out'}>Try out in development</a>
+      </div>
+    </div>
   </section>
   return <section className="osp-card osp-stack" aria-label="Message contract">
     <header className="osp-row osp-between">

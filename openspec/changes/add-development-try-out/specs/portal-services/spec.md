@@ -46,3 +46,64 @@ The browser MUST NOT connect to the broker or receive broker credentials.
 - **THEN** the page prevents double submission, makes uncertainty explicit,
   never retries automatically and clears stale results on context changes
 - **AND** an unavailable runner leaves documentation and local validation usable
+
+### Requirement: Restrict native HTTP Try Out to development
+
+The native OpenAPI and GraphQL consoles SHALL target only the uniquely
+verified external development gateway for the selected provider and endpoint.
+The portal MUST retain documentation when execution is unavailable. Environment
+selection, a definition's server settings and redirects MUST NOT retarget a run.
+
+#### Scenario: A developer opens a production API link
+
+- **WHEN** the service view links to a registered API with multiple environments
+- **THEN** Try Out shows only Development and uses the verified development endpoint
+- **AND** an operation-level server override or redirect cannot send traffic to another environment
+
+#### Scenario: No confirmed public development route
+
+- **WHEN** the development binding is inaccessible, missing, ambiguous or lacks
+  a verified serving path for this API
+- **THEN** Try Out explains the missing target without enabling execution
+- **AND** the Definition tab remains available under the caller's normal permissions
+
+### Requirement: Return to a discussion
+
+A same-page access check SHALL preserve a valid synthetic example and completed
+result in memory for the same authorised user. No automatic resend is permitted.
+
+#### Scenario: Switch to a team chat and return
+
+- **WHEN** a developer switches tabs to discuss a request and returns
+- **THEN** the same example and any completed result are available after access is rechecked
+- **AND** a different user cannot see the earlier request or its result
+
+### Requirement: One purpose per API tab
+
+The enhanced portal SHALL give OpenAPI and the supported AsyncAPI entry
+consistent, distinct Overview, Definition and Try Out tabs. The context
+needed to identify an operation MAY follow the user into Try Out.
+
+#### Scenario: Find the right people
+
+- **WHEN** a caller opens Overview
+- **THEN** it describes the purpose, owner and visible provider and consumer
+  relationships, including a declared broker where relevant
+- **AND** no operation reference, payload, source or execution form is repeated here
+
+#### Scenario: Understand the registered contract
+
+- **WHEN** the caller opens Definition for a supported contract
+- **THEN** they can inspect labelled operations, fields, constraints and examples
+  or responses as applicable and expand the original source
+- **AND** the page offers a route to Try Out without a sender, relationship
+  directory, live request controls or a requirement for a deployment
+- **AND** an unsupported document remains readable as source under existing access controls
+
+#### Scenario: Test in development
+
+- **WHEN** the caller opens Try Out
+- **THEN** they see the development boundary and the controls needed to choose
+  an operation, supply input and inspect the result
+- **AND** ownership, source and standalone schema reference sections stay on
+  their respective tabs and merely visiting never submits an operation
