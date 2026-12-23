@@ -158,6 +158,33 @@ test('changed catalogue bytes cannot inject a new example or an external referen
   })
 })
 
+test('the isolated development target identifies the reviewed subject and copies it without sending', async () => {
+  await withBrowser(async page => {
+    await page.setViewportSize({ width: 320, height: 820 })
+    await start(page, receiptPath + '/try-out?environment=production&subject=other.topic', { receipts })
+    const target = page.getByRole('region', { name: 'Development target' })
+    const subject = document.channels.receipts.address
+    await target.getByText(subject, { exact: true }).waitFor()
+    const description = await target.innerText()
+    for (const fact of [/\bSubject\b/, /Broker\s+NATS JetStream \(isolated\)/, /Stream\s+TRY\b/,
+      /Consumer\s+RUN\b/, /Acknowledgement\s+Explicit after processing/]) assert.match(description, fact)
+    const content = await page.locator('body').innerText()
+    assert.equal(content.split(subject).length, 2)
+    assert.doesNotMatch(content, /\bRECEIPTS\b|\bWORKER\b/)
+    assert.doesNotMatch(content, /receipt-queue|other\.topic|production|nats:|localhost|127\.0\.0\.1|:4222|password|credential/i)
+    assert.equal(await target.locator('input, select, a[href]').count(), 0)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+    const before = await page.evaluate(() => window.requests)
+    await target.getByRole('button', { name: 'Copy subject' }).press('Enter')
+    await target.getByText('Subject copied.', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), subject)
+    assert.deepEqual(await page.evaluate(() => window.requests), before)
+    assert.equal(before.some(url => url.endsWith('/osp/receipts/try')), false)
+    await fits(page)
+    await capture(page, 'receipt-target-narrow')
+  }, origin)
+})
+
 test('a discussion starts with a valid example, a preview and an explicit development-only send', async () => {
   await withBrowser(async page => {
     await start(page, receiptPath + '/definition', { receipts, delay: 140 })
@@ -174,7 +201,7 @@ test('a discussion starts with a valid example, a preview and an explicit develo
     await page.getByText('Development only', { exact: true }).waitFor()
     assert.equal(await page.getByRole('combobox').count(), 0)
     assert.equal(await page.locator('.osp-message-roles, .osp-message-source, .osp-message-fields').count(), 0)
-    assert.doesNotMatch(await page.locator('body').innerText(), /Owner|Sends|Receives|Broker|Message fields|Example payload|View source/)
+    assert.doesNotMatch(await page.locator('body').innerText(), /Owner|Sends|Receives|Message fields|Example payload|View source/)
     await capture(page, 'receipt-compose')
     await payment.fill('real-payment')
     assert.equal(await send.isDisabled(), true)

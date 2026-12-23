@@ -92,3 +92,12 @@ Try Out answers what happened when a developer ran an operation. Keep
 input hints close to controls, hide unrelated schema lists and let users
 return to the contract. A full embedded Swagger console on Definition
 would duplicate execution controls and introduce a second way to send.
+
+## Identify the target
+
+Display the exact verified development URL, service, endpoint and release.
+For a message, show the reviewed subject and the private runner's queue
+details. Its loopback address is local to the Pod and would misdirect a
+developer copying it on their workstation. Let them copy the subject
+instead. Name the test stream and consumer explicitly to distinguish
+them from the shared example.

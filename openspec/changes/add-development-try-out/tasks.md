@@ -33,3 +33,8 @@
 - [x] 6.1 Show purpose and ownership on Overview, a visual reference and the
   exact source on Definition, and development execution on Try Out for both
   API types. Check keyboard access, navigation, tab switches and absent data.
+
+## 7. Explain the destination
+
+- [ ] 7.1 Display compact development targets for HTTP and messages and
+  test explicit copying without sending or allowing destination changes.

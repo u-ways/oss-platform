@@ -37,9 +37,10 @@ test('native consoles ignore the first deployment and require one public route f
   const staging = { ...flatBinding(), endpoints: [{ ...external, externalURLs: { public: {
     ...gateway, host: gateway.host.replace('development', 'staging'),
   } } }] }
-  assert.equal(await select([staging, deployed]), url)
+  const target = { url, service: scope.component, endpoint: 'http', release: deployed.releaseName }
+  assert.deepEqual(await select([staging, deployed]), target)
   const graphql = { ...entity, spec: { ...entity.spec, type: 'graphql' } }
-  assert.equal(await select([deployed], { type: 'GraphQL', api: graphql }), url)
+  assert.deepEqual(await select([deployed], { type: 'GraphQL', api: graphql }), target)
   for (const items of [
     [staging], [deployed, deployed], [{ ...deployed, conditions: [] }],
     [{ ...deployed, endpoints: [external, external] }], [{ ...deployed, endpoints: staging.endpoints }],

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { readMessage } from './receipts'
 import type { PageData } from './session'
-import { Snippet } from './Snippet'
+import { Snippet, TestTarget } from './Snippet'
 import { formats, newExample, unconfirmed, type Example, type Outcome } from './receiptRun'
 
 type Message = Awaited<ReturnType<typeof readMessage>>
@@ -31,7 +31,7 @@ function Definition({ doc }: { doc: Message }) {
 
 const outcomes = {
   queued: ['Queued', 'The broker accepted the message. Worker processing is unconfirmed.'],
-  processed: ['Processed', 'The development worker recorded the synthetic receipt.'],
+  processed: ['Processed', 'The test worker recorded and acknowledged this receipt.'],
   duplicate: ['Duplicate', 'This request ID has already been accepted.'],
 }
 
@@ -137,13 +137,16 @@ export function MessageOperation({ doc, apiPath, runner }: Props) {
           {runner ? 'View definition' : 'Try out in development'}
         </a>
       </div>
-      {runner && <p>Send a synthetic message to an isolated development queue. No payment or email is sent.</p>}
+      {runner && <p>This test sends a synthetic receipt. No payment or email is sent.</p>}
     </header>
+    {runner && <TestTarget address="Subject" value={doc.channel} facts={{
+      Broker: 'NATS JetStream (isolated)', Stream: 'TRY', Consumer: 'RUN', Acknowledgement: 'Explicit after processing',
+    }} />}
     <details className="osp-operation" open>
       <summary>
         <span className="osp-send">{doc.action.toUpperCase()}</span>
-        <code>{doc.channel}</code>
-        <span className="osp-muted">{doc.name}</span>
+        <code>{runner ? doc.name : doc.channel}</code>
+        <span className="osp-muted">{runner ? doc.contentType : doc.name}</span>
       </summary>
       <div className="osp-operation-body">
         {runner ? <Composer doc={doc} {...runner} /> : <Definition doc={doc} />}

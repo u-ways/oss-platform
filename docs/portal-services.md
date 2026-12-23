@@ -101,8 +101,10 @@ Open the [application tunnel](access.md) before using an example.
 In the enhanced portal, **Try Out** always uses development. The service
 view can describe a staging or production release. Opening its registered
 API does not carry that environment into the console. For HTTP and GraphQL,
-check the displayed development gateway address. If there is no unique
-verified external development route, use **Definition** to read the contract.
+check the base URL, service, endpoint and bound release. **Copy URL** copies
+the verified development base address without sending a request. If there is
+no unique verified external development route, use **Definition** to read
+the contract.
 The development restriction applies to the console. A copied curl command
 still describes the release you selected.
 
@@ -115,9 +117,11 @@ request OAuth credentials from a separate token URL.
 1. Open **APIs → Payment receipts**. Follow the sender, receiver or broker
    from **Overview**. On **Definition**, inspect the **SEND** channel, required
    fields and example. **View source** opens the exact AsyncAPI document.
-2. Choose **Try Out**. Keep the generated synthetic identifiers or edit them
-   together. The JSON preview follows the form. Use **Copy example** to share
-   a valid request. Viewing, editing and copying send no message.
+2. Choose **Try Out**. The target shows the NATS subject, isolated JetStream
+   broker, stream `TRY` and consumer `RUN`. **Copy subject** copies only
+   `payments.receipt.requested.v1`. Keep the synthetic IDs or edit them.
+   The JSON preview follows the form. **Copy example** shares a valid
+   request. Viewing, editing and copying send no message.
 3. Choose **Send message** once. The development runner publishes the example
    to an isolated JetStream broker. The worker checks the same request and
    payment IDs, records a synthetic result and acknowledges the message.
@@ -212,7 +216,7 @@ internal. No authenticated example was executed.
 In the enhanced Try Out preview, executing `GET /health` from Swagger
 returned HTTP 200 on the verified Payments development route. Sending one
 synthetic receipt from the signed-in AsyncAPI tab returned **Processed**
-with sequence 1 and a second run after the tab changes returned sequence 2.
-The shared queue reported zero stored, pending or
-unacknowledged messages before and after the test. The GraphQL checks use
+with sequence 1. A second run after the tab changes returned sequence 2.
+The shared queue reported zero stored, pending or unacknowledged messages
+before and after the tests. The GraphQL checks use
 fixtures. There is no GraphQL deployment in this example.

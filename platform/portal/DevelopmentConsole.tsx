@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { array, fields } from './access'
+import { array, fields, identifier } from './access'
 import { releaseAccess } from './bindings'
 import { entries, entry, providedBy } from './catalogue'
 import { appsGateway } from './gateway'
 import { createHost } from './host'
 import { entityPath, scopeOf } from './routes'
+import { TestTarget } from './Snippet'
 import type { PageData } from './session'
 
 type Selection = Pick<PageData, 'directory' | 'read' | 'registry'> & { entity: unknown }
@@ -46,31 +47,35 @@ export async function developmentTarget({ directory, entity, read, registry }: S
   const prefix = `/${scope.component}-${selected.endpoint}`
   const [route] = matches
   if (matches.length !== 1 || route.host !== hostname || route.port !== port || route.scheme !== scheme ||
-      route.prefix !== prefix || route.releaseName !== fields(fields(release.data).metadata).name) return
-  return `${scheme}://${hostname}:${port}${prefix}`
+      route.prefix !== prefix || !identifier(route.releaseName) || route.releaseName !== fields(fields(release.data).metadata).name) return
+  return {
+    url: `${scheme}://${hostname}:${port}${prefix}`,
+    service: scope.component, endpoint: selected.endpoint, release: route.releaseName,
+  }
 }
 
 export function DevelopmentConsole({ directory, entity, read, registry, retry, children }: Selection & {
   retry(): void, children(url: string): ReactNode
 }) {
-  const [target, setTarget] = useState<{ entity: unknown, url?: string }>()
+  const [target, setTarget] = useState<{ entity: unknown, data: Awaited<ReturnType<typeof developmentTarget>> }>()
   const loading = [directory.api, directory.component, directory.environment].some(list => list.state === 'loading')
   useEffect(() => {
     if (loading) return
     const controller = new AbortController()
     developmentTarget({ directory, entity, read, registry }, controller.signal)
       .catch(() => undefined)
-      .then(url => { if (!controller.signal.aborted) setTarget({ entity, url }) })
+      .then(data => { if (!controller.signal.aborted) setTarget({ entity, data }) })
     return () => controller.abort()
   }, [loading, directory, entity, read, registry])
 
   if (loading || !target || target.entity !== entity) return <p role="status">Checking the development endpoint…</p>
-  if (!target.url) return <section className="osp-card">
+  if (!target.data) return <section className="osp-card">
     <p role="status">Try Out needs a verified public development endpoint. You can still read the Definition tab.</p>
     <button type="button" className="osp-button" onClick={retry}>Try again</button>
   </section>
   const api = entry(entity, 'api')!
-  return <section key={target.url} className="osp-page osp-stack osp-message-operation">
+  const { url, service, endpoint, release } = target.data
+  return <section key={url + release} className="osp-page osp-stack osp-message-operation">
     <header className="osp-stack">
       <div className="osp-row osp-between">
         <div className="osp-row">
@@ -79,8 +84,8 @@ export function DevelopmentConsole({ directory, entity, read, registry, retry, c
         </div>
         <a className="osp-link" href={entityPath(api) + '/definition'}>View definition</a>
       </div>
-      <code>{target.url}</code>
     </header>
-    {children(target.url)}
+    <TestTarget address="Base URL" value={url} facts={{ Service: service, Endpoint: endpoint, Release: release }} />
+    {children(url)}
   </section>
 }

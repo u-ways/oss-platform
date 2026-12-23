@@ -204,14 +204,25 @@
 }
 
 .osp-portal .osp-message { padding: 1rem; border-radius: .5rem; background: var(--osp-tint); }
-.osp-portal .osp-message-roles {
+.osp-portal :is(.osp-message-roles, .osp-target-facts) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: .75rem;
 }
-.osp-portal .osp-message-roles dt { font-size: .875rem; font-weight: 600; color: var(--osp-muted); }
-.osp-portal .osp-message-roles dd { margin: 0; }
+.osp-portal :is(.osp-message-roles, .osp-target-facts) dt { font-size: .875rem; font-weight: 600; color: var(--osp-muted); }
+.osp-portal :is(.osp-message-roles, .osp-target-facts) dd { margin: 0; }
 
+.osp-portal .osp-target {
+  border: 1px solid var(--osp-border);
+  background: var(--osp-surface);
+  border-radius: .65rem;
+  font-size: .92rem;
+}
+.osp-portal .osp-target-facts { padding: .7rem 1rem; }
+.osp-portal .osp-address { padding: .4rem 1rem; border-bottom: 1px solid var(--osp-border); }
+.osp-portal .osp-address pre { user-select: all; flex: 1 1 auto; }
+.osp-portal .osp-address .osp-row { gap: .35rem; }
+.osp-portal .osp-address .osp-row [role=status] { font-size: .85rem; color: var(--osp-muted); }
 .osp-portal .osp-message-operation { max-width: 73rem; }
 .osp-portal .osp-message-operation h2 { font-size: clamp(1.3rem, 3cqi, 1.8rem); }
 .osp-portal .osp-message-operation header.osp-stack { gap: .55rem; }

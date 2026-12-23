@@ -189,6 +189,18 @@ test('the native message tab posts only the confirmed example through authentica
     await send.waitFor()
     await page.getByText('Development only', { exact: true }).waitFor()
     assert.equal(await page.locator('.osp-message-roles, .osp-message-source, .osp-message-fields').count(), 0)
+    const target = page.getByRole('region', { name: 'Development target' })
+    const subject = JSON.parse(source).channels.receipts.address
+    await target.getByText(subject, { exact: true }).waitFor()
+    const content = await page.locator('.osp-message-operation').innerText()
+    assert.equal(content.split(subject).length, 2)
+    assert.doesNotMatch(content, /Owner|Sends|Receives|receipt-queue|nats:|127\.0\.0\.1|localhost/)
+    assert.match(await target.innerText(), /NATS JetStream \(isolated\)/)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+    await target.getByRole('button', { name: 'Copy subject' }).press('Enter')
+    await target.getByText('Subject copied.', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), subject)
+    assert.equal(submitted.length, 0)
     const requestId = await page.getByLabel('Request ID', { exact: true }).inputValue()
     const paymentId = 'payment-1111111111111111'
     await page.getByLabel('Payment ID', { exact: true }).fill(paymentId)

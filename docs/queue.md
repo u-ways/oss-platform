@@ -89,8 +89,10 @@ before choosing whether to repeat the same example.
 
 Only Backstage can reach the adapter on TCP 8080 under the policy. It
 accepts the two reviewed fields and has no outbound network access.
-The Pod runs its own JetStream on loopback with one message slot and
-temporary results. Restarting the runner can clear duplicate detection.
+The Pod runs its own JetStream on loopback. Its in-memory `TRY` stream
+holds one message. Consumer `RUN` explicitly acknowledges a recorded result.
+The subject matches the shared example, whose stream and consumer are
+`RECEIPTS` and `WORKER`. Test results are temporary. Restarting the runner can clear duplicate detection.
 This exercises the real channel and worker logic without consuming or
 adding work on Platform's queue. Use `just run-receipt prove` for the
 shared queue and its delivery guarantees.

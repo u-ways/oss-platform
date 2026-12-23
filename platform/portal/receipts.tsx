@@ -40,6 +40,7 @@ export async function readMessage(read: Read, api: Entry, signal: AbortSignal) {
   return {
     source, version: doc.info.version as string, format: doc.asyncapi as string, description: doc.info.description as string,
     channel: channel.address as string, action: doc.operations.requestReceipt.action as string, name: message.name as string,
+    contentType: message.contentType as string,
     example: JSON.stringify(message.examples[0].payload, null, 2),
     properties: Object.entries(properties).map(([name, field]) => ({ name, ...field, required: schema.required.includes(name) })),
   }

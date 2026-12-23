@@ -107,3 +107,16 @@ needed to identify an operation MAY follow the user into Try Out.
   an operation, supply input and inspect the result
 - **AND** ownership, source and standalone schema reference sections stay on
   their respective tabs and merely visiting never submits an operation
+
+### Requirement: Identify the target before testing
+
+Try Out SHALL show a compact, copyable development destination before a
+request and identify the release or queue behind it, without a target selector.
+
+#### Scenario: Compare test destinations
+
+- **WHEN** a caller opens the HTTP console
+- **THEN** they see the verified gateway URL, service, endpoint and bound release
+- **AND** the message console shows the reviewed subject, isolated broker,
+  stream and consumer with the acknowledgement behaviour
+- **AND** copying a URL or subject makes no request and exposes no credentials
