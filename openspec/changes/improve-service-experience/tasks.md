@@ -14,5 +14,5 @@
 - [x] 2.1 Document the views in `docs/portal-services.md`. Exercise the module through
   the shared shell contract with fixtures for two teams, checking context and links
   across all four views. Run `just check`.
-- [ ] 2.2 Connect authorised history and reviewed public CI workflows. Test scope,
+- [x] 2.2 Connect authorised history and reviewed public CI workflows. Test scope,
   partial data, anonymous reads, conflicting sources and matching runs. Run `just check`.

@@ -27,9 +27,9 @@
 - [x] 3.1 Add isolated browser tests for the three journeys and negative cases,
   including request assertions for scope and read-only access. Test with synthetic
   responses before integrating the shell. Run `just check`.
-- [ ] 3.2 Exercise the integrated browser paths from the service release and back.
+- [x] 3.2 Exercise the integrated browser paths from the service release and back.
   Test keyboard access and a change of environment. Record sanitised browser evidence
   and any unavailable sources in the guide, distinguishing fixtures from signed-in
   observations of `osp-smoke-api`. Do not induce a failure or rollout. Run `just check`.
-- [ ] 3.3 Read service metrics with the caller's permission. Test sample times,
+- [x] 3.3 Read service metrics with the caller's permission. Test sample times,
   missing evidence and separation from candidate traffic. Run `just check`.

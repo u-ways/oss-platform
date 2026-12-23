@@ -151,20 +151,44 @@ other rendered field. It verifies sign-in, authorisation, redirect flow, the Sup
 link, the read-only `portal-team-groups` mount and disabled workflow builds. The
 build separately checks the stock organisation file and fourteen template locations.
 
-Keep the chart default until a reviewed image and immutable pin are available.
-A local example tag is unsuitable for deployment. To roll back a future image
-override, revert that change to restore the stock image and the [reviewed control-plane
-values](../platform/openchoreo/control-plane/values-control-plane.yaml). Keep
-`/app/catalog-entities/org.yaml`, catalogue locations, team files, access rules
-and application resources in place.
+### Preview on the lab cluster
 
-1. Check the reverted checkout with `just check` and the pinned stock build.
-2. In an approved maintenance window, use `just install-openchoreo control-plane`
-   through the [normal installation path](platform-core.md#bring-up-and-install).
-3. Check `just verify-teams portal-groups` and `just verify-portal-access` with
-   the tunnel ports free. Reopen the portal and verify sign-in, catalogue, API
-   tabs and **Support → Teams**. Return to native entity bookmarks for any
-   links specific to the enhanced frontend.
+The public stock image remains the [control-plane default](../platform/openchoreo/control-plane/values-control-plane.yaml).
+For an authorised lab rehearsal, run `just preview-portal <tag>` on the workstation.
+Use the 64-character tag printed by the latest successful `just build-portal --image`
+in this checkout. The portal can briefly disconnect during the change.
+
+The preview checks the tag and Docker ID in `.render/portal/receipt` before sending
+the image through the delegated connection. The server checks the archive, the
+loaded image and the single k3d node's image. It changes only the Backstage
+container image and waits for the rollout and portal HTTP endpoint. It creates no
+registry and sends no Docker settings or credentials. A failed rollout attempts
+to restore the previous image if the deployment still belongs to this change.
+If the deployment changed concurrently, inspect it before retrying.
+
+With the tunnel ports free, run `just verify-teams portal-groups` and
+`just verify-portal-access`. Then run `just open-portal`, sign in and check the
+catalogue, API tabs, ownership, service journeys and **Support → Teams**.
+
+### Restore the stock portal
+
+Run `just switch-portal stock` to restore the stock image without rebuilding or
+publishing. This is safe to repeat. Use native entity bookmarks after restoration
+and repeat the sign-in and catalogue checks. The temporary preview leaves Helm
+values, catalogue locations, team files, permissions and applications unchanged.
+
+### Signed-in lab check
+
+On 23 December 2026 the signed-in preview showed the Payments project,
+`osp-smoke-api` and its HTTP API on the same Group overview reached from
+Teams and the API owner link. The native Definition and Try Out tabs remained
+available. The service setup preview selected Payments and produced a dry run
+for `orders-api`. It created no resources.
+
+The portal, sign-in redirect, issuer and Observer checks passed. The catalogue
+check resolved five owner links across three managed team Groups. See the
+[release and API checks](portal-services.md#signed-in-lab-check) and
+[operational checks](portal-operations.md#signed-in-lab-check).
 
 ## Module interface
 
@@ -203,7 +227,10 @@ and [resource tree](../platform/portal/resources.ts). A field can be absent. The
 | `events` | Unambiguous node kind, name, namespace and UID with event type, reason, count and last timestamp. For example, `Warning` and `Failed`. Raw messages are omitted. |
 | `rollout` | The linked Rollout from the tree. Workload reference, replicas, pauses, canary steps, phase, observed generations, stable and current hashes, step index, abort state and background analysis reference. An example step has `setWeight` of `20`. |
 | `analysis` | The owned current AnalysisRun from the tree. Phase and metric name, phase, counts and dry-run flag, with up to ten recent measurement phases, times and numeric values per metric. |
-| `builds`, `history`, `metrics` | No permitted direct reader in this host. Each returns `unavailable`. A native metrics link requires separate permission. External CI remains the build path. |
+| `builds` | [Reviewed public workflows](../platform/portal/evidence.ts) only. The browser reads recent runs anonymously. The component, bound repository, image tag and full commit must agree. |
+| `history` | Scoped OpenChoreo release snapshots, current binding update, corroborated readiness transition and a verified public production target when available. A snapshot alone cannot establish deployment or identify who promoted it. |
+| `metrics` | Latest service CPU and memory samples in a ten-minute window through the signed-in Observer client. Requires native Metrics access to that environment. |
+| `requests` | Candidate-specific traffic needs a revision and analysis window. The service measurements lack that detail, so live candidate traffic remains unknown. |
 
 `ready` and `stale` carry data and an observation time. Display the time and a
 recovery action for stale data. `empty`, `denied` and `unavailable` carry no

@@ -55,6 +55,11 @@ in [`docs/observability.md`](docs/observability.md), and teams as code with the 
 [`docs/team-tenancy.md`](docs/team-tenancy.md), with the team contract in
 [`teams/README.md`](teams/README.md).
 
+The [developer portal guide](docs/portal.md) covers the optional lab preview, Home,
+Teams and guided service setup. Use the [service guide](docs/portal-services.md) to
+compare releases and explore an API, or the [operations guide](docs/portal-operations.md)
+to investigate a deployment, canary or dependency.
+
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
 never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERVER` (default
@@ -107,6 +112,7 @@ lab permission and recordings. The ten-minute demo is
 ├── justfile           the only command surface; imports just/<capability>.just
 ├── just/              capability recipes: foundation.just (cluster, ports, tunnels),
 │                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP),
+│                      portal.just (frontend tests, build, lab preview and restoration),
 │                      policy-guardrails.just (Gatekeeper install, policies, verify),
 │                      runtime-security.just (Falco install, alerts, live test, demo),
 │                      observability.just (metrics, Grafana, PromQL checks, verify),
@@ -124,6 +130,7 @@ lab permission and recordings. The ten-minute demo is
 ├── platform/          what the server runs, per layer
 │   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
 │   ├── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
+│   ├── portal/        OpenChoreo frontend, service views and operational diagnostics
 │   ├── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
 │   ├── runtime-security/  Falco values and forwarding overlay, the platform rules, the
 │   │                  falco-system namespace and the Falcosidekick NetworkPolicy
@@ -139,6 +146,7 @@ lab permission and recordings. The ten-minute demo is
 ├── releases/          production release records: per component a ReleaseBinding and a snapshot
 │                      per recorded release
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
+│   ├── portal/        frontend staging, offline checks, packaging and lab preview
 │   ├── runtime-security/  the Falco recipes, the alert reader and the live checks (Python)
 │   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   ├── progressive-delivery/  the delivery recipes, the release helpers and the canary drill

@@ -20,7 +20,7 @@ The module uses the portal host with the caller's existing access, following
 [ADR 014](adr/014-register-apps-through-the-openchoreo-api-with-the-callers-own-login.md).
 The host must replace the session when the account changes. Changing selection or
 account cancels outstanding reads. A binding and its runtime evidence share one
-snapshot per investigation. Workload declarations can load independently. Each
+snapshot per investigation. Service usage and Workload declarations load independently. Each
 read has an eight-second limit. There is no fallback account, global proxy,
 dashboard scrape or stored response across investigations.
 
@@ -38,6 +38,7 @@ configuration, tokens and Secret nodes stay out of summaries and links.
 | Resource tree | The host adds `bindingName` and `releaseName` to the binding's `k8sresources/tree` response. Use a single `dataplane` entry in `renderedReleases`. Check the RenderedRelease name, plane, owner and environment when supplied, otherwise match its name to the binding. Runtime namespaces can differ from the control namespace. |
 | Resource node | Allow Deployment, ReplicaSet, Pod, Rollout, AnalysisRun, HTTPRoute and Service. Match `kind`, `namespace`, `name` and case-sensitive `uid` through `parentRefs` or owner references. Read creation and deletion times, Deployment revision annotations, Rollout hash labels and known container waiting reasons. |
 | Events | The host associates each binding's `k8sresources/events` response with the exact node it queried. Use warning type, known reason, count and first or last timestamp. An empty batch for that node differs from an absent batch. A warning alone cannot establish an admission denial. |
+| Service metrics | Observer supplies CPU usage in cores and memory usage in bytes for the selected namespace, project, component and environment. Keep only the latest valid sample and time for each series. |
 
 For example, this synthetic event batch references a pod in the selected tree.
 
@@ -57,6 +58,19 @@ selection. Use the displayed resource name and time to narrow a native view
 manually. A missing destination means that no scoped link is available. The
 [Rollouts dashboard](progressive-delivery.md#dashboard) and
 [Grafana](observability.md#access) have separate access arrangements.
+
+## Check resource usage
+
+**Diagnostics** shows CPU in millicores and memory in MiB. Each reading has
+its own UTC sample time. The portal uses the
+[native Observer client](https://github.com/openchoreo/backstage-plugins/blob/6d09816f163d0455164ba72cf16054da37ed541f/plugins/openchoreo-observability/src/api/ObservabilityApi.ts#L351-L421)
+with the selected environment's Metrics permission. It checks the last ten
+minutes at 15-second intervals. Use **Open metrics** for the trend.
+
+A missing sample leaves that reading unknown. If neither series is available,
+check the service metrics entry under evidence sources. A timeout leaves the
+binding and event checks running. These readings cover the service across
+revisions and cannot establish how many requests reached a canary.
 
 ## Which failure comes first
 
@@ -98,8 +112,11 @@ This describes replicas. Traffic share requires independent request evidence.
 
 Counts come from the linked ReplicaSet's `status.readyReplicas`, or from visible
 pods' Ready conditions when the count is missing. Conflicting counts or ambiguous
-sets leave readiness unknown. Outside production, check the Deployment's observed
-ready count against its own `spec.replicas`.
+sets leave readiness unknown. If the tree omits the stable ReplicaSet, **From
+Rollout status** identifies a count from a healthy, fully converged Rollout.
+Its observed generation must be current, both hashes must match and all replicas
+must be updated, ready and available at the desired count. Outside production,
+check the Deployment's observed ready count against its own `spec.replicas`.
 
 ## Analysis and recovery
 
@@ -115,7 +132,7 @@ a partial run with the same identity. Multiple matches leave traffic unknown.
 
 The [analysis template](progressive-delivery.md#analysis) gives both an idle
 candidate and a missing request counter a success score of 1. The view requires
-independent `metrics` evidence with the same runtime namespace, candidate
+independent `requests` evidence with the same runtime namespace, candidate
 revision and one-minute window ending at the success-rate query. Only a measured
 zero establishes no candidate traffic. A share also needs a non-zero total for
 the same selection and window. For example, these are synthetic inputs.
@@ -192,23 +209,31 @@ responses throughout.
 
 ### Reader limitations
 
-The portal integration has no confirmed reader for request counters. A native
-metrics link can still open the selected service. An AnalysisRun must be visible
+The native Observer resource query has no candidate revision filter or request
+counter. Canary traffic stays unknown without a separate revision-specific
+source. An AnalysisRun must be visible
 in the authorised tree or through a matching read. Service and HTTPRoute event
 batches can be absent even when pod events are visible. A binding summary can
 also omit the generation or the policy constraint. Each missing field limits
 the conclusion the view can draw.
 
-### Signed-in checks still needed
+### Signed-in lab check
 
-The fixture host supplies the release stub and synthetic observations. It cannot
-verify native permissions or the presence of Rollout fields, AnalysisRuns,
-request counters and filtered evidence links for a signed-in user. No live
-observations of `osp-smoke-api` were made in this exercise.
+On 23 December 2026 the lab preview resolved the Payments team from both
+the Teams directory and the API owner. At 15:50 UTC, opening Diagnostics
+with Enter from the production overview kept the selection
+`team-payments / payments / osp-smoke-api / production`. The bound release
+link returned to `osp-smoke-api-796979fd89` in production.
 
-In the assembled portal, open the actual Payments production release, follow
-diagnostics and return to the release. Check the selection, native time filters
-and keyboard focus. Switch to development and confirm the production evidence
-disappears. Record only the available source names, observation times and
-sanitised outcomes. An unavailable source is a limitation. The check needs no
-release change, fault injection or promotion.
+The signed-in Observer returned service CPU and memory samples. The native
+events, logs and metrics links carried the production environment and a
+ten-minute window. Browser Back returned to the same release. Selecting
+development changed the release to `osp-smoke-api-6484c6f687` and removed
+the production details.
+
+At 16:00 UTC the production Rollout reported Healthy. The portal showed
+four stable replicas ready from Rollout status, the parked Deployment at
+zero and no separate candidate. In development, Architecture showed the
+declared HTTP endpoint and the observed HTTPRoute backend Service on port
+8080. Analysis failure, abort and recovery were exercised only with synthetic
+data. The live check induced no failure and changed no application release.
