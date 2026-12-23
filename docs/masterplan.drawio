@@ -616,7 +616,7 @@
         <mxCell id="queue" value="&lt;b&gt;add-asyncapi-queue&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot; color=&quot;#475569&quot;&gt;merged #29 · Private NATS queue · Payments clients · AsyncAPI in Backstage&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontSize=12;fontColor=#111827;arcSize=12;" vertex="1" parent="1">
           <mxGeometry x="150" y="1220" width="465" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="try-out" value="&lt;b&gt;add-development-try-out&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot; color=&quot;#475569&quot;&gt;in progress · Explore a contract · Test in development · Copy the result&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DBEAFE;strokeColor=#2563EB;fontSize=12;fontColor=#111827;arcSize=12;" vertex="1" parent="1">
+        <mxCell id="try-out" value="&lt;b&gt;add-development-try-out&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot; color=&quot;#475569&quot;&gt;merged #30 · Explore a contract · Test in development · Copy the result&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontSize=12;fontColor=#111827;arcSize=12;" vertex="1" parent="1">
           <mxGeometry x="645" y="1220" width="465" height="60" as="geometry" />
         </mxCell>
         <mxCell id="lg0" value="Delivered and archived (pull request number)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontSize=11;fontColor=#111827;arcSize=12;" vertex="1" parent="1">

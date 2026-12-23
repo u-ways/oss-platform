@@ -251,8 +251,9 @@ quota.
 Each team cell SHALL deny ingress by default. The project type SHALL add only the
 canonical Prometheus allowance. OpenChoreo endpoint visibility governs component and
 gateway traffic. Component types MAY add Prometheus-only allowances. Outside the project
-type, verification SHALL accept only one additional broker grant, from the two verified
-Payments development clients to the Platform development receipt broker on TCP 4222.
+type, verification SHALL allow only two grants in development. The two
+Payments clients can reach the Platform broker on TCP 4222, and only
+Backstage can reach the Payments runner on TCP 8080.
 
 #### Scenario: Another team cannot reach the service
 
@@ -282,6 +283,13 @@ Payments development clients to the Platform development receipt broker on TCP 4
 - **WHEN** the operator checks cell isolation after installing the queue
 - **THEN** the exact broker grant in Platform development passes
 - **AND** changing its namespace, workload selector, protocol or port fails the check
+
+#### Scenario: Check the optional message runner
+
+- **WHEN** the development runner is installed
+- **THEN** only Backstage in the control plane can connect to its private HTTP port
+- **AND** an altered peer, extra port, other cell or overlapping ingress fails verification
+- **AND** the runner has no external egress grant and cannot reach the shared broker
 
 ### Requirement: Cell labels keep the platform contract
 

@@ -200,8 +200,8 @@ no sample service.
 
 | Source | Fields used from the authorised result |
 | --- | --- |
-| `component` | Native metadata name, namespace, `backstage.io/owner` and `github.com/project-slug` annotations, plus `spec.owner.projectName`. |
-| `catalogue` | Backstage `component` with name, namespace, `openchoreo.io/` identity annotations, repository annotation and `spec.owner` Group reference. |
+| `component` | Native metadata name, namespace, `backstage.io/owner`, `github.com/project-slug` and `backstage.io/source-location` annotations, plus `spec.owner.projectName`. |
+| `catalogue` | Backstage `component` with name, namespace, `openchoreo.io/` identity annotations, repository and source location annotations and `spec.owner` Group reference. |
 | `binding` | ReleaseBinding name, owner, environment, state, release name, generations, conditions and `status.lastSpecUpdateTime`. Optional `configurationChanges.production` pairs `releaseName` with `settings` such as `["COLOUR"]`. |
 | `release` | Exact ComponentRelease with owner and `spec.workload` including `container.image`, `source` with `repository`, `commit`, `authoredAt` and named endpoints. |
 | `workload` | Registered Workload owner and `spec.endpoints` for comparison. Endpoint fields include `type`, `visibility`, `basePath`, `schema.type` and `schema.content`. |
@@ -241,3 +241,9 @@ with sequence 1. A second run after the tab changes returned sequence 2.
 The shared queue reported zero stored, pending or unacknowledged messages
 before and after the tests. The GraphQL checks use
 fixtures. There is no GraphQL deployment in this example.
+
+All APIs showed the description from the Payment receipts contract. The
+Payments team page and both service overviews linked to the shared
+`receipt.py` file on `main`. The publisher overview identified `publish()`
+and the worker overview identified `work()`. Both clients remained unbound
+and their builds showed **Unknown**.

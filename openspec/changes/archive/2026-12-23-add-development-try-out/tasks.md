@@ -46,5 +46,5 @@
 
 ## 9. Find the client implementation
 
-- [ ] 9.1 Record the shared source on both client registrations, test the
+- [x] 9.1 Record the shared source on both client registrations, test the
   upgrade and link the reviewed location from Teams and Source and build.
