@@ -185,6 +185,7 @@ Done once its change is archived.
 | `improve-portal-discoverability` | Personalise Home, find teams and their services, and preview a new service with `osp` | Done |
 | `improve-service-experience` | Trace a service from source to releases, compare environments and explore its API | Done |
 | `improve-operational-experience` | Investigate failures, canaries and service relationships in the selected environment | Done |
+| `add-asyncapi-queue` | Follow a queued payment receipt from a private Platform broker to a Payments worker and its AsyncAPI contract | Planned |
 
 ## Contributing
 
