@@ -70,6 +70,34 @@ install() {
   grep -q 'clone --quiet --depth 1 --branch v9.9.9 https://github.com/bats-core/bats-core.git' "$CALLS"
 }
 
+@test "the portal installer links Node and its bundled npm from the same verified archive" {
+  pkg="$BATS_TEST_TMPDIR/pkg/node-v9.9.9-linux-x64"
+  mkdir -p "$pkg/bin" "$pkg/lib/node_modules/npm/bin"
+  touch "$pkg/bin/node" "$pkg/lib/node_modules/npm/bin/npm-cli.js"
+  export FAKE_CURL_FILE="$BATS_TEST_TMPDIR/node.tar.xz"
+  tar -cJf "$FAKE_CURL_FILE" -C "$BATS_TEST_TMPDIR/pkg" node-v9.9.9-linux-x64
+  printf 'NODE_VERSION=9.9.9\nNODE_SHA256_LINUX_AMD64=%s\n' \
+    "$(sha256sum "$FAKE_CURL_FILE" | cut -d' ' -f1)" >>"$CHECKOUT/versions.env"
+  install node
+  grep -q 'nodejs.org/dist/v9.9.9/node-v9.9.9-linux-x64.tar.xz' "$CALLS"
+  [ -x "$CHECKOUT/.tools/bin/node" ]
+  [ -x "$CHECKOUT/.tools/bin/npm" ]
+  [ ! -e "$HOME/.local/bin/npm" ]
+}
+
+@test "the portal browser uses the arm64 archive and makes the verified zip entry executable" {
+  export FAKE_UNAME_M=aarch64 FAKE_CURL_FILE="$BATS_TEST_TMPDIR/browser.zip"
+  mkdir -p "$BATS_TEST_TMPDIR/chrome-linux"
+  touch "$BATS_TEST_TMPDIR/chrome-linux/headless_shell"
+  python3 -m zipfile -c "$FAKE_CURL_FILE" "$BATS_TEST_TMPDIR/chrome-linux"
+  printf 'CHROMIUM_HEADLESS_SHELL_VERSION=99\nCHROMIUM_HEADLESS_SHELL_SHA256_LINUX_ARM64=%s\n' \
+    "$(sha256sum "$FAKE_CURL_FILE" | cut -d' ' -f1)" >>"$CHECKOUT/versions.env"
+  install chromium-headless-shell
+  grep -q 'chromium/99/chromium-headless-shell-linux-arm64.zip' "$CALLS"
+  [ -x "$CHECKOUT/.tools/bin/chromium-headless-shell" ]
+  [ ! -e "$HOME/.local/bin/chromium-headless-shell" ]
+}
+
 @test "a checksum mismatch names both values and leaves nothing behind" {
   write_versions "$(printf '0%.0s' {1..64})"
   run install just
@@ -176,7 +204,7 @@ install() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   run install --list
-  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats\nk3d\nkubectl\nhelm\nkubectl-argo-rollouts\ngator\nocc\npromtool\nkustomize')" ]
+  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats\nk3d\nkubectl\nhelm\nkubectl-argo-rollouts\ngator\nocc\npromtool\nkustomize\nnode\nchromium-headless-shell')" ]
 }
 
 @test "a store directory without a matching stamp is named, not nested" {

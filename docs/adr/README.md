@@ -48,3 +48,4 @@ The index is the only place where supersession is recorded.
 | [015](015-register-each-app-as-a-component-in-its-teams-project.md) | Register each app as a Component in its team's project | Accepted |
 | [016](016-prove-the-platform-with-verify-and-prove.md) | Prove the platform with a read-only verify and a separate end-to-end proof | Accepted |
 | [017](017-limit-team-publication-to-one-reviewed-lab-rehearsal.md) | Limit team publication to one reviewed lab rehearsal | Accepted |
+| [018](018-preview-the-portal-on-the-lab-cluster.md) | Preview the portal on the lab cluster | Accepted |
