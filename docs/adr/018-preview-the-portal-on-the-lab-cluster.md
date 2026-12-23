@@ -2,7 +2,7 @@
 
 | Status | Date | Owner | Deciders | Ticket |
 | --- | --- | --- | --- | --- |
-| Proposed | 2026-12-23 | u-ways | u-ways | none |
+| Accepted | 2026-12-23 | u-ways | u-ways | none |
 
 ## Problem statement
 
@@ -47,4 +47,4 @@ The public chart and its values remain suitable for a clean install.
 ## Related documents
 
 - [Portal guide and rollback](../portal.md#package-and-roll-back)
-- [Portal discovery proposal](../../openspec/changes/improve-portal-discoverability/proposal.md)
+- [Portal discovery proposal](../../openspec/changes/archive/2026-12-23-improve-portal-discoverability/proposal.md)

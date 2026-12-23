@@ -4,7 +4,7 @@
 
 A developer can see a failed release without knowing which resource to inspect. In
 production the portal can even report Suspended while four pods are ready. The
-[primary Deployment is deliberately parked](../../../docs/adr/011-ship-production-as-a-canary-through-workloadref.md).
+[primary Deployment is deliberately parked](../../../../docs/adr/011-ship-production-as-a-canary-through-workloadref.md).
 The developer needs to see what is running, what failed and where to look next without
 having to find the same component again in each tool.
 

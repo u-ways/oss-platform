@@ -2,7 +2,7 @@
 
 ## Integration
 
-Keep OpenChoreo 1.3.3 from [versions.env](../../../versions.env). Its
+Keep OpenChoreo 1.3.3 from [versions.env](../../../../versions.env). Its
 [portal factory](https://github.com/openchoreo/backstage-plugins/blob/6d09816f163d0455164ba72cf16054da37ed541f/packages/portal-app/src/createPortalApp.tsx#L41-L56)
 accepts frontend features. Register a distinct plugin and reuse the
 [Home extensions](https://github.com/openchoreo/backstage-plugins/blob/6d09816f163d0455164ba72cf16054da37ed541f/packages/portal-app/src/components/Home/homeExtensions.tsx#L31-L75)

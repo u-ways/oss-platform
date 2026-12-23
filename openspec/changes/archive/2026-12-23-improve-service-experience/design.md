@@ -12,7 +12,7 @@ The shell owns the build, navigation, registry, design, accessibility and `just`
 
 ## Follow the deployed build
 
-OpenChoreo 1.3.3 and Argo Rollouts 1.10.2 remain pinned in [versions.env](../../../versions.env). The portal
+OpenChoreo 1.3.3 and Argo Rollouts 1.10.2 remain pinned in [versions.env](../../../../versions.env). The portal
 Group identifies the owner (ADR 015). Use the Component's `github.com/project-slug`
 when the catalogue omits it. Check the bound release's `workload.source.repository`
 and commit for historical links. Only form links for validated GitHub repository
@@ -28,7 +28,7 @@ unknown. This needs no GitHub credentials on the server.
 Read each authorised ReleaseBinding and its ComponentRelease. Compare image, source,
 endpoint schema and permitted configuration differences separately. In the Payments
 example, development release `osp-smoke-api-6484c6f687` adds the OpenAPI document to
-the same image as [`osp-smoke-api-796979fd89`](../../../releases/team-payments/osp-smoke-api/production.yaml).
+the same image as [`osp-smoke-api-796979fd89`](../../../../releases/team-payments/osp-smoke-api/production.yaml).
 Image comparison alone misses the change.
 The current Workload describes registration, so it cannot establish what reached production.
 Keep the Git production record separate from live state. Follow ADR 011 for production
@@ -38,7 +38,7 @@ health and link to the operational view for Rollout detail.
 
 Open the native API page for the published definition and its existing Try Out facility.
 For environment examples, prefer the bound schema and use only the observed external
-route for that endpoint and the `apps` entry in [ports.tsv](../../../platform/foundation/ports.tsv) (ADR 004).
+route for that endpoint and the `apps` entry in [ports.tsv](../../../../platform/foundation/ports.tsv) (ADR 004).
 OpenAPI server URLs can point elsewhere. A new request executor would require another
 credential path. Copyable examples use placeholders and leave execution to the developer.
 
