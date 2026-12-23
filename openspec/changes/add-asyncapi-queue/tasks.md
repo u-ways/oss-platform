@@ -28,3 +28,9 @@ See the [local results and remaining lab checks](evidence.md).
 - [x] 3.3 Wire offline checks into `just check`. Document installation, safe
   removal, limits and a short walkthrough. Verify the complete path and record
   which checks ran against real systems and which used fixtures.
+
+## 4. Live acceptance
+
+- [ ] 4.1 Handle a late status update during client cleanup and test that
+  replacement Pods stay untouched. Verify delivery, withdrawal, catalogue
+  relationships and the signed-in browser journey in the development lab.

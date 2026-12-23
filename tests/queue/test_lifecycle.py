@@ -311,6 +311,32 @@ class Transport(unittest.TestCase):
                     live.run(client)
                 self.assertEqual(delete.call_count, int(uid == "original"))
 
+    def test_cleanup_retries_only_a_new_revision_of_the_same_terminal_pod(self):
+        live = cluster.Cluster()
+        client = m.client(CELLS, "publisher", "receipt-0123456789abcdef")
+        pod = {"metadata": {"uid": "ours", "resourceVersion": "1"}, "status": {"phase": "Succeeded"}}
+        for uid, revision, phase, retry, refused in (
+            ("ours", "2", "Succeeded", True, False),
+            ("replacement", "2", "Succeeded", False, False),
+            ("ours", "1", "Succeeded", False, True),
+            ("ours", "2", "Running", False, True),
+        ):
+            new = {"metadata": {"uid": uid, "resourceVersion": revision}, "status": {"phase": phase}}
+            with (
+                self.subTest(uid=uid, revision=revision, phase=phase),
+                patch.object(live, "create", return_value=pod) as create,
+                patch.object(live, "get", side_effect=[pod, pod, new]),
+                patch.object(live, "delete", side_effect=[Refused("conflict"), None]) as delete,
+                patch("cluster.kubectl", return_value="queued"),
+            ):
+                if refused:
+                    with self.assertRaisesRegex(Refused, "conflict"):
+                        live.run(client)
+                else:
+                    self.assertEqual(live.run(client), (True, "queued"))
+                create.assert_called_once_with(client)
+                self.assertEqual([call.args[0] for call in delete.call_args_list], [pod, new] if retry else [pod])
+
     def test_conditional_patch_and_delete_use_stdin_only_and_do_not_echo_errors(self):
         source = FakeCluster().objects[SOURCE]
         live = cluster.Cluster()

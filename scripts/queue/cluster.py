@@ -105,7 +105,17 @@ class Cluster:
         finally:
             current = self.get(resource, namespace, name)
             if current and current["metadata"]["uid"] == uid:
-                self.delete(current)
+                try:
+                    self.delete(current)
+                except Refused:
+                    # Kubelet can update terminal status between GET and DELETE.
+                    # Retry cleanup only, with both preconditions on the same Pod.
+                    fresh = self.get(resource, namespace, name)
+                    if fresh and fresh["metadata"]["uid"] == uid:
+                        if (fresh.get("status", {}).get("phase") not in ("Succeeded", "Failed") or
+                                fresh["metadata"]["resourceVersion"] == current["metadata"]["resourceVersion"]):
+                            raise
+                        self.delete(fresh)
 
     def admin(self, mode, cells, pod, files):
         # No admin Secret in either project. Connect only to the previously

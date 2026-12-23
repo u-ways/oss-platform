@@ -68,3 +68,10 @@ scoped to owned resources and protect stored work.
 - **AND** ordinary removal refuses to discard pending work or delete foreign resources
 - **AND** after draining, the example can be withdrawn without changing teams,
   other releases, the stock portal or unrelated network policies
+
+#### Scenario: A completed client changes revision during cleanup
+
+- **WHEN** removal of a finished client conflicts with a late Pod status update
+- **THEN** the operator retries cleanup once with the current revision of that
+  same finished Pod, without resubmitting the request or rerunning the worker
+- **AND** a replacement Pod is never deleted
