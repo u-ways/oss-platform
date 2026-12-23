@@ -60,6 +60,10 @@ Teams and guided service setup. Use the [service guide](docs/portal-services.md)
 compare releases and explore an API, or the [operations guide](docs/portal-operations.md)
 to investigate a deployment, canary or dependency.
 
+For asynchronous work, follow a [payment receipt](docs/queue.md) from the
+Payments publisher to its worker through Platform's private development queue.
+Run `just test-queue` locally or inspect the [application contract](examples/payments-receipts/asyncapi.yaml).
+
 Recipes in the `server` group run where the platform lives. From a workstation they sync this
 working tree to the server over ssh and run the same recipe there; ignored files such as `.env`
 never leave the workstation. The server's ssh host comes from `OSS_PLATFORM_SERVER` (default
@@ -112,7 +116,8 @@ lab permission and recordings. The ten-minute demo is
 ├── justfile           the only command surface; imports just/<capability>.just
 ├── just/              capability recipes: foundation.just (cluster, ports, tunnels),
 │                      openchoreo.just (OpenChoreo install, verify, portal, occ, MCP),
-│                      portal.just (frontend tests, build, lab preview and restoration),
+│                      portal.just (portal tests, build, lab preview and restoration),
+│                      queue.just (local proof and delegated receipt operations),
 │                      policy-guardrails.just (Gatekeeper install, policies, verify),
 │                      runtime-security.just (Falco install, alerts, live test, demo),
 │                      observability.just (metrics, Grafana, PromQL checks, verify),
@@ -131,6 +136,7 @@ lab permission and recordings. The ten-minute demo is
 │   ├── foundation/    k3d config, port registry (ports.tsv), CoreDNS hairpin, probe workload
 │   ├── openchoreo/    OpenChoreo values, manifests, vendored defaults, namespace contract
 │   ├── portal/        OpenChoreo frontend, service views and operational diagnostics
+│   ├── queue/         private JetStream configuration and receipt catalogue integration
 │   ├── gatekeeper/    Gatekeeper Helm values and its Config (system-namespace exclusions)
 │   ├── runtime-security/  Falco values and forwarding overlay, the platform rules, the
 │   │                  falco-system namespace and the Falcosidekick NetworkPolicy
@@ -140,6 +146,7 @@ lab permission and recordings. The ten-minute demo is
 │   │                  type, the canary analysis, PodMonitor, agent role, probe and drill
 │   └── team-tenancy/  the teams controller (Python package and its kustomization), RBAC,
 │                      admission policies, the team-project type, the agent quota role
+├── examples/          Payments receipt publisher, worker, AsyncAPI document and tests
 ├── verify/            the capstone proof's layer registry, proof catalogue and demo settings
 ├── teams/             one file per team, the team JSON Schema (the contract tools use) and README
 ├── policies/          one folder per admission policy: template, constraint, gator suite, examples
@@ -147,6 +154,7 @@ lab permission and recordings. The ten-minute demo is
 │                      per recorded release
 ├── scripts/           one script per recipe with logic, in scripts/<capability>/ for layers
 │   ├── portal/        frontend staging, offline checks, packaging and lab preview
+│   ├── queue/         cell discovery, installation, verification and scoped removal
 │   ├── runtime-security/  the Falco recipes, the alert reader and the live checks (Python)
 │   ├── observability/ the observability recipes, the PromQL runner and the manifest renderer
 │   ├── progressive-delivery/  the delivery recipes, the release helpers and the canary drill
@@ -185,6 +193,7 @@ Done once its change is archived.
 | `improve-portal-discoverability` | Personalise Home, find teams and their services, and preview a new service with `osp` | Done |
 | `improve-service-experience` | Trace a service from source to releases, compare environments and explore its API | Done |
 | `improve-operational-experience` | Investigate failures, canaries and service relationships in the selected environment | Done |
+| `add-asyncapi-queue` | Follow a queued payment receipt from a private Platform broker to a Payments worker and its AsyncAPI contract | Done |
 
 ## Contributing
 

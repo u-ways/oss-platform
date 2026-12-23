@@ -202,3 +202,12 @@
   }
   .osp-portal .osp-resources section > :not(h3) { grid-column: 2; }
 }
+
+.osp-portal .osp-message { padding: 1rem; border-radius: .5rem; background: var(--osp-tint); }
+.osp-portal .osp-message-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+.osp-portal .osp-message-roles dt { font-size: .875rem; font-weight: 600; color: var(--osp-muted); }
+.osp-portal .osp-message-roles dd { margin: 0; }

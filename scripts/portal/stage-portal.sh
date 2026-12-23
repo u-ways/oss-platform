@@ -33,3 +33,8 @@ companion="$(yq -r '.backstage.appConfig.app.support.items[].links[] | select(.t
   "$ROOT/platform/openchoreo/control-plane/values-control-plane.yaml")"
 [[ "$companion" == 'http://127.0.0.1:8765/' ]] || die 'invalid Teams companion link'
 printf "export const teamsCompanion = '%s'\n" "$companion" >>"$dest/gateway.ts"
+
+# Keep the document out of the bundle. Only render the reviewed bytes read
+# from the catalogue under the signed-in account.
+digest="$(sha256sum "$ROOT/examples/payments-receipts/asyncapi.yaml" | cut -d' ' -f1)"
+printf "export const receiptDigest = '%s'\n" "$digest" >"$dest/receiptDigest.ts"

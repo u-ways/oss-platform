@@ -19,7 +19,7 @@ jobs:
   check:
     name: "Check"
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read # read the repository; nothing else
     defaults:

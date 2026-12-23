@@ -42,10 +42,15 @@ for variant in stock enhanced; do
   yq ea -o=json -I=0 'select(. != null)' "$dir/$release.yaml" |
     jq -eSs --arg image "$expected" '
       def portal: .kind == "Deployment" and .metadata.name == "backstage";
+      # Restoring the stock importer and policy must start with a fresh catalogue.
+      [.[] | select(portal) | .spec.template.spec.volumes[] | select(.name == "backstage-db")] as $db |
       [.[] | select(portal) | .spec.template.spec.containers[] | select(.name == "backstage")] as $containers |
       $containers[0] as $app |
       ($app.env | map({key:.name,value:.value}) | from_entries) as $env |
       select(($containers | length) == 1 and $app.image == $image and
+        $env.DATABASE_CLIENT == "better-sqlite3" and $env.SQLITE_STORAGE_DIR and
+        $db == [{name:"backstage-db", emptyDir:{}}] and
+        any($app.volumeMounts[]; .name == "backstage-db" and .mountPath == $env.SQLITE_STORAGE_DIR) and
         ($app.args == ["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.ci.yaml",
                        "--config", "app-config.csp.yaml", "--config", "app-config.extra.yaml"]) and
         $env.OPENCHOREO_FEATURES_AUTH_ENABLED == "true" and

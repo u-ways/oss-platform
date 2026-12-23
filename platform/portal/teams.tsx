@@ -172,7 +172,10 @@ function Overview(props: PageData & { team: Entry }) {
           <section>
             <h3>APIs</h3>
             <ul className="osp-list">
-              {apis.map(api => <li key={api.ref}><a className="osp-title" href={entityPath(api)}>{api.title}</a></li>)}
+              {apis.map(api => <li key={api.ref}>
+                <a className="osp-title" href={entityPath(api)}>{api.title}</a>
+                {api.message && <span className="osp-muted"> · AsyncAPI</span>}
+              </li>)}
             </ul>
             {!complete(directory.api.state) ? <Status name="APIs" result={directory.api} retry={retry} />
               : !checked ? <p className="osp-muted">Only APIs with verified providers can be shown.</p>

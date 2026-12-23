@@ -174,3 +174,18 @@ print("ok")' "$REPO_ROOT/scripts/openchoreo/credentials.py"
   [ "$status" -ne 0 ]
   [[ "$output" == *"usage: show-openchoreo-credentials.sh [--all]"* ]]
 }
+
+@test "core credential reconciliation preserves optional receipt material without displaying or distributing it" {
+  "${TOOL[@]}" ensure >/dev/null
+  source_file="$STATE/oss-platform-system_openchoreo-credentials.json"
+  jq '.data["receipt-queue-tls"] = ("synthetic-receipt-material" | @base64)' "$source_file" >"$STATE/tmp"
+  mv "$STATE/tmp" "$source_file"
+  run "${TOOL[@]}" ensure
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'synthetic-receipt-material'* ]]
+  [ "$(value oss-platform-system openchoreo-credentials receipt-queue-tls)" = synthetic-receipt-material ]
+  [ "$(grep -l 'receipt-queue-tls' "$STATE/"*.json)" = "$source_file" ]
+  run "${TOOL[@]}" show --all
+  [ "$status" -eq 0 ]
+  [[ "$output" != *'synthetic-receipt-material'* ]]
+}

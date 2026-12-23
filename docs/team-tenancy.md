@@ -325,6 +325,11 @@ typed `team` value, which a validation pins to the project's namespace), a Resou
 no other ingress allowance: traffic between components and from the gateway follows OpenChoreo's
 endpoint visibility. Egress stays open.
 
+The optional [receipt queue](queue.md) adds a separate operator-owned grant
+in Platform development. Only the two labelled clients in the verified Payments
+development cell can reach the broker on TCP 4222. A client also needs its
+own certificate. The team project type and access bindings stay unchanged.
+
 ### Upstream gap: the agent quota role
 
 OpenChoreo's data-plane agent applies every rendered object with its own ClusterRole, which grants
@@ -371,7 +376,7 @@ of ours builds, so they do not apply. The namespace is on no exemption list.
 | `cell-labels` | every cell has OpenChoreo's labels with the right values and `oss-platform.dev/team` |
 | `cell-quota` | every cell's ResourceQuota equals the team's per-cell quota |
 | `cell-limits` | every cell has the LimitRange |
-| `cell-netpol` | every cell has `deny-ingress-by-default` and `allow-prometheus-scrape`, and otherwise only component policies |
+| `cell-netpol` | every cell has `deny-ingress-by-default` and `allow-prometheus-scrape`, plus only component policies and the optional exact receipt grant in Platform development |
 | `team-objects-quota` | `team-objects` holds the team's `projects` and `components` limits |
 | `agent-quota-rbac` | the data-plane agent may create ResourceQuotas and LimitRanges in a team cell |
 | `access-bindings` | every access binding has exactly the team shape |

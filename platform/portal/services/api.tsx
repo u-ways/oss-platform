@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { PortalContext, PortalHost } from '../contract'
 import { deployment } from './deployment'
 import { endpoints } from './endpoints'
 import { example, observedRoute } from './examples'
 import { definition } from './openapi'
-import type { Operation } from './openapi'
+import { CopyExample } from '../CopyExample'
 import { Actions, Sources, limitation } from './presentation'
 import { fields, hasOwner } from './source'
 import type { Reader, Reading } from './source'
@@ -29,37 +29,6 @@ export async function apiDetails(read: Reader, context: PortalContext, component
       endpoint.name, observedRoute(value, context, endpoint, releaseName),
     ]))) : undefined
   return { selected, registered, bound, verified, routes, component }
-}
-
-function CopyExample({ command, operation }: { command: string, operation: Operation }) {
-  const [message, setMessage] = useState('')
-  const text = useRef<HTMLPreElement>(null)
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command)
-      setMessage('Example copied.')
-    } catch {
-      const selection = window.getSelection()
-      if (text.current && selection) {
-        selection.selectAllChildren(text.current)
-        setMessage('Clipboard unavailable. Use your copy shortcut on the selected example.')
-      } else {
-        setMessage('Clipboard unavailable. Select the example and copy it manually.')
-      }
-    }
-  }
-  return (
-    <>
-      <pre ref={text} style={{
-        background: 'var(--osp-bg)', padding: '.85rem', borderRadius: '.5rem', marginBlock: '.7rem', userSelect: 'all',
-      }}><code>{command}</code></pre>
-      <div className="osp-row">
-        <button type="button" className="osp-button" onClick={copy}
-          aria-label={`Copy ${operation.method} ${operation.path} example`}>Copy example</button>
-        <span role="status">{message}</span>
-      </div>
-    </>
-  )
 }
 
 type Route = ReturnType<typeof observedRoute>
@@ -102,7 +71,7 @@ function Operations({ content, route }: { content: string, route: Route }) {
               )}
               {operation.jsonBody && <p>JSON request body</p>}
               {changesData && <p>{method} can change data. Check the target and placeholders before removing the comment marks.</p>}
-              {command && <CopyExample command={command} operation={operation} />}
+              {command && <CopyExample text={command} label={`Copy ${operation.method} ${operation.path} example`} />}
               {reason && (internal || !('reason' in route)) && <p>{reason}</p>}
             </details>
           )

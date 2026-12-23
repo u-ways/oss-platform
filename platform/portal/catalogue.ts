@@ -14,6 +14,10 @@ export type Entry = {
   owner?: string
   provides: string[]
   providers: string[]
+  message?: { sender: string, receiver?: string }
+  consumes?: string[]
+  dependsOn?: string[]
+  dependencyOf?: string[]
   endpoint?: string
   repository?: string | null
 }
@@ -58,6 +62,15 @@ function summary(value: unknown, limit: number) {
   return value.trim().replace(/\s+/g, ' ').slice(0, limit)
 }
 
+export function isReceiptApi(input: unknown) {
+  const { kind, metadata, spec } = fields(input)
+  const { namespace, name, labels, annotations } = fields(metadata)
+  return typeof kind === 'string' && kind.toLowerCase() === 'api' &&
+    namespace === 'team-payments' && name === 'payment-receipts' && fields(spec).type === 'asyncapi' &&
+    fields(labels)['oss-platform.dev/contract'] === name &&
+    fields(annotations)['backstage.io/managed-by-location'] === 'provider:OpenChoreoEntityProvider'
+}
+
 // Keep a small projection. In particular Group membership, definitions and arbitrary
 // annotations never enter the directory, stored preferences or feature props.
 export function entry(input: unknown, expected: Kind): Entry | undefined {
@@ -76,7 +89,8 @@ export function entry(input: unknown, expected: Kind): Entry | undefined {
       ? { kind: expected, namespace, name, ref, title: label(name.slice(5)), providers: [], provides: [] }
       : undefined
   }
-  if (fields(metadata.labels)['openchoreo.io/managed'] !== 'true' ||
+  const receipt = isReceiptApi(entity)
+  if ((!receipt && fields(metadata.labels)['openchoreo.io/managed'] !== 'true') ||
       (annotations['openchoreo.io/namespace'] ?? namespace) !== namespace) return undefined
   const targets = (type: string) => array(entity.relations).map(fields)
     .filter(relation => relation.type === type).map(relation => relation.targetRef)
@@ -98,8 +112,26 @@ export function entry(input: unknown, expected: Kind): Entry | undefined {
     .map(target => reference(target, 'api', namespace)).filter((target): target is string => !!target)
   const endpoint = annotations['openchoreo.io/endpoint-name']
   const repository = annotations['github.com/project-slug']
+  let message: Entry['message']
+  if (receipt) {
+    // One reviewed exception to the managed-entity filter, with no endpoint.
+    const senders = targets('apiProvidedBy')
+    const receivers = targets('apiConsumedBy')
+    const sender = reference(senders[0], 'component', namespace)
+    const receiver = reference(receivers[0], 'component', namespace)
+    if (annotations['openchoreo.io/component'] !== 'receipt-publisher' ||
+        owner !== 'group:default/team-payments' || projectName !== 'payments' ||
+        endpoint !== undefined || !sender || senders.length !== 1 || providers.some(ref => ref !== sender)) return
+    message = { sender, receiver: receivers.length === 1 && receiver === 'component:team-payments/receipt-worker' ? receiver : undefined }
+  }
+  const related = (type: string, kind: Kind) => targets(type).map(value => reference(value, kind, namespace))
+    .filter((target): target is string => !!target)
   return {
-    kind: expected, namespace, name, ref, owner, project: projectName, provides,
+    kind: expected, namespace, name, ref, owner, project: projectName, provides, message,
+    ...(expected === 'component' && {
+      consumes: related('consumesApi', 'api'), dependsOn: related('dependsOn', 'component'),
+      dependencyOf: related('dependencyOf', 'component'),
+    }),
     providers: providers.filter((target): target is string => !!target),
     title: summary(metadata.title, 100) ?? name,
     description: metadata.description === name ? undefined : summary(metadata.description, 200),
@@ -113,7 +145,27 @@ export function providedBy(api: Entry, service: Entry) {
   return api.kind === 'api' && service.kind === 'component' &&
     api.namespace === service.namespace && api.project === service.project &&
     api.providers.every(ref => ref === service.ref) &&
+    (!api.message || service.owner === api.owner && service.provides.includes(api.ref)) &&
     (api.providers.includes(service.ref) || service.provides.includes(api.ref))
+}
+
+// Only use both ends of the declared relationships. In particular a missing
+// receiver cannot be inferred by reversing the sender's AsyncAPI operation.
+export function receiptGraph(directory: Directory, selected?: Entry) {
+  const api = entries(directory.api).find(item => item.message)
+  if (!api?.message) return
+  const components = entries(directory.component)
+  const sender = components.find(item => providedBy(api, item))
+  if (!sender) return
+  const receiver = components.find(item => item.ref === api.message?.receiver && item.owner === api.owner &&
+    item.namespace === api.namespace && item.project === api.project && item.consumes?.includes(api.ref))
+  if (selected && selected.ref !== sender.ref && selected.ref !== receiver?.ref) return
+  const depends = (client: Entry, service: Entry) =>
+    client.dependsOn?.includes(service.ref) && service.dependencyOf?.includes(client.ref)
+  const broker = components.find(item => item.ref === 'component:team-platform/receipt-queue' &&
+    item.project === 'platform' && item.owner === 'group:default/team-platform' &&
+    depends(sender, item) && (!receiver || depends(receiver, item)))
+  return { api, sender, receiver, broker }
 }
 
 export function visibleService(directory: Directory, context: PortalContext) {

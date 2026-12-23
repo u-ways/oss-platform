@@ -88,6 +88,43 @@ class TeamsInSync(unittest.TestCase):
         with live(SEEDED, Cluster(SEEDED)) as verify:
             self.assertEqual(verify.teams_in_sync(), "3 teams")
 
+    def test_optional_receipt_grant_is_exact_and_only_in_platform_development(self):
+        cells = vt.queue.Cells("dp-platform-dev", "dp-payments-dev")
+        name = cells.platform
+        policies = [
+            {"metadata": {"namespace": name, "name": "deny-ingress-by-default"}, "spec": {"podSelector": {}, "policyTypes": ["Ingress"]}},
+            {"metadata": {"namespace": name, "name": "allow-prometheus-scrape"}, "spec": {}},
+        ]
+        with (
+            live(SEEDED, Cluster(SEEDED)) as verify,
+            mock.patch.object(verify, "cells", return_value=[("platform", {}, {"metadata": {"name": name}})]) as inventory,
+            mock.patch.object(vt, "klist", return_value=policies),
+            mock.patch.object(vt.queue, "discover", return_value=cells) as discover,
+        ):
+            self.assertEqual(verify.cell_netpol(), "")
+            discover.assert_not_called()
+            policies.append(vt.queue.grant(cells))
+            self.assertEqual(verify.cell_netpol(), "")
+            for mutate in (
+                lambda rule: rule["ports"][0].update(protocol="UDP"),
+                lambda rule: rule["ports"][0].update(port=4223),
+                lambda rule: rule["from"][0].update(podSelector={}),
+                lambda rule: rule["from"][0].update(namespaceSelector={}),
+                lambda rule: rule["from"].append({"podSelector": {}}),
+            ):
+                policies[-1] = vt.queue.grant(cells)
+                mutate(policies[-1]["spec"]["ingress"][0])
+                with self.assertRaisesRegex(vt.Fail, "unexpected receipt queue grant"):
+                    verify.cell_netpol()
+            policies[-1] = vt.queue.grant(cells)
+            inventory.return_value = [("platform", {}, {"metadata": {"name": "dp-platform-staging"}})]
+            with self.assertRaisesRegex(vt.Fail, "unexpected receipt queue policy"):
+                verify.cell_netpol()
+            discover.side_effect = ValueError("ambiguous target")
+            with self.assertRaisesRegex(vt.Fail, "ambiguous target"):
+                verify.cell_netpol()
+            vt.ttlib.automation_token.assert_not_called()
+
     def test_an_unpublished_team_is_caught(self):
         """Spec scenario: a team file that is not published is missing from the snapshot and the
         cluster, and the render hash differs from the published one."""

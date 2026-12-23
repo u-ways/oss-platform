@@ -50,6 +50,11 @@ def load_map() -> dict:
         return json.load(f)
 
 
+def derived_files(key: str, role: str, files: dict[str, str]) -> dict[str, str]:
+    """Project an optional base64 file set only after its layer has resolved the target cell."""
+    return {name: files[name] for name in load_map()["derivedFiles"][key][role]}
+
+
 def published_values() -> tuple[set[str], set[str]]:
     """The listed secret values, and the listed setting values (name=value)."""
     values: set[str] = set()

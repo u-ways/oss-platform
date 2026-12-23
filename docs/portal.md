@@ -14,6 +14,8 @@ tunnel if it already forwards the gateways.
    **Menu** first. Search by team name or project description.
 2. Open a team. **What this team owns** links to the projects, services and APIs
    visible to you. From an API, the Group owner opens the same overview.
+   With the [receipt example](queue.md) installed, Payments also owns the
+   **Payment receipts** AsyncAPI beside its HTTP APIs.
 3. Open a service and choose an environment. Follow a deployment to keep its
    environment selected. Use **Catalogue entry** for the native tabs. Browser
    Back returns to the previous selection.
@@ -115,11 +117,19 @@ just build-portal --offline
 just test-portal-browser --built
 ```
 
-The build first compiles the unmodified release. A [small patch](../scripts/portal/portal.patch)
-then passes frontend features to the portal factory and places Teams in the sidebar.
+The build compiles the stock frontend before applying the
+[frontend patch](../scripts/portal/portal.patch). The patch passes features to
+the portal factory and places Teams in the sidebar.
 The [Backstage integration](../platform/portal/backstage.tsx) registers the Home
 layout, managed Group overview, entity shortcuts, settings and new routes. The
 pinned workspace type-checks this integration as well as the available modules.
+
+`just build-portal --catalogue` exercises the pinned importer, AsyncAPI parser,
+Backstage relation and permission tests. The full build runs them too. The
+[catalogue patch](../scripts/portal/catalogue.patch) adds the application file on
+a full import only when all three registrations agree. Reading the receipt API
+requires the caller's right to view the publisher. Other API entries keep their
+existing policy.
 
 The build itself runs the compiled browser tests. The last command repeats them
 against the existing bundles. The tests use the pinned backend's config filter and
@@ -138,9 +148,11 @@ Use the tag printed by the recipe. Upstream asset hashes can vary between
 builds from the same pins. Packaging needs a local Docker daemon and access to
 the public stock image. The
 [digest-pinned base](https://github.com/orgs/openchoreo/packages/container/openchoreo-ui/1462395949)
-must match the app version, configuration and backend layout. Only the tested
-`.render/portal/dist/` replaces `/app/packages/app/dist/`. The content includes
-the frontend schema, HTML template and static assets. Source maps, browser
+must match the app version, configuration and backend layout. The image replaces
+`/app/packages/app/dist/` with the tested frontend and replaces two module
+entry points for catalogue processing and permissions. A disposable container
+with no network runs the packaged catalogue against synthetic OpenChoreo data.
+It checks SQLite, allowed and denied reads and withdrawal. Source maps, browser
 fixtures, screenshots and the separate `.render/portal/stock/` stay out of the
 image. The recipe neither publishes nor installs the image.
 
@@ -148,7 +160,7 @@ image. The recipe neither publishes nor installs the image.
 The local example changes only `backstage.image.repository` and `backstage.image.tag`.
 The check removes just that container image from the output and compares every
 other rendered field. It verifies sign-in, authorisation, redirect flow, the Support
-link, the read-only `portal-team-groups` mount and disabled workflow builds. The
+link, the read-only `portal-team-groups` mount, ephemeral SQLite catalogue and disabled workflow builds. The
 build separately checks the stock organisation file and fourteen template locations.
 
 ### Preview on the lab cluster
@@ -171,6 +183,10 @@ With the tunnel ports free, run `just verify-teams portal-groups` and
 catalogue, API tabs, ownership, service journeys and **Support → Teams**.
 
 ### Restore the stock portal
+
+The default ephemeral SQLite catalogue is rebuilt on replacement. Stock has no
+receipt enrichment. It preserves the registered Components and leaves the
+[queue lifecycle](queue.md#withdraw-the-example) separate.
 
 Run `just switch-portal stock` to restore the stock image without rebuilding or
 publishing. This is safe to repeat. Use native entity bookmarks after restoration

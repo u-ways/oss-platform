@@ -21,7 +21,7 @@ export async function capture(page: Page, name: string) {
   }
 }
 
-export async function withBrowser(run: (page: Page) => Promise<void>) {
+export async function withBrowser(run: (page: Page) => Promise<void>, origin = 'https://portal.test') {
   const executablePath = join(process.cwd(), '.tools/bin/chromium-headless-shell')
   if (!existsSync(executablePath)) throw new Error('Run just install-tools for the pinned browser')
   const browser = await chromium.launch({ executablePath })
@@ -32,11 +32,11 @@ export async function withBrowser(run: (page: Page) => Promise<void>) {
     page.on('pageerror', error => errors.push(error))
     await page.context().route('**/*', route => {
       const request = route.request()
-      return request.isNavigationRequest() && new URL(request.url()).origin === 'https://portal.test'
+      return request.isNavigationRequest() && new URL(request.url()).origin === origin
         ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="en"><body style="margin:0;font:16px system-ui"><div id="root"></div></body></html>' })
         : route.abort()
     })
-    await page.goto('https://portal.test/')
+    await page.goto(origin + '/')
     await run(page)
     if (errors.length) throw errors[0]
   } finally {

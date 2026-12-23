@@ -2,11 +2,18 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import type { Page } from 'playwright-core'
 import { kinds } from '../../platform/portal/catalogue'
+import { appsGateway } from '../../platform/portal/gateway'
 import { boundRelease, boundTree, exampleComponent, flatBinding, partner, rawList, scope } from './example'
+import { broker, receiptComponent, receiptWorkload, selectedClient } from './receipts'
+
+const openApi = JSON.stringify({
+  openapi: '3.0.0', info: { title: 'Example', version: '1' },
+  paths: { '/health': { get: { responses: { 200: { description: 'Healthy' } } } } },
+})
 
 // Exercise the actual Backstage bundle, including the native sign-in and catalogue
 // components. Every request is intercepted inside a fresh offline context.
-export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'dist') {
+export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'dist', receipts = false) {
   const dist = join(process.cwd(), '.render/portal', variant)
   if (!existsSync(join(dist, 'index.html'))) throw new Error('Run just build-portal first')
   const html = readFileSync(dist + '.html', 'utf8')
@@ -17,21 +24,26 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
     providerInfo: { scope: 'openid profile email', accessToken: 'fixture-only', expiresInSeconds: 3600 },
     backstageIdentity: { token: 'fixture-only', expiresInSeconds: 3600, identity },
   }
-  const all = kinds.flatMap(kind => [scope, partner].flatMap(selected => rawList(kind, selected)))
+  const rows = kinds.flatMap(kind => [scope, partner].flatMap(selected => rawList(kind, selected)))
+  if (receipts) {
+    rows.push(...JSON.parse(readFileSync(join(dist, '../receipts.json'), 'utf8')))
+    for (const kind of ['group', 'system', 'environment'] as const) rows.push(...rawList(kind, broker))
+  }
+  const all = rows
     .map(value => {
-      const entity = value as { kind: string, metadata: { name: string, namespace: string }, spec?: object }
+      const entity = value as { kind: string, metadata: { name: string, namespace: string }, spec?: { type?: string } }
       const ref = `${entity.kind.toLowerCase()}:${entity.metadata.namespace}/${entity.metadata.name}`
-      const spec = entity.kind === 'API' ? { ...entity.spec, definition:
-        'openapi: 3.0.0\ninfo: {title: Example, version: "1"}\npaths: {}' } : entity.spec
+      const spec = entity.kind === 'API' && entity.spec?.type === 'openapi' ? { ...entity.spec, definition: openApi } : entity.spec
       return { ref, entity: { apiVersion: 'backstage.io/v1alpha1', ...entity, spec,
         metadata: { ...entity.metadata, uid: ref.replace(/[:/]/g, '-') } } }
     })
   const template = JSON.parse(readFileSync(join(dist, '../namespace.json'), 'utf8'))
   const templateRef = 'template:default/' + template.metadata.name
-  const match = (ref: string) => ref.toLowerCase() === templateRef
-    ? template : all.find(item => item.ref === ref.toLowerCase())?.entity
   const state = { session: false, authenticatedCatalogueReads: 0, stars: [] as string[],
-    redirects: [] as string[], schemaReads: 0, deployed: false }
+    redirects: [] as string[], schemaReads: 0, deployed: false, hidden: new Set<string>() }
+  const visible = () => all.filter(item => !state.hidden.has(item.ref))
+  const match = (ref: string) => ref.toLowerCase() === templateRef
+    ? template : visible().find(item => item.ref === ref.toLowerCase())?.entity
   page.setDefaultTimeout(15000)
   await page.route('**/*', async route => {
     const request = route.request()
@@ -91,9 +103,12 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
     }
     if (path === '/api/catalog/entities/by-query') {
       if (request.headers()['x-openchoreo-token'] === 'fixture-only' && request.headers().authorization) state.authenticatedCatalogueReads++
-      const kind = url.searchParams.get('filter')?.split('=')[1]?.toLowerCase()
+      const filter = url.searchParams.get('filter')?.toLowerCase()
+      const kind = filter?.split(',')[0].split('=')[1]
       if (kind === 'template') return respond({ items: [template], totalItems: 1, pageInfo: {} })
-      const items = all.filter(item => !kind || item.entity.kind.toLowerCase() === kind).map(item => item.entity)
+      const items = filter === 'kind=api,metadata.namespace=team-payments,metadata.name=payment-receipts'
+        ? [match('api:team-payments/payment-receipts')].filter(Boolean)
+        : visible().filter(item => !kind || item.entity.kind.toLowerCase() === kind).map(item => item.entity)
       return respond({ items, totalItems: items.length, pageInfo: {} })
     }
     if (path === '/api/catalog/entities/by-refs') {
@@ -109,16 +124,30 @@ export async function compiledPortal(page: Page, variant: 'stock' | 'dist' = 'di
     }
     if (path === '/api/catalog/entity-facets') return respond({ facets: { kind: kinds.map(value => ({ value, count: 2 })) } })
     if (path === '/api/catalog/entities') return respond([])
-    const selected = url.searchParams.get('namespaceName') === partner.namespace ? partner : scope
-    if (path === '/api/openchoreo/deploy') return respond(state.deployed ? [{
+    const client = receipts ? selectedClient(url.searchParams) : undefined
+    if (client && state.hidden.has(`component:${client.namespace}/${client.component}`)) return respond({}, 403)
+    const selected = client ?? (url.searchParams.get('namespaceName') === partner.namespace ? partner : scope)
+    const endpoints = state.deployed && selected === scope ? [{ name: 'http', externalURLs: { public: {
+      scheme: appsGateway.scheme, port: appsGateway.port, host: `${scope.environment}-${scope.namespace}${appsGateway.suffix}`,
+      path: `/${scope.component}-http`,
+    } } }] : []
+    if (path === '/api/openchoreo/deploy') return respond(state.deployed && !client ? [{
       name: 'Staging', resourceName: 'staging', bindingName: flatBinding(selected).name,
-      deployment: { status: 'Ready', releaseName: flatBinding(selected).releaseName }, endpoints: [],
+      deployment: { status: 'Ready', releaseName: flatBinding(selected).releaseName }, endpoints,
     }] : [])
-    if (path === '/api/openchoreo/platform-resource/definition') return respond({ success: true, data: exampleComponent(selected) })
-    if (path === '/api/openchoreo/release-bindings') return respond({ success: true, data: { items: [flatBinding(selected)] } })
-    if (path === '/api/openchoreo/component-release') return respond({ success: true,
-      data: boundRelease(selected, url.searchParams.get('releaseName')!) })
+    if (path === '/api/openchoreo/platform-resource/definition') return respond({
+      success: true, data: client ? receiptComponent(client) : exampleComponent(selected),
+    })
+    if (client && path === '/api/openchoreo/workload') return respond(receiptWorkload(client))
+    if (path === '/api/openchoreo/release-bindings') return respond({ success: true,
+      data: { items: client ? [] : [{ ...flatBinding(selected), endpoints }] } })
+    if (path === '/api/openchoreo/component-release') {
+      const data = boundRelease(selected, url.searchParams.get('releaseName')!)
+      if (endpoints.length) Object.assign(data.spec.workload.endpoints.http, { schema: { type: 'openapi', content: openApi } })
+      return respond({ success: true, data })
+    }
     if (path === '/api/openchoreo/component-releases') {
+      if (client) return respond({ success: true, data: { items: [] } })
       const release = boundRelease(selected, flatBinding(selected).releaseName)
       return respond({ success: true, data: { items: [{
         ...release, metadata: { ...release.metadata, creationTimestamp: '2026-03-19T08:30:00Z' },

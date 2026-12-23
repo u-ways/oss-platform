@@ -248,11 +248,11 @@ quota.
 
 ### Requirement: Cell network isolation
 
-Every cell namespace of a team project SHALL deny ingress by default, SHALL admit the
-observability layer's Prometheus to component pods through its canonical `allow-prometheus-scrape`
-policy, and the project type SHALL add no other ingress allowance, so traffic between components
-and from the gateway is governed only by OpenChoreo's endpoint-visibility policies (component types
-may add Prometheus-only allowances).
+Each team cell SHALL deny ingress by default. The project type SHALL add only the
+canonical Prometheus allowance. OpenChoreo endpoint visibility governs component and
+gateway traffic. Component types MAY add Prometheus-only allowances. Outside the project
+type, verification SHALL accept only one additional broker grant, from the two verified
+Payments development clients to the Platform development receipt broker on TCP 4222.
 
 #### Scenario: Another team cannot reach the service
 
@@ -276,6 +276,12 @@ may add Prometheus-only allowances).
 - **WHEN** the `team-project` type is rendered offline
 - **THEN** its only NetworkPolicies are `deny-ingress-by-default` and an `allow-prometheus-scrape`
   whose spec equals the observability layer's canonical file
+
+#### Scenario: Check the optional development queue
+
+- **WHEN** the operator checks cell isolation after installing the queue
+- **THEN** the exact broker grant in Platform development passes
+- **AND** changing its namespace, workload selector, protocol or port fails the check
 
 ### Requirement: Cell labels keep the platform contract
 

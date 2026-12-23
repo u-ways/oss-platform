@@ -17,6 +17,7 @@ import { bounded, connect, type Connection } from './access'
 import { entry, managedGroup } from './catalogue'
 import { Home } from './home'
 import { changeStar, stars, starUpdates } from './personal'
+import { Receipts } from './receipts'
 import { Session, type PageData } from './session'
 import { Setup } from './setup'
 import { GroupOverview, Teams } from './teams'
@@ -81,6 +82,12 @@ function ServicePage() {
   const navigate = useNavigate()
   const { search } = useLocation()
   return <Portal>{data => <Work {...data} search={search} navigate={navigate} Permissions={NativePermissions} />}</Portal>
+}
+
+// Use a fresh signed-in read on both native tabs. The entity page itself
+// may have been seeded from a previous catalogue response.
+export function MessagePage({ source }: { source?: boolean }) {
+  return <Portal>{data => <Receipts {...data} mode={source ? 'definition' : 'message'} />}</Portal>
 }
 
 function EntityLinks() {
