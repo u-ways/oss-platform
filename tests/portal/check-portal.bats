@@ -11,6 +11,17 @@ setup() {
   cp "$REPO_ROOT/versions.env" .
   cp "$REPO_ROOT/platform/foundation/ports.tsv" platform/foundation/
   cp "$REPO_ROOT/platform/openchoreo/control-plane/values-control-plane.yaml" platform/openchoreo/control-plane/
+  mkdir -p examples/payments-receipts
+  cp "$REPO_ROOT/examples/payments-receipts/asyncapi.yaml" examples/payments-receipts/
+}
+
+@test "the frontend pins only the digest of the application's own document" {
+  scripts/portal/stage-portal.sh original
+  expected="$(sha256sum examples/payments-receipts/asyncapi.yaml | cut -d' ' -f1)"
+  [ "$(cat original/receiptDigest.ts)" = "export const receiptDigest = '$expected'" ]
+  echo >>examples/payments-receipts/asyncapi.yaml
+  scripts/portal/stage-portal.sh changed
+  [ "$(cat original/receiptDigest.ts)" != "$(cat changed/receiptDigest.ts)" ]
 }
 
 @test "the same staging step imports only the available modules and uses the apps tunnel" {

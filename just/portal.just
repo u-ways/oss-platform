@@ -14,7 +14,7 @@ check-portal-render:
 test-portal-browser *args:
     scripts/portal/check-portal.sh --browser "$@"
 
-# Exercise both pinned bundles (--prepare to cache inputs, --offline to require the cache, --image to package locally)
+# Exercise the pinned portal (--prepare to cache, --catalogue for ingestion, --offline for bundles, --image to package locally)
 [group('workstation')]
 [positional-arguments]
 build-portal *args:

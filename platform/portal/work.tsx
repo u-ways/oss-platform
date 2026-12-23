@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { failure, type Reading } from './access'
 import { permitted, releaseAccess, requireAccess, type ReleaseAccess } from './bindings'
-import { entries, environments, providedBy, visibleService, type Entry } from './catalogue'
+import { entries, environments, providedBy, receiptGraph, visibleService, type Entry } from './catalogue'
 import type { PortalContext, PortalView } from './contract'
 import { createHost, readComponent } from './host'
 import { firstEnvironment, useServices } from './inspection'
 import { Favourite } from './personal'
+import { Receipts } from './receipts'
 import { entityPath, parseWork, scopeOf, viewList, viewNames, workPath, type NativeLinks } from './routes'
 import { Status, type PageData } from './session'
 
@@ -63,14 +64,16 @@ function useServiceAccess({ read, directory }: PageData, service: Entry, context
   return access
 }
 
-function SelectedWork({ service, context, view, registry, directory, navigate, read, links, access, preferences, retry }: WorkProps & {
+function SelectedWork(props: WorkProps & {
   service: Entry, view: PortalView, context: PortalContext, links: NativeLinks, access: ReleaseAccess
 }) {
+  const { service, context, view, registry, directory, navigate, read, links, access, preferences, retry } = props
   const { logs, events, metrics } = links
   const host = useMemo(() => createHost(read, directory, registry, context, access, { logs, events, metrics }, retry),
     [read, directory, registry, context, access, logs, events, metrics, retry])
   const owner = host.href('owner', context)
   const View = registry[view]
+  const message = View && receiptGraph(directory, service)
   const { visit } = preferences
   useEffect(() => { visit(context) }, [visit, context])
   return <section className="osp-page osp-stack">
@@ -98,8 +101,11 @@ function SelectedWork({ service, context, view, registry, directory, navigate, r
       {viewList.map(item => registry[item] &&
         <a key={item} href={host.href(item, context)} aria-current={view === item ? 'page' : undefined}>{viewNames[item]}</a>)}
     </nav>
-    {View ? <View context={context} view={view} host={host} /> :
-      <p>This view is unavailable. <a href={entityPath(service)}>Open the service in the catalogue</a>.</p>}
+    {message && (view === 'service' || view === 'architecture') &&
+      <Receipts {...props} selected={service} mode={view === 'service' ? 'summary' : 'architecture'} />}
+    {!View ? <p>This view is unavailable. <a href={entityPath(service)}>Open the service in the catalogue</a>.</p>
+      : message && view === 'api' ? <Receipts {...props} selected={service} mode="message" />
+      : <View context={context} view={view} host={host} />}
   </section>
 }
 
@@ -120,9 +126,13 @@ function VerifiedLinks(props: PageData & { entity: Entry, service: Entry }) {
   if (!environment) return null
   const scope = scopeOf(service, environment)
   const view = entity.kind === 'api' ? 'api' : 'service'
-  return <nav className="osp-row osp-card" aria-label="Service shortcuts">
-    {registry[view] && <a href={workPath(view, scope)}>{entity.kind === 'api' ? 'API examples' : 'Service overview'}</a>}
-    {registry.diagnostics && <a href={workPath('diagnostics', scope)}>Diagnostics</a>}
-    <span className="osp-muted">{environment}</span>
-  </nav>
+  return <>
+    {entity.kind === 'component' && receiptGraph(props.directory, service) &&
+      <Receipts {...props} selected={service} mode="summary" />}
+    <nav className="osp-row osp-card" aria-label="Service shortcuts">
+      {registry[view] && <a href={workPath(view, scope)}>{entity.kind === 'api' ? 'API examples' : 'Service overview'}</a>}
+      {registry.diagnostics && <a href={workPath('diagnostics', scope)}>Diagnostics</a>}
+      <span className="osp-muted">{environment}</span>
+    </nav>
+  </>
 }

@@ -7,14 +7,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 source "$ROOT/scripts/lib/delegate.sh"
 ! run_here || die "run just build-portal on the workstation"
 load_versions PORTAL_SOURCE_COMMIT PORTAL_SOURCE_SHA256_ANY PORTAL_YARN_VERSION \
-  PORTAL_YARN_SHA256_ANY PORTAL_LOCK_SHA256_ANY NODE_VERSION OPENCHOREO_VERSION
-require_cmd sha256sum tar jq yq patch
+  PORTAL_YARN_SHA256_ANY PORTAL_LOCK_SHA256_ANY NODE_VERSION OPENCHOREO_VERSION NATS_IMAGE TEAMS_CONTROLLER_IMAGE
+require_cmd sha256sum tar jq yq patch python3
 cd "$ROOT"
 
-usage='usage: just build-portal [--prepare|--offline|--image]'
+usage='usage: just build-portal [--prepare|--offline|--catalogue|--image]'
 (( $# <= 1 )) || die "$usage"
 case ${1:-} in
-  --offline | --prepare | '') ;;
+  --offline | --catalogue | --prepare | '') ;;
   --image) require_cmd docker ;;
   *) die "$usage" ;;
 esac
@@ -57,7 +57,36 @@ portal_yarn() {
 portal_yarn install --immutable --mode=skip-build
 verify "$PORTAL_LOCK_SHA256_ANY" yarn.lock
 if [[ ${1:-} == --prepare ]]; then exit 0; fi
-config=app-config.production.yaml
+# The backend only accepts the validated, local Payments contract. Exercise the
+# real provider, Backstage processors and permission policy on unprivileged fixtures.
+catalog=plugins/catalog-backend-module-openchoreo/src
+patch --batch --fuzz=0 -p1 <"$ROOT/scripts/portal/catalogue.patch"
+cp "$ROOT/platform/queue/catalogue.ts" "$catalog/"
+app="$ROOT/examples/payments-receipts"
+python3 "$app/contract.py"
+{ printf 'export const definition = '; jq -Rs . "$app/asyncapi.yaml"; } >"$catalog/receiptDefinition.ts"
+mkdir overlay
+PYTHONPATH="$ROOT/scripts/queue" python3 - <<'REGISTRATIONS' >overlay/registrations.json
+import json
+from manifests import Cells, registrations
+
+print(json.dumps(registrations(Cells("platform-dev", "payments-dev"))))
+REGISTRATIONS
+# Match the release's CommonJS entry points, leaving every package dependency
+# with the pinned image. Only the two compiled files enter the build context.
+portal_node() {
+  env -i PATH="$ROOT/.tools/bin:/usr/bin:/bin" HOME="$cache/home" node -
+}
+portal_node <<'MODULES'
+for (const plugin of ['catalog-backend-module-openchoreo', 'permission-backend-module-openchoreo-policy']) {
+  require('esbuild').buildSync({ entryPoints: [`plugins/${plugin}/src/index.ts`], outfile: `overlay/${plugin}.cjs`,
+    bundle: true, packages: 'external', platform: 'node', format: 'cjs', target: 'node22' })
+}
+MODULES
+cat "$ROOT/tests/portal/"{openchoreo,catalogue}.cjs | portal_node
+mv receipts.json "$base/"
+if [[ ${1:-} == --catalogue ]]; then exit 0; fi
+config='app-config.production.yaml'
 verify_config="$(sha256sum "$config")"
 yq -o=json '.catalog.locations' "$config" | jq -e '
   length == 15 and
@@ -103,4 +132,4 @@ mv dist.html stock.html "$base/"
 cd "$ROOT"
 scripts/portal/check-portal.sh --browser --built
 log 'Built .render/portal/dist and .render/portal/stock'
-if [[ ${1:-} == --image ]]; then scripts/portal/package-portal.sh "$base/dist" "$work/$config"; fi
+if [[ ${1:-} == --image ]]; then scripts/portal/package-portal.sh "$base/dist" "$work/$config" "$work/overlay"; fi

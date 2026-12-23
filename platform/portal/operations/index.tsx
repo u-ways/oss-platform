@@ -12,6 +12,10 @@ function InvestigationView(props: ViewProps) {
   const { context, view, data } = props
   if (!data.binding) {
     const selection = data.component ? data.sources.binding : data.sources.component
+    if (view === 'architecture' && data.component && selection?.state === 'empty') return <section className="osp-card">
+      <h2>Observed</h2>
+      <p>No release binding in {context.environment}. No runtime relationships could be verified.</p>
+    </section>
     if (selection?.state === 'denied') return <h2>Check your access</h2>
     if (selection?.state === 'unavailable' || selection?.state === 'stale') {
       return <h2>Unable to verify this selection</h2>

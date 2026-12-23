@@ -1,0 +1,96 @@
+--- a/plugins/catalog-backend-module-openchoreo/src/module.ts
++++ b/plugins/catalog-backend-module-openchoreo/src/module.ts
+@@ -8,4 +8,5 @@
+   catalogServiceRef,
+ } from '@backstage/plugin-catalog-node';
++import { receiptRelations } from './catalogue';
+ import { OpenChoreoEntityProvider } from './provider/OpenChoreoEntityProvider';
+ import { ScaffolderEntityProvider } from './provider/ScaffolderEntityProvider';
+@@ -137,4 +138,5 @@
+         // Register the Component entity processor (emits instanceOf relation to ComponentType)
+         catalog.addProcessor(new ComponentEntityProcessor());
++        catalog.addProcessor(receiptRelations);
+
+         // Register the Resource entity processor (emits instanceOf relation to (Cluster)ResourceType)
+--- a/plugins/catalog-backend-module-openchoreo/src/provider/OpenChoreoEntityProvider.ts
++++ b/plugins/catalog-backend-module-openchoreo/src/provider/OpenChoreoEntityProvider.ts
+@@ -77,4 +77,5 @@
+ } from '../utils/entityTranslation';
+ import { createAuthenticatedOpenChoreoApiClient } from '../utils/openChoreoApiClient';
++import { ReceiptRegistration } from '../catalogue';
+ import { EventDeltaApplier } from './EventDeltaApplier';
+
+@@ -141,6 +142,6 @@
+     tokenService?: OpenChoreoTokenService,
+     events?: EventsService,
+-    catalogService?: CatalogService,
+-    auth?: AuthService,
++    private readonly catalogService?: CatalogService,
++    private readonly auth?: AuthService,
+     urlReader?: UrlReaderService,
+   ) {
+@@ -425,4 +426,5 @@
+
+       const allEntities: Entity[] = [];
++      const receipts = new ReceiptRegistration();
+
+       // Create Domain entities for each namespace
+@@ -759,4 +761,5 @@
+                   }
+
++                  receipts.observe(nsName, projectName, component, workloadListData?.pagination?.nextCursor ? [] : workloadListData?.items ?? []);
+                   const workloadData = workloadListData?.items?.[0];
+                   const allEndpoints = workloadData
+@@ -1900,4 +1903,9 @@
+       }
+
++      try {
++        await receipts.append(allEntities, this.catalogService, this.auth);
++      } catch {
++        this.logger.error('Cannot publish Payment receipts. Check registrations and API ownership.');
++      }
+       await this.connection!.applyMutation({
+         type: 'full',
+--- a/plugins/permission-backend-module-openchoreo-policy/src/rules/matchesCatalogEntityCapability.ts
++++ b/plugins/permission-backend-module-openchoreo-policy/src/rules/matchesCatalogEntityCapability.ts
+@@ -365,4 +365,12 @@
+  * see** in the catalog.
+  */
++function mayReadReceipts(capabilities: KindCapabilities) {
++  const grant = capabilities.component;
++  const scope = { ns: 'team-payments', project: 'payments', component: 'receipt-publisher' };
++  const matches = (path: string) => matchesScope(path, scope, 'component');
++  return grant?.action === 'component:view' && grant.allowedPaths.some(matches) &&
++    !grant.deniedPaths.some(matches);
++}
++
+ export const matchesCatalogEntityCapability = createCatalogPermissionRule({
+   name: 'MATCHES_CATALOG_ENTITY_CAPABILITY',
+@@ -382,4 +390,10 @@
+     // First check if entity kind matches
+     const entityKind = entity.kind.toLowerCase();
++    if (entityKind === 'api' && entity.metadata.namespace?.toLowerCase() === 'team-payments' &&
++        entity.metadata.name.toLowerCase() === 'payment-receipts' &&
++        entity.metadata.labels?.['oss-platform.dev/contract'] === 'payment-receipts' &&
++        entity.spec?.type === 'asyncapi') {
++      return mayReadReceipts(kindCapabilities);
++    }
+     const kindMatches = kinds.some(k => k.toLowerCase() === entityKind);
+
+@@ -481,7 +495,15 @@
+     // Filter for entity kinds NOT managed by this rule (User, Group, API, Location, etc.)
+     // These are always allowed since the apply() function returns true for non-matching kinds
+     const otherKindsFilter: PermissionCriteria<EntitiesSearchFilter> = {
+-      not: managedKindFilter,
++      not: mayReadReceipts(kindCapabilities) ? managedKindFilter : {
++        anyOf: [managedKindFilter, { allOf: [
++          { key: 'kind', values: ['api'] },
++          { key: 'metadata.namespace', values: ['team-payments'] },
++          { key: 'metadata.name', values: ['payment-receipts'] },
++          { key: 'metadata.labels.oss-platform.dev/contract', values: ['payment-receipts'] },
++          { key: 'spec.type', values: ['asyncapi'] },
++        ] }],
++      },
+     };
+
+     // Filter for non-OpenChoreo entities (those without org annotation)

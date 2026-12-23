@@ -53,7 +53,7 @@ export function destinations(directory: Directory, registry: Registry, selected:
       return team && entityPath(team)
     }
     if (view === 'definition') {
-      const apis = entries(directory.api).filter(api => providedBy(api, service))
+      const apis = entries(directory.api).filter(api => !api.message && providedBy(api, service))
       const matches = apis.length === 1 ? apis : apis.filter(api => api.endpoint === 'http')
       const chosen = matches.length === 1 ? matches[0] : undefined
       return chosen && `${entityPath(chosen)}/definition`

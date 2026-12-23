@@ -22,7 +22,7 @@ async function render(appDistDir) {
   for (const file of readdirSync(appDistDir, { recursive: true, withFileTypes: true })) {
     if (!file.isFile()) continue
     const bytes = readFileSync(join(file.parentPath, file.name))
-    for (const marker of [baseUrl, 'fixture-only', 'example.invalid/test/service:staging', 'fixture.stars.']) {
+    for (const marker of [baseUrl, 'fixture-only', 'example.invalid/test/service:staging', 'fixture.stars.', 'receipt-0123456789abcdef', 'payments.receipt.requested.v1']) {
       assert.ok(!bytes.includes(marker), 'Synthetic data in frontend assets')
     }
   }

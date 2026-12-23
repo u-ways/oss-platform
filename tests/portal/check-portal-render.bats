@@ -30,11 +30,18 @@ spec:
   replicas: $replicas
   template:
     spec:
+      volumes:
+        - name: backstage-db
+          ${STORE:-emptyDir}: {}
       containers:
         - name: backstage
           image: $image
+          volumeMounts:
+            - {name: backstage-db, mountPath: /sqlite}
           args: [node, packages/backend, --config, app-config.yaml, --config, app-config.ci.yaml, --config, app-config.csp.yaml, --config, app-config.extra.yaml]
           env:
+            - {name: DATABASE_CLIENT, value: better-sqlite3}
+            - {name: SQLITE_STORAGE_DIR, value: /sqlite}
             - {name: OPENCHOREO_FEATURES_AUTH_ENABLED, value: "true"}
             - {name: OPENCHOREO_FEATURES_AUTHZ_ENABLED, value: "${AUTHZ:-true}"}
             - {name: OPENCHOREO_FEATURES_AUTH_REDIRECT_FLOW_ENABLED, value: "true"}
@@ -88,6 +95,13 @@ HELM
   run scripts/portal/check-portal-render.sh
   [ "$status" -ne 0 ]
   [[ "$output" == *'changed more than the portal image'* ]]
+}
+
+@test "restoring the stock image cannot reuse a processed receipt API without its permission policy" {
+  export STORE=persistentVolumeClaim
+  run scripts/portal/check-portal-render.sh
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'unexpected stock portal'* ]]
 }
 
 @test "a late config override cannot disable sign-in despite the chart flags" {
