@@ -6,6 +6,8 @@ import { processingResult, type CatalogProcessor, type CatalogService } from '@b
 import type { OpenChoreoComponents } from '@openchoreo/openchoreo-client-node'
 import { definition } from './receiptDefinition'
 
+// The catalogue index reads metadata, not the embedded AsyncAPI document.
+const { title, description } = JSON.parse(definition).info
 const marker = 'oss-platform.dev/contract'
 const name = 'payment-receipts'
 const api = 'api:team-payments/payment-receipts'
@@ -73,7 +75,7 @@ export class ReceiptRegistration {
     entities.push({
       apiVersion: 'backstage.io/v1alpha1', kind: 'API',
       metadata: {
-        namespace: 'team-payments', name, title: 'Payment receipts',
+        namespace: 'team-payments', name, title, description,
         labels: { [marker]: name },
         annotations: {
           'backstage.io/managed-by-location': location, 'backstage.io/managed-by-origin-location': location,

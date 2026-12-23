@@ -23,7 +23,8 @@ It needs Python 3.10 or newer, OpenSSL and access to download the pinned broker 
 ## Inspect the contract
 
 In the enhanced signed-in portal, open **APIs → Payment receipts** or follow
-**Teams → Payments**. Find the owner and clients on **Overview**. Open
+**Teams → Payments**. The title and description in **All APIs** come from
+the contract's `info` block. Find the owner and clients on **Overview**. Open
 **Definition** to inspect the fields, copy the synthetic JSON or choose
 **View source** for the original file. Follow either client
 to **API examples** or **Architecture**. The sender provides the contract,

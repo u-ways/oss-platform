@@ -38,3 +38,8 @@
 
 - [ ] 7.1 Display compact development targets for HTTP and messages and
   test explicit copying without sending or allowing destination changes.
+
+## 8. Show the description in All APIs
+
+- [ ] 8.1 Project the reviewed AsyncAPI metadata, then test import, refresh
+  and the signed-in catalogue list.

@@ -26,6 +26,7 @@ test('the compiled APIs page opens the processed message, its source, both servi
     await http.waitFor()
     assert.equal(await receipt.count(), 1)
     assert.equal(await receipt.getAttribute('href'), receiptPath)
+    await page.getByText(JSON.parse(source).info.description, { exact: true }).waitFor()
     await receipt.press('Enter')
     await overview.getByRole('heading', { name: 'About this API' }).waitFor()
     await overview.getByText(JSON.parse(source).info.description, { exact: true }).waitFor()

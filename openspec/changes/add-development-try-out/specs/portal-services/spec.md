@@ -120,3 +120,14 @@ request and identify the release or queue behind it, without a target selector.
 - **AND** the message console shows the reviewed subject, isolated broker,
   stream and consumer with the acknowledgement behaviour
 - **AND** copying a URL or subject makes no request and exposes no credentials
+
+### Requirement: Describe the API in the catalogue
+
+The Payments catalogue entry SHALL use the reviewed AsyncAPI title and
+description as its Backstage metadata on every full import.
+
+#### Scenario: Browse all APIs
+
+- **WHEN** a permitted caller opens All APIs after an import
+- **THEN** the Payment receipts row shows the contract description
+- **AND** a refresh replaces stale or missing text without a second entry
