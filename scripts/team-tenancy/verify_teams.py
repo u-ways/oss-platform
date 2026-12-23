@@ -33,6 +33,9 @@ from teams_controller.model import Team, parse_snapshot
 from teams_controller.observe import is_managed
 from teams_controller.report import parse_log_line
 
+sys.path.insert(0, str(ttlib.ROOT))
+from scripts.queue import manifests as queue  # noqa: E402
+
 VERIFY_IDS = [
     "controller-ready",
     "controller-hardened",
@@ -395,6 +398,15 @@ class Verify:
                 if pname in ("deny-ingress-by-default", "allow-prometheus-scrape"):
                     continue
                 labels = p["metadata"].get("labels") or {}
+                if pname == queue.BROKER or labels.get(queue.MANAGED) == queue.MANAGER:
+                    try:
+                        cells = queue.discover(lambda resource, ns, key: kget(resource, key, ns), klist)
+                        if pname != queue.BROKER or cells.platform != name:
+                            raise ValueError("unexpected receipt queue policy")
+                        queue.check_policies(cells, list(policies.values()))
+                    except ValueError as err:
+                        problems.append(f"{name}: {err}")
+                    continue
                 if not (pname.startswith("openchoreo-") or "openchoreo.dev/component" in labels or pname.endswith("-prometheus-scrape")):
                     problems.append(f"{name}: unexpected NetworkPolicy {pname}")
         if problems:

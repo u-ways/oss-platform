@@ -25,7 +25,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 # The installer table: one entry per tool in tool_spec below.
-TOOLS=(just shellcheck actionlint yq openspec uv bats k3d kubectl helm kubectl-argo-rollouts gator occ promtool kustomize node chromium-headless-shell)
+TOOLS=(just shellcheck actionlint yq openspec uv bats k3d kubectl helm kubectl-argo-rollouts gator occ promtool kustomize node chromium-headless-shell nats-server)
 
 # pick <amd64 name> <arm64 name>: the upstream name of this machine's architecture
 pick() {
@@ -61,6 +61,12 @@ tool_spec() {
       KIND=binary
       URL="https://github.com/mikefarah/yq/releases/download/v${v}/yq_linux_${a}"
       MEMBERS=("yq=yq")
+      ;;
+    nats-server)
+      a=$(pick amd64 arm64)
+      KIND=tar.gz
+      URL="https://github.com/nats-io/nats-server/releases/download/v${v}/nats-server-v${v}-linux-${a}.tar.gz"
+      MEMBERS=("nats-server-v${v}-linux-${a}/nats-server=nats-server")
       ;;
     chromium-headless-shell)
       a=$(pick "" -arm64)

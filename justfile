@@ -22,6 +22,7 @@ import "just/team-tenancy.just"
 import "just/osp-cli.just"
 import "just/capstone-demo.just"
 import "just/portal.just"
+import "just/queue.just"
 
 # List the recipes
 default:
@@ -33,10 +34,11 @@ install-tools:
     scripts/install-tools.sh check
     uv sync --project tools --locked --quiet
     scripts/portal/install-portal-tools.sh
+    scripts/queue/install-client.sh
 
 # Run every offline check, exactly as CI does
 [group('check')]
-check: check-lint check-tests check-foundation check-openchoreo check-policies check-runtime-security check-observability check-progressive-delivery check-teams check-cli check-capstone check-portal check-portal-render test-portal-browser
+check: check-lint check-tests check-foundation check-openchoreo check-policies check-runtime-security check-observability check-progressive-delivery check-teams check-cli check-capstone check-portal check-portal-render test-portal-browser check-queue
 
 # Lint scripts, YAML, workflows, versions, justfiles, JSON, docs and OpenSpec (optionally only some steps)
 [group('check')]

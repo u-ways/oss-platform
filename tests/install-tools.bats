@@ -204,7 +204,7 @@ install() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   run install --list
-  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats\nk3d\nkubectl\nhelm\nkubectl-argo-rollouts\ngator\nocc\npromtool\nkustomize\nnode\nchromium-headless-shell')" ]
+  [ "$output" = "$(printf 'just\nshellcheck\nactionlint\nyq\nopenspec\nuv\nbats\nk3d\nkubectl\nhelm\nkubectl-argo-rollouts\ngator\nocc\npromtool\nkustomize\nnode\nchromium-headless-shell\nnats-server')" ]
 }
 
 @test "a store directory without a matching stamp is named, not nested" {
@@ -326,4 +326,16 @@ VERSIONS
   run install --print-keys just
   [ "$status" -eq 0 ]
   [ "$output" = "just JUST_VERSION JUST_SHA256_ANY" ]
+}
+
+@test "NATS uses a checked release archive for the current architecture" {
+  mkdir -p "$BATS_TEST_TMPDIR/nats-server-v9.9.9-linux-amd64"
+  touch "$BATS_TEST_TMPDIR/nats-server-v9.9.9-linux-amd64/nats-server"
+  export FAKE_CURL_FILE="$BATS_TEST_TMPDIR/nats.tar.gz"
+  tar -czf "$FAKE_CURL_FILE" -C "$BATS_TEST_TMPDIR" nats-server-v9.9.9-linux-amd64
+  printf 'NATS_SERVER_VERSION=9.9.9\nNATS_SERVER_SHA256_LINUX_AMD64=%s\n' \
+    "$(sha256sum "$FAKE_CURL_FILE" | cut -d' ' -f1)" >>"$CHECKOUT/versions.env"
+  install nats-server
+  grep -q 'nats-io/nats-server/releases/download/v9.9.9/nats-server-v9.9.9-linux-amd64.tar.gz' "$CALLS"
+  [ -x "$CHECKOUT/.tools/bin/nats-server" ]
 }

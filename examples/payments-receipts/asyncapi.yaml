@@ -1,0 +1,51 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {
+    "title": "Payment receipts",
+    "version": "1.0.0",
+    "description": "Request a synthetic payment receipt in development. No email is sent."
+  },
+  "channels": {
+    "receipts": {
+      "address": "payments.receipt.requested.v1",
+      "messages": {
+        "ReceiptRequested": {
+          "name": "ReceiptRequested",
+          "contentType": "application/json",
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["requestId", "paymentId"],
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "pattern": "^receipt-[0-9a-f]{16}$",
+                "description": "Reuse this identifier when retrying the same request."
+              },
+              "paymentId": {
+                "type": "string",
+                "pattern": "^payment-[0-9a-f]{16}$",
+                "description": "Identifies a synthetic payment."
+              }
+            }
+          },
+          "examples": [
+            {
+              "payload": {
+                "requestId": "receipt-0123456789abcdef",
+                "paymentId": "payment-0123456789abcdef"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "requestReceipt": {
+      "action": "send",
+      "channel": {"$ref": "#/channels/receipts"},
+      "messages": [{"$ref": "#/channels/receipts/messages/ReceiptRequested"}]
+    }
+  }
+}
