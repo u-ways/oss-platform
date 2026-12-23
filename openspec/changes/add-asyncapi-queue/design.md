@@ -128,3 +128,9 @@ The pinned [Backstage chart](https://github.com/openchoreo/openchoreo/blob/v1.3.
 uses an emptyDir for SQLite with this repository's values. Switching to stock
 rebuilds the catalogue from its normal inputs. Only the enhanced image includes
 the extra processor, receipt definition and restricted read policy.
+
+## Verification budget
+
+The first hosted run with the client cleanup regression reached the previous
+15-minute limit while finishing the queue tests. Give the Check job 20 minutes
+to run the same suite. Keep the Result gate and all required checks unchanged.

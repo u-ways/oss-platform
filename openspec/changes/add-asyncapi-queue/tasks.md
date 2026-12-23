@@ -31,6 +31,6 @@ See the [local results and remaining lab checks](evidence.md).
 
 ## 4. Live acceptance
 
-- [ ] 4.1 Handle a late status update during client cleanup and test that
+- [x] 4.1 Handle a late status update during client cleanup and test that
   replacement Pods stay untouched. Verify delivery, withdrawal, catalogue
   relationships and the signed-in browser journey in the development lab.

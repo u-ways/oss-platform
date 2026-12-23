@@ -1,9 +1,9 @@
 # Receipt queue checks
 
-Local rehearsal on 23 December 2026. The [operator guide](../../../docs/queue.md)
+Checks on 23 December 2026. The [operator guide](../../../docs/queue.md)
 and [Payments example](../../../examples/payments-receipts/README.md) give the
-repeatable commands. No shared cluster, existing service, repository publication
-or remote image was involved.
+repeatable commands. The isolated checks and the subsequent development
+lab rehearsal are recorded separately.
 
 ## Integration choices
 
@@ -24,10 +24,10 @@ or remote image was involved.
   pass the pinned workspace's AsyncAPI parser. The frontend checks their
   digest after an authorised read. It bundles no definition or example.
 
-## Real processes and resources
+## Isolated processes and resources
 
 `just check` passed across the repository, including 155 portal tests, 52
-offline browser journeys, seven application and 28 queue tests. Both
+offline browser journeys, seven application and 29 queue tests. Both
 `just build-portal --offline` and the local packaging run exercised all 23
 compiled browser journeys. Strict OpenSpec validation passed.
 
@@ -42,7 +42,7 @@ compiled browser journeys. Strict OpenSpec validation passed.
 | `just build-portal --image` | The local image loaded the two patched module entry points from the pinned release. Its real Backstage catalogue processed the API in SQLite. The operator query matched the file and relationships. Denying publisher access hid both individual and list results. Withdrawing the sender removed the API and its edges on the surviving worker. |
 | Chromium | Both stock and enhanced builds exercised sign-in, Teams, native API tabs, HTTP Try Out and service navigation. The enhanced journey checked the message, keyboard copy, original source, broker link, denied reads and context changes without contacting NATS. |
 
-## Test boundaries
+## Boundaries of the isolated checks
 
 An additional offline experiment used the [OpenChoreo 1.3.3 controllers](https://github.com/openchoreo/openchoreo/tree/v1.3.3/internal/controller/component),
 Go 1.26.10 and controller-runtime's fake Kubernetes client. The webhook
@@ -64,10 +64,50 @@ over a private pipe. Across 85 catalogue calls, revoking publisher access hid
 the API and source, restoring it reopened the contract, and withdrawing just
 the sender cleared the worker's receipt edges. The same browser and SQLite
 database stayed up throughout. Sign-in, OpenChoreo responses, environment
-records and the unrelated HTTP entry were fixtures. No test authenticated
-a real ThunderID user.
+records and the unrelated HTTP entry were fixtures. These isolated tests used
+synthetic identities.
 
-A future authorised [lab rehearsal](../../../docs/queue.md#rehearse-on-an-authorised-lab)
-must check live controller reconciliation, one full catalogue sync, actual
-caller visibility and delivery together, then verify the smoke HTTP journey
-and scoped withdrawal. No such deployment is claimed here.
+## Development lab on 23 December 2026
+
+The [lab rehearsal](../../../docs/queue.md#rehearse-on-an-authorised-lab)
+used the installed OpenChoreo controllers and the packaged portal preview.
+The deployment changed only the Backstage image. The broker and clients
+used the existing Platform and Payments development cells.
+
+- `just install-queue --dry-run` planned 16 creations. After the first
+  `just install-queue --apply`, the next plan kept all 16 resources.
+- The first publisher succeeded but its finished Pod remained and the
+  command could not confirm storage. The broker showed one pending request.
+  After a conditional cleanup of that Pod, `just run-receipt work` processed
+  and acknowledged the original ID without a second submission. A regression
+  test exercises a late revision change during cleanup and a replacement Pod.
+- Two subsequent `just run-receipt prove` runs each stored one request with
+  the worker offline. The first delivery committed and stopped. The retry
+  recognised the same ID on delivery two and acknowledged it. Both runs
+  ended with zero stored, pending and unacknowledged messages.
+- A separate request survived reapplication of the installation. A removal
+  preview reported that pending work blocked removal. After processing it,
+  `just verify-queue` confirmed the empty broker, application file digest,
+  provider, consumer, owners and broker dependency.
+- The signed-in APIs index listed Payment receipts and the existing HTTP
+  API. The receipt overview showed the channel, publisher, worker and broker.
+  Expanding the schema exposed the two required identifiers. Definition
+  opened the AsyncAPI source. The worker's Architecture and API examples
+  views linked back to the contract.
+- The lab check used an authorised account. Denied reads were tested against
+  the packaged catalogue with synthetic grants. No live permissions changed.
+- After a drained `just remove-queue --dry-run`, `just remove-queue --apply`
+  preserved the two bound claims. The next full import removed the API and
+  all three receipt Components. The HTTP API and its Component remained.
+- Reinstallation created 14 resources and reused both claims and their
+  original volumes. A third interruption proof succeeded with the next
+  sequence number and left the queue empty. The development HTTP health
+  route returned 200 through the existing gateway. All three smoke release
+  bindings retained their release names.
+- After signing in again, the smoke service showed six HTTP operations
+  in development. Its registered Definition and Try Out tabs opened and
+  listed the public health operation. No request was submitted in Try Out.
+- After the next full sync, the restored contract appeared in both APIs
+  and Teams → Payments. `just verify-queue` matched the definition and all
+  required relationships again. `just verify-teams cell-netpol portal-groups`
+  passed with three managed Groups and nine resolved owner links.
