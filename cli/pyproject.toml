@@ -18,7 +18,7 @@ osp = "osp.__main__:main"
 dev = ["ruff==0.17.6", "mypy==2.4.1", "pytest==9.2.0", "pytest-cov==7.1.0"]
 
 [build-system]
-requires = ["uv_build>=0.12.6,<0.14"]
+requires = ["uv_build>=0.12.6,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv]
